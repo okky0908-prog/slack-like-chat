@@ -30,10 +30,23 @@ Slack の主要機能を参考にした、チャンネル型のチャットア�
 | F-22 | 🔵 | チャンネルの一覧・参加・退出 | 「誰でも参加可能」には、探して参加する手段が要るため | [#6](https://github.com/okky0908-prog/slack-like-chat/issues/6) |
 | F-39 | 🔵 | 過去の投稿の分割読み込み | 投稿が増えたときに、全件を読み込むと表示が遅くなるため | [#7](https://github.com/okky0908-prog/slack-like-chat/issues/7) |
 | F-40 | 🔵 | 再接続時の取りこぼしの補完 | WebSocket は切れている間の投稿が届かず、冗長化構成ではサーバーの入れ替えでも切れるため | [#8](https://github.com/okky0908-prog/slack-like-chat/issues/8) |
+| F-16 | 🔵 | ワークスペースの管理 | 作ったあとに管理する手段がなく、オーナーが退会できないため | [#15](https://github.com/okky0908-prog/slack-like-chat/issues/15) |
+| F-24 | 🔵 | 公開・非公開の切替 | 作成時にしか選べず、あとから変えられないため | [#16](https://github.com/okky0908-prog/slack-like-chat/issues/16) |
+| F-25 | 🔵 | チャンネルの編集 | 名前を付け間違えると、削除して作り直すしかないため | [#17](https://github.com/okky0908-prog/slack-like-chat/issues/17) |
+| F-26 | 🔵 | 全員が入る `#general` | ワークスペースに参加した直後に、会話できる場所が要るため | [#18](https://github.com/okky0908-prog/slack-like-chat/issues/18) |
+| F-27 | 🔵 | チャンネルのメンバー管理 | プライベートチャンネルに招待した人を外す手段がないため | [#19](https://github.com/okky0908-prog/slack-like-chat/issues/19) |
+| F-52 | 🔵 | 既読の管理 | 未読を数えるには、どこまで読んだかの基準が要るため | [#20](https://github.com/okky0908-prog/slack-like-chat/issues/20) |
+| F-53 | 🔵 | スレッドの返信通知 | スレッドの返信はチャンネルの一覧に出ず、気づけないため | [#21](https://github.com/okky0908-prog/slack-like-chat/issues/21) |
+| F-54 | 🔵 | メンションと返信の一覧 | 通知された投稿を、あとから探して開く手段が要るため | [#22](https://github.com/okky0908-prog/slack-like-chat/issues/22) |
 | F-04 | 🟡 | パスワード変更・退会 | メールを使わず再設定できないので、本人が管理する手段を用意するため | [#9](https://github.com/okky0908-prog/slack-like-chat/issues/9) |
 | F-05 | 🟡 | ログイン試行の制限 | 総当たりを防ぐため。回数を Redis で数え、複数台でも正しく効かせる | [#10](https://github.com/okky0908-prog/slack-like-chat/issues/10) |
 | F-60 | 🟡 | オンライン状態の表示 | チャットの使いやすさに加え、期限つきのデータを Redis で扱う例になるため | [#11](https://github.com/okky0908-prog/slack-like-chat/issues/11) |
 | F-61 | 🟡 | 入力中の表示 | DB に保存しない、その場かぎりのリアルタイム通信の例になるため | [#12](https://github.com/okky0908-prog/slack-like-chat/issues/12) |
+| F-41 | 🟡 | 他人の投稿の削除 | キックしても、不適切な投稿が残ってしまうため | [#23](https://github.com/okky0908-prog/slack-like-chat/issues/23) |
+| F-42 | 🟡 | 下書きの自動保存 | チャンネルを切り替えたときに、書きかけの文が消えるのを防ぐため | [#24](https://github.com/okky0908-prog/slack-like-chat/issues/24) |
+| F-43 | 🟡 | 検索の絞り込み | 投稿が増えると、キーワードだけでは探しにくいため | [#25](https://github.com/okky0908-prog/slack-like-chat/issues/25) |
+| F-55 | 🟡 | チャンネルのミュート | 通知が多いと、大事なメンションが埋もれるため | [#26](https://github.com/okky0908-prog/slack-like-chat/issues/26) |
+| F-62 | 🟡 | 相手の既読の表示 | 伝わったかを確かめられるようにするため。Slack にはないが、F-52 のデータを使って作れる | [#27](https://github.com/okky0908-prog/slack-like-chat/issues/27) |
 
 ## 技術スタック
 
@@ -54,7 +67,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis ／ Am
 | 5 | 段階1：認証・ワークスペース・チャンネル | 未着手 | | | |
 | 6 | 段階2：リアルタイム配信・DM | 未着手 | | | |
 | 7 | 段階3：スレッド・添付・検索など | 未着手 | | | |
-| 8 | 段階4：通知・オンライン状態・入力中 | 未着手 | | | |
+| 8 | 段階4：通知・既読・オンライン状態・入力中 | 未着手 | | | |
 | 9 | 段階5：AWS の冗長化・自動デプロイ | 未着手 | | | |
 | 10 | 最後の受け入れの確認 | 未着手 | | | |
 
