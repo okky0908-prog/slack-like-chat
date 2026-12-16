@@ -3,7 +3,7 @@
 #
 # 安全のための決まり（公開リポジトリのため）
 # - pull_request_target は使わない（fork の PR に秘密の値を渡さない）
-# - Claude に許すのはファイルを読むことだけ。差分の用意とコメントの投稿は、前後の手順が行う
+# - Claude に許すのは、リポジトリの中のファイルを読むことだけ。差分の用意とコメントの投稿は、前後の手順が行う
 # - 秘密の値を使うので、外部のアクションはコミットの SHA で固定する
 name: Claude レビュー
 
@@ -11,9 +11,14 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-# 続けて push したら、古い方のレビューは止める（Claude の利用枠の節約）
+# 続けて push したら、古い方のレビューは止める（Claude の利用枠の節約）。
+# レビューしない実行（下の if と同じ条件）は別のグループにして、動いているレビューを止めないようにする
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  group: >-
+    claude-review-${{ github.event.pull_request.number }}-${{
+    (github.event.pull_request.draft ||
+    github.event.pull_request.head.repo.full_name != github.repository ||
+    github.event.sender.type == 'Bot') && github.run_id || 'review' }}
   cancel-in-progress: true
 
 permissions:
@@ -31,7 +36,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -54,6 +58,8 @@ jobs:
           persist-credentials: false
 
       - name: レビューの材料を用意する
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .claude-review
           # 自動で作られるファイルは、量が多く、読んでも得るものが少ないので除く
@@ -79,21 +85,28 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             .github/claude-review.md を読み、その決まりに従って、この PR をレビューしてください。
+          # 許可の一覧（--allowedTools）は書かない。書くと、リポジトリの外（環境変数の入った /proc など）も読めてしまう
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 60
             --permission-mode default
-            --allowedTools "Read,Grep,Glob"
-            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent"
+            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**)"
             --json-schema '{"type":"object","properties":{"review":{"type":"string","description":"PR に投稿するレビューの本文（日本語の Markdown）"}},"required":["review"]}'
 
       - name: コメントを投稿する
         env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT: ${{ steps.claude.outputs.structured_output }}
         run: |
           review=$(printf '%s' "$OUTPUT" | jq -r '.review // empty')
           if [ -z "$review" ]; then
             echo "::error::レビューの本文を受け取れませんでした。「レビューする」のログを確かめてください"
+            exit 1
+          fi
+          # 認証のトークンらしい文字列があれば、公開のコメントに載せずに止める
+          if [[ "$review" == *"$TOKEN"* ]] || grep -qE '(sk-ant-|gh[a-z]_|github_pat_)[A-Za-z0-9_-]{20,}' <<< "$review"; then
+            echo "::error::本文にトークンらしい文字列があるため、投稿を止めました"
             exit 1
           fi
           # GitHub のコメントの上限（65,536文字）に収める

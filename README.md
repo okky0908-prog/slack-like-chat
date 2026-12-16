@@ -87,7 +87,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 
 ### 自動レビュー
 
-PR を作ったときと push したときに、GitHub Actions で Claude Code がレビューし、PR にコメントする（観点は [.github/claude-review.md](.github/claude-review.md)）。Claude のサブスクリプションの利用枠を使う。下書きと fork からの PR は対象外。
+PR を作ったときと push したときに、GitHub Actions で Claude Code がレビューし、PR にコメントする（観点は [.github/claude-review.md](.github/claude-review.md)）。Claude のサブスクリプションの利用枠を使う。下書き、fork からの PR、bot の PR は対象外。
 
 認証の登録（最初の1回と、1年の期限が切れる前）：
 

@@ -9,7 +9,7 @@ Claude Code が PR をレビューするときに読む。認証の登録は [RE
 | `.claude-review/pr.md` | PR の題名と本文 |
 | `.claude-review/files.txt` | 変更したファイルの一覧 |
 | `.claude-review/pr.diff` | PR 全体の差分 |
-| `.claude-review/push.diff` | 今回の push の差分（PR の作成時などは空） |
+| `.claude-review/push.diff` | 今回の push の差分（PR の作成時などは空）。`main` を取り込んだ push では `main` 側の変更も混ざるので、`pr.diff` にあるものだけを見る |
 | `.claude-review/comments.md` | 前回までのレビューと、リポジトリの持ち主の返事（なければ空） |
 | `CLAUDE.md`、`docs/` | リポジトリのルールと仕様 |
 
@@ -63,5 +63,7 @@ Claude Code が PR をレビューするときに読む。認証の登録は [RE
 ```
 
 - 指摘は重い順に、多くても10件
+- 行番号は、差分のファイルの行ではなく、元のファイルを開いて確かめた行を書く
+- 文書の項目の番号（`N-10` など）は、その文書にあることを確かめてから書く
 - 2回目以降は、今回の push の差分を中心に見る。前回の指摘が直ったかを確かめ、同じ指摘を書き直さない
 - `@Transactional` のように `@` で始まる語は、必ずバッククォートで囲む（囲まないと、同じ名前の GitHub の利用者に通知が飛ぶ）
