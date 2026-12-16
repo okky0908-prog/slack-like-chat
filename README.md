@@ -84,3 +84,16 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 ## 開発の進め方
 
 運用のルールは [CLAUDE.md](CLAUDE.md) にまとめている。`main` へ直接コミットせず、Issue → ブランチ → PR で進める。機能の追加・変更はテスト駆動（TDD）で行う。
+
+### 自動レビュー
+
+PR を作ったときと push したときに、GitHub Actions で Claude Code がレビューし、PR にコメントする（観点は [.github/claude-review.md](.github/claude-review.md)）。Claude のサブスクリプションの利用枠を使う。下書き、fork からの PR、bot の PR は対象外。
+
+認証の登録（最初の1回と、1年の期限が切れる前）：
+
+```bash
+claude setup-token                          # ブラウザで許可すると、トークンが表示される
+gh secret set CLAUDE_CODE_OAUTH_TOKEN       # 表示されたトークンを貼り付ける
+```
+
+トークンは GitHub の Secrets だけに置き、ファイルやコメントに書かない。
