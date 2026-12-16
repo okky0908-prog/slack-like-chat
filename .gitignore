@@ -11,3 +11,6 @@ test-results/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# 自動レビューの材料（CI で作る）
+.claude-review/

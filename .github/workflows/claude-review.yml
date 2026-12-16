@@ -1,0 +1,106 @@
+# PR を作ったときと、その PR のブランチに push したときに、Claude Code がレビューしてコメントする。
+# 観点は .github/claude-review.md、認証の登録は README の「自動レビュー」を参照。
+#
+# 安全のための決まり（公開リポジトリのため）
+# - pull_request_target は使わない（fork の PR に秘密の値を渡さない）
+# - Claude に許すのはファイルを読むことだけ。差分の用意とコメントの投稿は、前後の手順が行う
+# - 秘密の値を使うので、外部のアクションはコミットの SHA で固定する
+name: Claude レビュー
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# 続けて push したら、古い方のレビューは止める（Claude の利用枠の節約）
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    name: Claude レビュー
+    # 下書き・fork・bot の PR では動かさない
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.sender.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # push のときだけ値が入る（直前のコミット）
+      BEFORE_SHA: ${{ github.event.before }}
+    steps:
+      - name: 認証の登録を確かめる
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN が未登録です。README の「自動レビュー」の手順で登録してください"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: レビューの材料を用意する
+        run: |
+          mkdir -p .claude-review
+          # 自動で作られるファイルは、量が多く、読んでも得るものが少ないので除く
+          git diff "$BASE_SHA...$HEAD_SHA" -- . ':(exclude,glob)**/package-lock.json' > .claude-review/pr.diff
+          git diff --stat "$BASE_SHA...$HEAD_SHA" > .claude-review/files.txt
+          # 今回の push の差分。履歴を書き換えた push では取れないことがあるので、そのときは空にする
+          : > .claude-review/push.diff
+          if [ -n "$BEFORE_SHA" ]; then
+            git diff "$BEFORE_SHA" "$HEAD_SHA" -- . ':(exclude,glob)**/package-lock.json' > .claude-review/push.diff || : > .claude-review/push.diff
+          fi
+          gh pr view "$PR" --json title,body --jq '"# " + .title + "\n\n" + .body' > .claude-review/pr.md
+          # 前回までのレビューと、リポジトリの持ち主の返事だけを渡す（ほかの人のコメントは渡さない）
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq '.[] | select(.author_association == "OWNER" or (.user.login == "github-actions[bot]" and (.body | contains("<!-- claude-review -->")))) | "## " + .user.login + " " + .created_at + "\n\n" + .body + "\n"' \
+            > .claude-review/comments.md
+
+      - name: レビューする
+        id: claude
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Claude の GitHub App は入れず、このジョブの権限だけを持つトークンを使う
+          github_token: ${{ github.token }}
+          prompt: |
+            .github/claude-review.md を読み、その決まりに従って、この PR をレビューしてください。
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 60
+            --permission-mode default
+            --allowedTools "Read,Grep,Glob"
+            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent"
+            --json-schema '{"type":"object","properties":{"review":{"type":"string","description":"PR に投稿するレビューの本文（日本語の Markdown）"}},"required":["review"]}'
+
+      - name: コメントを投稿する
+        env:
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          review=$(printf '%s' "$OUTPUT" | jq -r '.review // empty')
+          if [ -z "$review" ]; then
+            echo "::error::レビューの本文を受け取れませんでした。「レビューする」のログを確かめてください"
+            exit 1
+          fi
+          # GitHub のコメントの上限（65,536文字）に収める
+          {
+            echo "<!-- claude-review -->"
+            echo "## Claude レビュー（${HEAD_SHA:0:7}）"
+            echo
+            printf '%s\n' "${review:0:60000}"
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
