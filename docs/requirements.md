@@ -254,7 +254,7 @@ flowchart LR
 | 2-4 | `database.md` | ER 図・制約・索引 |
 | 2-5 | `api.md` | REST API・WebSocket のイベント |
 | 2-6 | `redis.md` | キャッシュの対象・期限・消し方 |
-| 2-7 | `infrastructure.md` | AWS の構成・自動デプロイ・費用 |
+| 2-7 | `infrastructure.md` | AWS の構成・自動デプロイ・費用・Redis の復旧の手順 |
 | 2-8 | `test-plan.md` | テストの方針・段階0 以降の PR の順番と目安 |
 
 ### 6.3 進み方の決まり
