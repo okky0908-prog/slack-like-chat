@@ -50,9 +50,17 @@ Slack の主要機能を参考にした、チャンネル型のチャットア�
 
 ## 技術スタック
 
-React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis ／ Amazon S3 ／ AWS + Terraform ／ GitHub Actions
+React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互換の Valkey） ／ Amazon S3 ／ AWS + Terraform ／ GitHub Actions
 
-比べた候補と選んだ理由は[要件定義書 5章](docs/requirements.md#5-技術構成)を参照。
+比べた候補と選んだ理由は[技術スタック](docs/tech-stack.md)を参照。
+
+## ドキュメント
+
+| 文書 | 内容 |
+|---|---|
+| [要件定義書](docs/requirements.md) | 機能・権限・範囲・進め方 |
+| [技術スタック](docs/tech-stack.md) | 技術の比較と選んだ理由 |
+| [非機能要件](docs/non-functional.md) | 性能・可用性・セキュリティなどの基準 |
 
 ## 開発の状況
 
@@ -61,7 +69,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis ／ Am
 | 工程 | 内容 | 状況 | 目安 | 止まる日 | 実績 |
 |---|---|---|---|---|---|
 | 1 | 要件定義・運用ルール | 済み | 0.5日 | 1日 | 2日 |
-| 2 | 設計 | 未着手 | | | |
+| 2 | 設計（PR 8本） | 進行中 | 4日 | 6日 | |
 | 3 | モックアップ | 未着手 | | | |
 | 4 | 段階0：土台 | 未着手 | | | |
 | 5 | 段階1：認証・ワークスペース・チャンネル | 未着手 | | | |
