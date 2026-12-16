@@ -62,13 +62,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .claude-review
+          # 差分の各行の頭に、元のファイルの行番号を付ける（差分の行番号と取り違えないように）
+          number() {
+            awk '
+              /^diff --git / { hunk = 0 }
+              /^@@ / { hunk = 1; split($3, a, ","); n = substr(a[1], 2) + 0; print; next }
+              !hunk { print; next }
+              /^[-]/ { print "    -| " $0; next }
+              /^\\/ { print; next }
+              { printf "%5d| %s\n", n++, $0 }
+            '
+          }
           # 自動で作られるファイルは、量が多く、読んでも得るものが少ないので除く
-          git diff "$BASE_SHA...$HEAD_SHA" -- . ':(exclude,glob)**/package-lock.json' > .claude-review/pr.diff
+          git diff "$BASE_SHA...$HEAD_SHA" -- . ':(exclude,glob)**/package-lock.json' | number > .claude-review/pr.diff
           git diff --stat "$BASE_SHA...$HEAD_SHA" > .claude-review/files.txt
           # 今回の push の差分。履歴を書き換えた push では取れないことがあるので、そのときは空にする
           : > .claude-review/push.diff
           if [ -n "$BEFORE_SHA" ]; then
-            git diff "$BEFORE_SHA" "$HEAD_SHA" -- . ':(exclude,glob)**/package-lock.json' > .claude-review/push.diff || : > .claude-review/push.diff
+            { git diff "$BEFORE_SHA" "$HEAD_SHA" -- . ':(exclude,glob)**/package-lock.json' || true; } | number > .claude-review/push.diff
           fi
           gh pr view "$PR" --json title,body --jq '"# " + .title + "\n\n" + .body' > .claude-review/pr.md
           # 前回までのレビューと、リポジトリの持ち主の返事だけを渡す（ほかの人のコメントは渡さない）
@@ -90,7 +101,7 @@ jobs:
             --model claude-sonnet-5-5
             --max-turns 60
             --permission-mode default
-            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**)"
+            --disallowedTools "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Grep(//proc/**),Glob(//proc/**)"
             --json-schema '{"type":"object","properties":{"review":{"type":"string","description":"PR に投稿するレビューの本文（日本語の Markdown）"}},"required":["review"]}'
 
       - name: コメントを投稿する
