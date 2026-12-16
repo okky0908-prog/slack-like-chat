@@ -98,7 +98,7 @@ sequenceDiagram
 | JWT（前回） | Redis がなくても確かめられるが、発行後にすぐ無効にするには、無効の一覧をどこかに持つ必要がある |
 | DB のセッション | Redis が止まっても使えるが、すべての操作で DB を読む |
 
-- 引き換えに、**Redis が主系・待機系とも止まると、ログインが要る操作はできなくなる**
+- 引き換えに、**Redis が主系・待機系とも止まると、ログインが要る操作はできなくなる**。起きやすさと影響を比べて受け入れた（[非機能要件 5.1](non-functional.md#51-redis-の障害への対応)）
 - Cookie は HttpOnly・Secure・SameSite を付ける。Cookie は自動で送られるので、REST には CSRF 対策、WebSocket には接続元（Origin）の確認を入れる
 - パスワードのハッシュ（BCrypt）は前回と同じ
 
