@@ -80,7 +80,7 @@ erDiagram
 | | owner_id | （id, owner_id）→ `workspace_members`。確かめるのは確定のとき |
 | workspace_members | workspace_id, user_id | 主キー |
 | workspace_invites | workspace_id | 主キー（有効なリンクは1つだけ） |
-| | token varchar(64) | 一意。推測できない乱数 |
+| | token varchar(64) | 一意。256ビットの乱数 |
 | | expires_at | 発行から7日 |
 
 - **オーナーは `workspaces.owner_id` だけに持つ**。列が1つなので2人にならず、外部キーがあるので、メンバーでない人や0人にもならない（AC-F16-5）
