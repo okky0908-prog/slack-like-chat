@@ -60,6 +60,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 |---|---|
 | [要件定義書](docs/requirements.md) | 機能・権限・範囲・進め方 |
 | [機能の決まりごと](docs/features.md) | 43機能の細かい決まりと受け入れ条件 |
+| [画面](docs/screens.md) | 画面の一覧・部品・流れ・ユースケース |
 | [技術スタック](docs/tech-stack.md) | 技術の比較と選んだ理由 |
 | [非機能要件](docs/non-functional.md) | 性能・可用性・セキュリティなどの基準 |
 
