@@ -1,6 +1,6 @@
 # DB 設計
 
-PostgreSQL 17。満たす決まりは[機能の決まりごと](features.md)（F-xx）、基準は[非機能要件](non-functional.md)を参照。ログインの状態・オンライン状態・入力中・ログインの失敗回数は DB に置かず、Redis に置く（工程2-6）。
+PostgreSQL 17。満たす決まりは[機能の決まりごと](features.md)（F-xx）、基準は[非機能要件](non-functional.md)を参照。ログインの状態・オンライン状態・入力中・ログインの失敗回数は DB に置かず、Redis に置く（[Redis の設計](redis.md)）。
 
 ## 1. 方針
 
