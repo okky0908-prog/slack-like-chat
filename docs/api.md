@@ -43,7 +43,7 @@
 | 409 | `GENERAL_CHANNEL` | `#general` にできない操作 |
 | 409 | `DM_PARTNER_LEFT`・`THREAD_ROOT_DELETED` | もう書けない場所 |
 | 409 | `CONFLICT` | 同時の操作とぶつかった（取り直してもらう） |
-| 429 | `LOGIN_LOCKED` | ログインを止めている。`Retry-After` に残りの秒数 |
+| 429 | `LOGIN_LOCKED` | ログインを止めている。パスワードの変更・退会でも返す。`Retry-After` に残りの秒数 |
 | 503 | `UNAVAILABLE` | Redis が使えない（[非機能要件 5.1](non-functional.md#51-redis-の障害への対応)） |
 
 ## 2. REST の一覧
