@@ -84,7 +84,7 @@
 | `GET /api/invites/{token}`（公開） | 名前とメンバーの数。ログインしていれば、参加済みかも返す | 全員 | F-12 |
 | `POST /api/invites/{token}/acceptance` | 参加する | 全員 | F-12, F-26 |
 
-招待のトークンは、サーバーのログに残さない（`/api/invites/***` と書く）。
+招待のトークンは256ビットの乱数にする。総当たりで当てることは現実的にできないので、回数の制限は付けない。サーバーのログには残さない（`/api/invites/***` と書く）。
 
 ### 2.3 チャンネル・DM
 
@@ -110,7 +110,7 @@
 
 | 操作 | 内容 | 使える人 | 機能 |
 |---|---|---|---|
-| `GET /api/conversations/{c}/posts` | 本体の投稿50件。`before`・`after`・`around` に `seq` を渡す。なければ最新 | 参加者 | F-30, F-39 |
+| `GET /api/conversations/{c}/posts` | 本体の投稿50件。`before`・`after`・`around` に `seq` を渡す。なければ最新。会話の `lastSeq` も返す | 参加者 | F-30, F-39 |
 | `GET /api/conversations/{c}/changes?since=` | その番号より後に変わった投稿。200件を超えたら `tooMany: true` だけを返し、画面は最新を取り直す | 参加者 | F-40 |
 | `POST /api/conversations/{c}/posts` | 投稿・返信。`clientPostId`・`body`・`parentId`・`attachmentIds` | 参加者 | F-30, F-33, F-35, F-37 |
 | `GET /api/posts/{p}` | 1件。`?post=` の URL を開くときに、場所を知るために使う | 参加者 | F-38, F-54 |
@@ -143,7 +143,7 @@ sequenceDiagram
 | 操作 | 内容 | 使える人 | 機能 |
 |---|---|---|---|
 | `POST /api/conversations/{c}/attachments` | 送る先の URL を発行する | 参加者 | F-35 |
-| `POST /api/attachments/{id}/completion` | 中身を確かめる。だめなら 400 で、ファイルも消す | 送った人 | F-35 |
+| `POST /api/attachments/{id}/completion` | 中身を確かめる。だめなら 400（`VALIDATION_ERROR`。項目の `code` は `UNSUPPORTED_TYPE` か `SIZE_MISMATCH`）で、ファイルも消す | 送った人 | F-35 |
 | `DELETE /api/attachments/{id}` | 投稿する前に取り消す | 送った人 | F-35 |
 | `GET /api/attachments/{id}/file` | 権限を確かめ、15分だけ有効な S3 の URL へ転送する（302） | 参加者（投稿する前は送った人だけ） | F-35 |
 
@@ -230,7 +230,7 @@ sequenceDiagram
 | `ready` | つながった。このあと取りこぼしを確かめる | 本人 | F-40 |
 | `pong` | | 本人 | |
 | `resync` | サーバーが Redis につなぎ直した。取りこぼしを確かめる | そのサーバーにつながる全員 | F-40 |
-| `post.changed` | `conversationId`・`seq`（今回の変更番号）・変わった投稿・`users` | 参加者 | F-30〜F-33, F-35〜F-37, F-41 |
+| `post.changed` | `conversationId`・`changeSeq`（今回の変更番号）・変わった投稿・`users` | 参加者 | F-30〜F-33, F-35〜F-37, F-41 |
 | `post.readCounts` | 投稿の ID と `readCount` の組 | **書いた人だけ** | F-62 |
 | `activity.changed` | 会話のメンションの数、メンションと返信の数 | 数が変わった本人 | F-51, F-53, F-54 |
 | `read.changed` | 会話（かスレッド）と、読んだ位置 | 本人のほかの画面 | F-52 |
@@ -263,11 +263,20 @@ sequenceDiagram
 
 ## 5. 画面の側の手順
 
+番号は2種類ある。取り違えないように使い分ける。
+
+| 番号 | 意味 | 使い道 |
+|---|---|---|
+| 投稿の `seq` | 投稿が作られたときの番号。変わらない | 並び順、続きの取得（`before`・`after`・`around`）、既読の位置 |
+| `changeSeq` | 最後に変わったときの番号 | 抜けの確認、新しいほうの見分け |
+
+画面は、会話ごとに「ここまで反映した変更番号」（以下、**反映済みの番号**）を覚える。初めの値は、投稿の一覧と一緒に返る `lastSeq`。
+
 ### 5.1 届いた投稿の扱い
 
-1. `post.changed` の `seq` が、持っている番号の次なら、投稿を反映して番号を進める
-2. 番号が飛んでいたら、届いたものを反映したうえで、`changes?since=<持っている番号>` を取る
-3. 持っている番号以下なら、`changeSeq` を比べ、新しいものだけを反映する
+1. `post.changed` の `changeSeq` が、反映済みの番号の次なら、投稿を反映して番号を進める
+2. 番号が飛んでいたら、届いたものを反映したうえで、`changes?since=<反映済みの番号>` を取る。番号は、取り終えてから進める
+3. 反映済みの番号以下なら、番号は変えず、投稿ごとの `changeSeq` を比べて新しいものだけを反映する
 
 未読の表示は、ほかの人の新しい投稿なら画面で足す。編集・削除などで数が変わるときは、サイドバーを1秒に1回までで取り直す。メンションと返信の数は `activity.changed` の値を使う。
 
@@ -276,7 +285,7 @@ sequenceDiagram
 次のときに行う：`ready` か `resync` が届いた、60秒たった、タブが裏から表に戻った。
 
 1. サイドバーを取る
-2. 開いている会話の `lastSeq` が、持っている番号より大きければ `changes` を取る
+2. 開いている会話の `lastSeq` が、反映済みの番号より大きければ `changes` を取る
 3. 開いていない会話の投稿は、画面に残している分を捨て、次に開いたときに取り直す
 
 **先につなぎ、`ready` のあとに取る**。順番が逆だと、取ってからつながるまでの変更が抜けるため。
