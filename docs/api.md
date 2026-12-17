@@ -1,0 +1,284 @@
+# API 設計
+
+画面とサーバーのやり取りをまとめる。動きの決まりは[機能の決まりごと](features.md)（F-xx）、表は [DB 設計](database.md)を参照。
+
+| 経路 | 使うもの |
+|---|---|
+| REST（`/api`） | 保存する操作と、データの取得のすべて |
+| WebSocket（`/ws`） | サーバーからの知らせ、入力中、つながっていることの確認 |
+
+実装したあとは、REST の項目と型は、コードから作る API 仕様書（`docs/openapi.yaml`。前回と同じく springdoc で作り、CI で最新かを確かめる）を正とする。この文書には、一覧・決まり・WebSocket の形を残す。
+
+## 1. REST の共通の決まり
+
+| 項目 | 決まり |
+|---|---|
+| 形式 | JSON。キーはキャメルケース。アバターの送信だけ `multipart/form-data` |
+| 日時 | ISO 8601 の UTC（`2026-12-18T01:02:03Z`）。表示の時間帯は画面で変える |
+| ログイン | Cookie（HttpOnly・Secure・SameSite=Lax）。14日使わないと切れる |
+| CSRF 対策 | 変更する操作では、Cookie `XSRF-TOKEN` の値をヘッダー `X-XSRF-TOKEN` に入れる |
+| ログインの要否 | 「公開」と書いたもののほかは、すべて必要 |
+| 権限 | 見られる会話（[DB 設計 4章](database.md#4-見られる会話)）の条件を必ず通す |
+| 続きの取得 | 投稿は `seq` の番号、ほかは応答の `nextCursor` を渡す |
+
+### 1.1 エラー
+
+`application/problem+json`（RFC 9457）で返す。画面は `code` で見分け、文は画面の側で用意する。
+
+```json
+{ "status": 400, "code": "VALIDATION_ERROR", "errors": [{ "field": "name", "code": "TOO_LONG" }], "requestId": "…" }
+```
+
+| 状態 | code | 場合 |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | 入力が決まりの外 |
+| 400 | `WRONG_PASSWORD` | 確認のための今のパスワードが違う（F-04） |
+| 401 | `UNAUTHENTICATED` | ログインしていない、切れた |
+| 401 | `BAD_CREDENTIALS` | ログインの失敗 |
+| 403 | `FORBIDDEN` | 見えるが、権限がない |
+| 403 | `CSRF` | CSRF の値が違う |
+| 404 | `NOT_FOUND` | ない、または見えない |
+| 409 | `USERNAME_TAKEN`・`CHANNEL_NAME_TAKEN` | 使われている名前 |
+| 409 | `OWNER_MUST_TRANSFER` | オーナーのまま退出・退会しようとした |
+| 409 | `GENERAL_CHANNEL` | `#general` にできない操作 |
+| 409 | `DM_PARTNER_LEFT`・`THREAD_ROOT_DELETED` | もう書けない場所 |
+| 409 | `CONFLICT` | 同時の操作とぶつかった（取り直してもらう） |
+| 429 | `LOGIN_LOCKED` | ログインを止めている。`Retry-After` に残りの秒数 |
+| 503 | `UNAVAILABLE` | Redis が使えない（[非機能要件 5.1](non-functional.md#51-redis-の障害への対応)） |
+
+## 2. REST の一覧
+
+`{w}` はワークスペース、`{c}` は会話（チャンネルか DM）、`{p}` は投稿、`{u}` は人の ID。
+
+### 2.1 認証・自分
+
+| 操作 | 内容 | 機能 |
+|---|---|---|
+| `POST /api/auth/signup`（公開） | 登録してログインする | F-01 |
+| `POST /api/auth/login`（公開） | ログイン | F-02, F-05 |
+| `POST /api/auth/logout` | このブラウザだけログアウト | F-02 |
+| `GET /api/me` | 自分の情報 | F-03 |
+| `PATCH /api/me` | 表示名・ステータスの変更 | F-03 |
+| `PUT /api/me/avatar`・`DELETE /api/me/avatar` | アバターを送る・外す | F-03 |
+| `PUT /api/me/password` | パスワードの変更。ほかのブラウザをログアウトする | F-04, F-05 |
+| `GET /api/me/withdrawal` | 退会できるか。オーナーのワークスペースと、消えるチャンネルを返す | F-04 |
+| `POST /api/me/withdrawal` | 退会（今のパスワードを送る） | F-04, F-05 |
+| `GET /api/users/{u}/avatar` | アバターの画像へ転送する（同じワークスペースの人だけ） | F-03 |
+
+ログインしたら、セッションの ID を作り直す（ほかの人が用意した ID を使わせる攻撃を防ぐため）。
+
+### 2.2 ワークスペース
+
+| 操作 | 内容 | 使える人 | 機能 |
+|---|---|---|---|
+| `GET /api/workspaces` | 参加しているもの。役割と未読の有無を含む | 本人 | F-13 |
+| `POST /api/workspaces` | 作る。`#general` も作る | 全員 | F-10, F-26 |
+| `GET /api/workspaces/{w}/sidebar` | サイドバー（3.2） | メンバー | F-22, F-31, F-50, F-51, F-55 |
+| `PATCH /api/workspaces/{w}` | 名前の変更 | オーナー | F-16 |
+| `POST /api/workspaces/{w}/deletion` | 削除。確認のため名前を送り、サーバーでも比べる | オーナー | F-16 |
+| `PUT /api/workspaces/{w}/owner` | 譲渡 | オーナー | F-16 |
+| `GET /api/workspaces/{w}/members` | メンバーの全員と、オンライン状態。絞り込みは画面で行う | メンバー | F-14, F-60 |
+| `DELETE /api/workspaces/{w}/members/me` | 退出 | メンバー | F-16 |
+| `DELETE /api/workspaces/{w}/members/{u}` | キック | オーナー | F-15 |
+| `GET`・`POST`・`DELETE /api/workspaces/{w}/invite` | 招待リンクを見る・発行し直す・無効にする | オーナー | F-11 |
+| `GET /api/invites/{token}`（公開） | 名前とメンバーの数。ログインしていれば、参加済みかも返す | 全員 | F-12 |
+| `POST /api/invites/{token}/acceptance` | 参加する | 全員 | F-12, F-26 |
+
+招待のトークンは、サーバーのログに残さない（`/api/invites/***` と書く）。
+
+### 2.3 チャンネル・DM
+
+| 操作 | 内容 | 使える人 | 機能 |
+|---|---|---|---|
+| `GET /api/workspaces/{w}/channels` | パブリックの全部と、参加しているプライベート | メンバー | F-22 |
+| `POST /api/workspaces/{w}/channels` | 作る | オーナー | F-20 |
+| `GET /api/conversations/{c}` | 会話の情報。参加していないパブリックは、名前・説明・参加者の数だけ | メンバー（プライベートと DM は参加者） | F-22, F-31 |
+| `PATCH /api/channels/{c}` | 名前・説明の変更 | オーナー | F-25 |
+| `DELETE /api/channels/{c}` | 削除 | オーナー | F-21 |
+| `PUT /api/channels/{c}/visibility` | 公開・非公開の切替 | 参加しているオーナー | F-24 |
+| `POST /api/channels/{c}/join` | パブリックに参加する | メンバー | F-22 |
+| `GET /api/channels/{c}/members` | 参加者の一覧 | 参加者 | F-27, F-37 |
+| `POST /api/channels/{c}/members` | プライベートに招待する（`userIds`） | 参加者 | F-23 |
+| `DELETE /api/channels/{c}/members/me` | 退出 | 参加者 | F-22 |
+| `DELETE /api/channels/{c}/members/{u}` | 外す | 参加しているオーナー | F-27 |
+| `PUT /api/channels/{c}/mute` | ミュートの切替 | 参加者 | F-55 |
+| `POST /api/workspaces/{w}/dms` | 相手との DM を開く。なければ作る | メンバー | F-31 |
+
+オーナーが編集・削除できるのは、パブリックと、参加しているプライベート。
+
+### 2.4 投稿
+
+| 操作 | 内容 | 使える人 | 機能 |
+|---|---|---|---|
+| `GET /api/conversations/{c}/posts` | 本体の投稿50件。`before`・`after`・`around` に `seq` を渡す。なければ最新 | 参加者 | F-30, F-39 |
+| `GET /api/conversations/{c}/changes?since=` | その番号より後に変わった投稿。200件を超えたら `tooMany: true` だけを返し、画面は最新を取り直す | 参加者 | F-40 |
+| `POST /api/conversations/{c}/posts` | 投稿・返信。`clientPostId`・`body`・`parentId`・`attachmentIds` | 参加者 | F-30, F-33, F-35, F-37 |
+| `GET /api/posts/{p}` | 1件。`?post=` の URL を開くときに、場所を知るために使う | 参加者 | F-38, F-54 |
+| `PATCH /api/posts/{p}` | 編集 | 書いた人 | F-32, F-37 |
+| `DELETE /api/posts/{p}` | 削除 | 書いた人、チャンネルに参加しているオーナー | F-32, F-41 |
+| `GET /api/posts/{p}/replies` | 返信50件。渡し方は本体と同じ | 参加者 | F-33, F-39 |
+| `PUT`・`DELETE /api/posts/{p}/reactions/{emoji}` | リアクションを付ける・外す。何度送っても結果は同じ | 参加者 | F-36 |
+| `GET /api/posts/{p}/readers` | 読んだ人の一覧 | 書いた人 | F-62 |
+
+同じ `clientPostId` をもう一度送ると、新しく作らず、先にできた投稿を 200 で返す（初めては 201）。
+
+下書き（F-42）はブラウザの中、マークダウン（F-34）は画面の表示なので、API はない。本文は書かれたままの文字で返す。
+
+### 2.5 添付
+
+```mermaid
+sequenceDiagram
+  participant B as 画面
+  participant A as API
+  participant S as S3
+  B->>A: POST /api/conversations/{c}/attachments（名前・形式・大きさ）
+  A-->>B: 送る先の URL（15分だけ有効）
+  B->>S: PUT（進み具合を出す）
+  B->>A: POST /api/attachments/{id}/completion
+  A->>S: 大きさと中身の先頭を確かめ、別の場所へ写す
+  A-->>B: 使える
+  B->>A: 投稿（attachmentIds）
+```
+
+| 操作 | 内容 | 使える人 | 機能 |
+|---|---|---|---|
+| `POST /api/conversations/{c}/attachments` | 送る先の URL を発行する | 参加者 | F-35 |
+| `POST /api/attachments/{id}/completion` | 中身を確かめる。だめなら 400 で、ファイルも消す | 送った人 | F-35 |
+| `DELETE /api/attachments/{id}` | 投稿する前に取り消す | 送った人 | F-35 |
+| `GET /api/attachments/{id}/file` | 権限を確かめ、15分だけ有効な S3 の URL へ転送する（302） | 参加者（投稿する前は送った人だけ） | F-35 |
+
+- **確かめたあとで、別の場所へ写す**。送る先の URL は期限まで何度でも使え、確かめたあとに中身を差し替えられるため
+- 画面は、S3 の URL ではなく `/file` の URL を使う。期限を気にせず、開くたびに権限を確かめられる。転送先は、画面の中で10分だけ使い回す（URL は最長でも発行から15分で切れる）
+- アバターは5MB までと小さいので、S3 と直接やり取りせず、API で受け取って確かめる
+
+### 2.6 既読・通知・検索
+
+| 操作 | 内容 | 機能 |
+|---|---|---|
+| `PUT /api/conversations/{c}/read` | 本体をここまで表示した（`seq`）。前には戻らない | F-50〜F-52, F-62 |
+| `PUT /api/conversations/{c}/unread-from` | この投稿から未読にする（`postId`） | F-52 |
+| `PUT /api/posts/{p}/thread-read` | スレッドをここまで表示した（`seq`） | F-53, F-62 |
+| `GET /api/workspaces/{w}/activity` | メンションと返信を20件ずつ | F-51, F-53, F-54 |
+| `PUT /api/activity/{p}/read` | 1件を既読にする（編集で足されたメンションなど） | F-51 |
+| `GET /api/workspaces/{w}/search` | 検索。`q`・`from`（人）・`in`（会話）・`after`・`before`（日時）。合計の件数と20件 | F-38, F-43 |
+
+- 既読は、画面が約1秒ごとにまとめて送る（N-20）
+- 検索の日付は、画面が見ている人の時間帯で「始まりの日の0時」「終わりの日の翌日の0時」に変えて送る。サーバーは `after` 以上、`before` 未満で探す
+
+## 3. 主なデータの形
+
+### 3.1 投稿
+
+```json
+{
+  "id": 120, "conversationId": 3, "parentId": null, "authorId": 7,
+  "seq": 45, "changeSeq": 52,
+  "body": "@tanaka_01 **確認**お願いします", "mentions": [{ "userId": 9, "username": "tanaka_01" }],
+  "attachments": [{ "id": 5, "kind": "image", "fileName": "a.png", "byteSize": 1200, "width": 800, "height": 600 }],
+  "reactions": [{ "emoji": "heart", "userIds": [9, 12] }],
+  "replyCount": 2, "lastReplyAt": "2026-12-18T01:10:00Z",
+  "createdAt": "2026-12-18T01:02:03Z", "editedAt": null, "deletedAt": null,
+  "readCount": 4
+}
+```
+
+- 人の名前は投稿に埋め込まず、応答の `users`（ID ごとの表示名・アバターの版・退会しているか）にまとめる。表示名が変わったとき、1か所を直せば済む
+- `readCount` は、自分の投稿にだけ入れる。WebSocket で配る投稿には入れない
+- リアクションは付けた人の ID で返す。数・自分が付けたか・名前の一覧を、画面で作れる
+- 消えた投稿は `body` を `null`、付いていたものを空にして返す
+
+### 3.2 サイドバー
+
+```json
+{
+  "channels": [{ "conversationId": 3, "name": "企画", "isPrivate": false, "isGeneral": false, "isMuted": false, "hasUnread": true, "mentionCount": 1, "lastSeq": 52 }],
+  "dms": [{ "conversationId": 8, "partnerId": 9, "unreadCount": 2, "lastPostAt": "2026-12-18T01:00:00Z", "lastSeq": 14 }],
+  "activityUnreadCount": 3, "users": {}
+}
+```
+
+数は100で打ち切る（画面は「99+」と出す）。`lastSeq` は、取りこぼしの確認（5.2）にも使う。
+
+## 4. WebSocket
+
+### 4.1 つなぎ方
+
+- 1つのタブに1本。参加しているすべてのワークスペースの知らせが届く
+- つなぐときに、ログインの Cookie と、接続元（`Origin`）がこのアプリであることを確かめる
+- 画面は15秒ごとに `ping` を送り、サーバーは `pong` を返す。**45秒届かなければ、サーバーが切る**。画面も、`pong` が5秒来なければつなぎ直す（サーバーが黙って止まっても、20秒で気づき、30秒以内に戻るため。N-30）
+- サーバーは、つながっている人のログインと参加を60秒ごとに DB と Redis で確かめ直す。知らせが届かなかったときも、配信を止めるため（N-41）
+
+すべて次の形で送る。
+
+```json
+{ "type": "post.changed", "data": { } }
+```
+
+### 4.2 画面 → サーバー
+
+| type | data | 決まり |
+|---|---|---|
+| `ping` | | 15秒ごと |
+| `typing` | `conversationId`・`rootPostId`（スレッドなら） | 3秒に1回まで。それより多いもの、参加していない場所のものは捨てる |
+
+1件は1KB まで。知らない形のものは捨てる。
+
+### 4.3 サーバー → 画面
+
+| type | 中身 | 届ける相手 | 機能 |
+|---|---|---|---|
+| `ready` | つながった。このあと取りこぼしを確かめる | 本人 | F-40 |
+| `pong` | | 本人 | |
+| `resync` | サーバーが Redis につなぎ直した。取りこぼしを確かめる | そのサーバーにつながる全員 | F-40 |
+| `post.changed` | `conversationId`・`seq`（今回の変更番号）・変わった投稿・`users` | 参加者 | F-30〜F-33, F-35〜F-37, F-41 |
+| `post.readCounts` | 投稿の ID と `readCount` の組 | **書いた人だけ** | F-62 |
+| `activity.changed` | 会話のメンションの数、メンションと返信の数 | 数が変わった本人 | F-51, F-53, F-54 |
+| `read.changed` | 会話（かスレッド）と、読んだ位置 | 本人のほかの画面 | F-52 |
+| `typing` | `conversationId`・`rootPostId`・`userId` | 本人を除く参加者 | F-61 |
+| `presence.changed` | `userId`・`online` | 同じワークスペースの人 | F-60 |
+| `user.changed` | 変わった人の情報 | 同じワークスペースの人 | F-03, F-04 |
+| `workspace.changed` | 名前・オーナー | メンバー | F-16 |
+| `workspace.membersChanged` | `workspaceId`（画面は取り直す） | メンバー | F-12, F-14, F-15 |
+| `workspace.removed` | `workspaceId`・名前・理由（`kicked`・`left`・`deleted`） | 見られなくなった人 | F-15, F-16 |
+| `workspace.channelsChanged` | `workspaceId` だけ（画面は一覧を取り直す） | メンバー | F-20〜F-22, F-24, F-25 |
+| `conversation.changed` | 会話の情報、参加者の数、ミュート | 参加者（ミュートは本人だけ） | F-24, F-25, F-27, F-55 |
+| `conversation.added` | 会話の情報 | 参加した・招待された人。DM は、最初の投稿のときに2人 | F-12, F-22, F-23, F-31 |
+| `conversation.removed` | `conversationId`・名前・理由（`removed`・`left`・`deleted`） | 見られなくなった人 | F-21, F-22, F-27 |
+
+- **投稿・編集・削除・リアクションは、すべて `post.changed` の1種類にまとめる**。変わったあとの投稿をそのまま送るので、画面は「`changeSeq` が大きければ置き換える」だけで済み、二重に届いても順番が入れ替わっても壊れない
+- `workspace.channelsChanged` は、パブリックチャンネルが関わるときだけ送る（非公開への切替を含む）。プライベートの変化を、参加していない人に感づかせない
+- 見られなくなった人には、`…removed` を送るのと同時に、サーバー側で配信先から外す
+- `post.readCounts` は、会話ごとに1秒分をまとめ、新しい100件の投稿までを対象にする。それより古い投稿の数は、開き直したときに取る
+
+### 4.4 切れたとき
+
+| 終了コード | 場合 | 画面の動き |
+|---|---|---|
+| 4401 | ログインが切れた・ログアウト・パスワードの変更・退会 | S-01 へ移る |
+| 4408 | `ping` が届かない | つなぎ直す |
+| 1012 | サーバーの入れ替え | つなぎ直す |
+| そのほか | 通信の切断など | つなぎ直す |
+
+つなぎ直すまでの時間は、1・2・4・8秒と延ばし（8秒で止める）、それぞれに0〜100%の乱数を掛ける。全員が同時に戻って混み合うのを防ぐため。
+
+## 5. 画面の側の手順
+
+### 5.1 届いた投稿の扱い
+
+1. `post.changed` の `seq` が、持っている番号の次なら、投稿を反映して番号を進める
+2. 番号が飛んでいたら、届いたものを反映したうえで、`changes?since=<持っている番号>` を取る
+3. 持っている番号以下なら、`changeSeq` を比べ、新しいものだけを反映する
+
+未読の表示は、ほかの人の新しい投稿なら画面で足す。編集・削除などで数が変わるときは、サイドバーを1秒に1回までで取り直す。メンションと返信の数は `activity.changed` の値を使う。
+
+### 5.2 取りこぼしの確認
+
+次のときに行う：`ready` か `resync` が届いた、60秒たった、タブが裏から表に戻った。
+
+1. サイドバーを取る
+2. 開いている会話の `lastSeq` が、持っている番号より大きければ `changes` を取る
+3. 開いていない会話の投稿は、画面に残している分を捨て、次に開いたときに取り直す
+
+**先につなぎ、`ready` のあとに取る**。順番が逆だと、取ってからつながるまでの変更が抜けるため。
+
+200人が60秒ごとにサイドバーを取っても、1秒に約3回。1回の DB の時間は約2ms（[DB 設計 8章](database.md#8-試した結果)）なので、負荷は小さい。
