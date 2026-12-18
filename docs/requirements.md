@@ -216,6 +216,8 @@ flowchart LR
   GH[GitHub Actions] -->|自動デプロイ| A1 & A2
 ```
 
+API は混んだときに最大4台まで自動で増やす。Render とも比べ、費用対効果で AWS を選んだ（[技術スタック 8.1](tech-stack.md#81-render-と比べた結果)）。
+
 ## 6. 開発の進め方
 
 前回と同じく、Issue → ブランチ → PR、TDD、CI、E2E、段階ごとの振り返りで進める。運用のルールは [CLAUDE.md](../CLAUDE.md)。
