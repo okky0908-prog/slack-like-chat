@@ -43,7 +43,7 @@ const UI = (() => {
     const el = h(
       'span',
       { class: 'avatar', style: `--size:${size}px;--color:${user.deletedAt ? '#6b7280' : user.avatarColor}`, 'aria-hidden': 'true' },
-      name.slice(0, 1),
+      user.avatarUrl && !user.deletedAt ? h('img', { src: user.avatarUrl, alt: '' }) : name.slice(0, 1),
     );
     if (online !== undefined) {
       el.append(h('span', { class: `presence ${online ? 'is-online' : ''}` }, online ? '●' : '○'));
@@ -77,10 +77,14 @@ const UI = (() => {
       document.removeEventListener('keydown', onKey);
       // 開いている間に描き直されていたら、同じボタンを探し直して戻す
       const back = opener && opener.isConnected ? opener : find(openerMark);
-      back?.focus();
+      // 元のボタンが消えた（キックした行など）ときは、画面の見出しへ
+      if (back) back.focus();
+      else focusHeading(document.getElementById('app'));
       onClose?.();
     };
     const onKey = (e) => {
+      // 重ねて開いているときは、一番上のものだけが受ける
+      if (backdrop !== [...document.querySelectorAll('.backdrop')].pop()) return;
       if (e.key === 'Escape') close();
       if (e.key === 'Tab') trapFocus(e, panel);
     };
@@ -136,6 +140,38 @@ const UI = (() => {
     return same[mark.index] || same[0] || null;
   }
 
+  // ---- 入力の項目 ----
+
+  /** ラベル・入力欄・補足・誤りの文をまとめる。誤りは showErrors で入れる */
+  function field({ id, label, input, hint }) {
+    input.id = id;
+    const described = [hint ? `${id}-hint` : null, `${id}-error`].filter(Boolean).join(' ');
+    input.setAttribute('aria-describedby', described);
+    return h('div', { class: 'field' },
+      h('label', { for: id }, label),
+      input,
+      hint ? h('p', { class: 'field-hint', id: `${id}-hint` }, hint) : null,
+      h('p', { class: 'field-error', id: `${id}-error` }));
+  }
+
+  /** 項目ごとの誤りを出す（3.4：入力は消さない）。最初の誤りの項目へフォーカスを移す */
+  function showErrors(root, errors, ids) {
+    let first = null;
+    ids.forEach((id) => {
+      const input = root.querySelector(`#${id}`);
+      const out = root.querySelector(`#${id}-error`);
+      const message = errors[id] || '';
+      if (out) out.textContent = message;
+      if (input) {
+        if (message) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+        if (message && !first) first = input;
+      }
+    });
+    first?.focus();
+    return !first;
+  }
+
   /** 確認（D-05） */
   function confirm({ title, message, okLabel, danger = true, onOk }) {
     dialog({
@@ -158,5 +194,5 @@ const UI = (() => {
     }
   }
 
-  return { h, append, locate, find, time, date, fullDate, sameDay, count, avatar, badge, toast, dialog, confirm, focusHeading };
+  return { h, append, locate, find, field, showErrors, time, date, fullDate, sameDay, count, avatar, badge, toast, dialog, confirm, focusHeading };
 })();

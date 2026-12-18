@@ -30,14 +30,29 @@
   /** 画面を決める。移るときは { redirect } を返す */
   function route() {
     const { path, parts, query } = parseHash();
-    const me = Store.me();
     const authOnly = ['login', 'signup'];
+    let toast = null;
+
+    // 別のタブでパスワードを変えた・退会したら、このタブはログアウトする（3.5）。書きかけの文は残す
+    if (Store.me() && !Store.sessionValid()) {
+      Store.logout({ silent: true });
+      toast = 'もう一度ログインしてください';
+    }
+    const me = Store.me();
 
     if (!me || parts[0] !== 'w') Conversation.leave();
+    if (!(parts[0] === 'settings' && parts[1] === 'profile')) Pages.leaveProfile();
+    if (parts[0] === 'invite') {
+      const token = parts[1] || '';
+      const info = Store.inviteInfo(token);
+      // 参加済みの人は、そのワークスペースへ移る（AC-F12-3）
+      if (me && info && Store.isWorkspaceMember(info.workspace.id, me.id)) return { redirect: `#/w/${info.workspace.id}` };
+      return { screen: Pages.invite({ token }), title: '招待', bare: true };
+    }
     if (!me) {
-      if (authOnly.includes(parts[0])) return { screen: Screens.login({ next: query.get('next') }), title: 'ログイン', bare: true };
-      if (parts[0] === 'invite') return { screen: Screens.later({ title: '招待', pr: 3, bare: true }).main, title: '招待', bare: true };
-      return { redirect: `#/login?next=${encodeURIComponent(`#${location.hash.slice(1) || '/'}`)}` };
+      if (parts[0] === 'login') return { screen: Screens.login({ next: query.get('next') }), title: 'ログイン', bare: true };
+      if (parts[0] === 'signup') return { screen: Pages.signup({ next: query.get('next') }), title: '新規登録', bare: true };
+      return { redirect: `#/login?next=${encodeURIComponent(`#${location.hash.slice(1) || '/'}`)}`, toast };
     }
     if (authOnly.includes(parts[0])) return { redirect: '#/' };
 
@@ -52,11 +67,14 @@
     if (parts[0] === 'settings') {
       const title = parts[1] === 'profile' ? 'プロフィールの設定' : parts[1] === 'account' ? 'アカウントの設定' : null;
       if (!title) return { screen: Screens.notFound(), title: '見つかりません', bare: true };
-      return { screen: Screens.later({ title, pr: 3, bare: true }).main, title, bare: true };
+      return { screen: parts[1] === 'profile' ? Pages.profile() : Pages.account(), title, bare: true };
     }
 
     if (parts[0] !== 'w') return { screen: Screens.notFound(), title: '見つかりません', bare: true };
     const workspaceId = Number(parts[1]);
+    // 見ていた場所が、データの変化で見られなくなったら、次の場所へ移って理由を出す（3.5）
+    const lost = lostAccess(workspaceId, Number(parts[3]) || null);
+    if (lost) return lost;
     if (!Store.isWorkspaceMember(workspaceId, me.id)) return { screen: Screens.notFound(), title: '見つかりません', bare: true };
 
     if (parts.length === 2) {
@@ -78,17 +96,40 @@
       view = Screens.conversationScreen({ workspaceId, conversationId, query });
       activeId = conversationId;
     } else {
-      const titles = { channels: 'チャンネルを探す', members: 'メンバー', activity: 'メンションと返信', search: '検索', settings: 'ワークスペースの設定' };
-      if (!titles[kind]) return { screen: Screens.notFound(), title: '見つかりません', bare: true };
+      const pages = { channels: Pages.channels, members: Pages.members, activity: Pages.activity, search: Pages.search, settings: Pages.workspaceSettings };
+      if (!pages[kind] || parts.length > 3) return { screen: Screens.notFound(), title: '見つかりません', bare: true };
       rememberLast(me.id, workspaceId);
-      view = Screens.later({ title: titles[kind], pr: 3 });
+      view = pages[kind]({ workspaceId, query });
     }
     const ws = Store.workspace(workspaceId);
+    const conv = kind === 'c' || kind === 'd' ? Number(parts[3]) : null;
+    viewing = { hash: location.hash, workspaceId, workspaceName: ws.name, conversationId: conv, conversationName: conv ? Store.conversationName(conv, me.id) : null, isChannel: kind === 'c' };
     return {
       screen: Screens.workspaceFrame({ workspaceId, activeId, main: view.main, thread: view.thread }),
       title: `${view.title} - ${ws.name}`,
       workspaceId,
     };
+  }
+
+  // 直前に見ていた場所（見られなくなったことに気づくため）
+  let viewing = null;
+
+  function lostAccess(workspaceId, conversationId) {
+    const was = viewing;
+    if (!was || was.hash !== location.hash || was.workspaceId !== workspaceId) return null;
+    const me = Store.me();
+    if (!Store.isWorkspaceMember(workspaceId, me.id)) {
+      viewing = null;
+      const deleted = !Store.workspace(workspaceId);
+      return { redirect: '#/', toast: deleted ? `${was.workspaceName}は削除されました` : `${was.workspaceName}から退出させられました` };
+    }
+    if (conversationId && was.conversationId === conversationId && !Store.canSee(conversationId, me.id)) {
+      viewing = null;
+      const label = was.isChannel ? `#${was.conversationName}` : was.conversationName;
+      const deleted = !Store.conversation(conversationId);
+      return { redirect: `#/w/${workspaceId}/c/${generalOf(workspaceId)}`, toast: deleted ? `${label}は削除されました` : `${label}から外されました` };
+    }
+    return null;
   }
 
   /** タブの題名：開いているワークスペースの、DM の未読とメンションと返信の数の合計 */
@@ -118,6 +159,7 @@
     }
     const result = route();
     if (result.redirect) {
+      if (result.toast) UI.toast(result.toast);
       location.replace(result.redirect);
       return;
     }
@@ -199,7 +241,7 @@
       onChange: (e) => {
         const u = Store.user(Number(e.target.value));
         if (!u) { Store.logout(); location.hash = '#/login'; return; }
-        Store.login(u.username, DEMO_PASSWORD);
+        Store.loginAs(u.id);
         location.hash = '#/';
       },
     },
