@@ -192,7 +192,8 @@ sequenceDiagram
 | DB | PostgreSQL ／ pg_bigm | 17 ／ 1.2-20250903 |
 | テスト | Vitest ／ Playwright | 5 ／ 1 |
 | 手元の S3 | LocalStack | 4.14.0 |
-| 新しく使うもの | Valkey、Spring Session、`@stomp/stompjs`、react-markdown、remark-gfm | 導入時に決める |
+| Redis | Valkey ／ Spring Session | 9.1.4（ElastiCache が対応している 9.1 の、公開から2週間たった修正版） ／ 4.2.0（Spring Boot が版を管理する） |
+| 新しく使うもの | `@stomp/stompjs`、react-markdown、remark-gfm | 導入時に決める |
 
 ## 10. 参考
 

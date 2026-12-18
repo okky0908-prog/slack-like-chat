@@ -8,6 +8,29 @@ spring:
     password: ${POSTGRES_PASSWORD:chat}
   jooq:
     sql-dialect: postgres
+  # Redis（Valkey）。本番（ElastiCache）は TLS と認証を使う（docs/redis.md 8章）
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+      # 命令の待ち時間。Redis が止まったときに、サーバーの処理が詰まらないようにする（docs/redis.md 8章）
+      timeout: 2s
+      connect-timeout: 2s
+  # ログインの状態（docs/redis.md 3章）
+  session:
+    # 最後に使ってから14日で切れる（docs/api.md 1章）
+    timeout: 14d
+    data:
+      redis:
+        namespace: chat:session
+        # 人ごとに探せる方式。パスワードの変更・退会で、その人のほかのログインをすべて消すため
+        repository-type: indexed
+        # 期限切れの通知（notify-keyspace-events）を、アプリから CONFIG で設定しない。
+        # ElastiCache では CONFIG を使えないので、パラメータグループで Egx にする（手元とテストは、コンテナの起動の引数で渡す）
+        configure-action: none
   threads:
     virtual:
       # 仮想スレッドを使う（前回と同じ）
