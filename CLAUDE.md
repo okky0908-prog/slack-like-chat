@@ -9,7 +9,7 @@
 1. `gh issue create` で、これから行う作業の Issue を作る
 2. `main` から `<type>/<Issue番号>-<短い英語の説明>` のブランチを作る（`type` は `feat` `fix` `chore` `docs` `refactor` `test`。例：`feat/12-channel-api`）
 3. そのブランチで作業・コミットする
-4. PR を出す前に、CI と同じ確認（段階0 で作る）を手元で流して通ることを確かめる
+4. PR を出す前に、CI と同じ確認（README の「手元での確認」）を手元で流して通ることを確かめる
 5. `gh pr create` で `main` 宛の PR を作る。本文はテンプレート（`.github/pull_request_template.md`）に沿って書き、`Closes #<Issue番号>` を入れる
 6. CI が通ってからマージする。CI を用意するまで（文書だけの段階）は、変更したファイルをユーザーと確認してからマージする
 

@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "8.12.0"
@@ -91,6 +92,60 @@ tasks.withType<Test> {
     // JVM（と、その設定を引き継ぐ DB の接続）のタイムゾーンを UTC にする。既定のタイムゾーンに頼った書き漏れがあると、
     // 日本時間の0時〜9時の境界のテストが落ちて見つかる（前回と同じ）
     jvmArgs("-Duser.timezone=UTC")
+    // テストのあとに、カバレッジ（どの行・分岐をテストが通ったか）のレポートを作る
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+// テストのカバレッジ（docs/test-plan.md 7章）。Java 25 のクラスを読めるよう、0.8.14 以上を使う
+jacoco {
+    toolVersion = "0.8.15"
+}
+
+// jOOQ が生成したコードは、テストの対象にしない（カバレッジの数に入れない）
+val coverageClasses =
+    files(
+        sourceSets.main.map { main ->
+            main.output.classesDirs.asFileTree
+                .matching { exclude("com/okimoto/chat/jooq/**") }
+        },
+    )
+
+// レポートは build/reports/jacoco/test/ に作る（html：ブラウザで見る）
+tasks.jacocoTestReport {
+    classDirectories.setFrom(coverageClasses)
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+// 層ごとの分岐網羅の基準（docs/test-plan.md 7章）。クラスごとに確かめ、1つでも下回ったら check（CI）を落とす。
+// 層はパッケージで分ける（LayerPackageTest が、どの層にも入らないクラスがないことを確かめる）。
+// 分岐のないクラスは、基準の対象にならない（JaCoCo は数のない項目を確かめない）
+tasks.jacocoTestCoverageVerification {
+    classDirectories.setFrom(coverageClasses)
+    violationRules {
+        rule {
+            element = "CLASS"
+            includes = listOf("com.okimoto.chat.*.calc.*")
+            limit {
+                counter = "BRANCH"
+                minimum = "1.00".toBigDecimal()
+            }
+        }
+        rule {
+            element = "CLASS"
+            includes = listOf("com.okimoto.chat.*.service.*")
+            limit {
+                counter = "BRANCH"
+                minimum = "0.90".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
 }
 
 spotless {

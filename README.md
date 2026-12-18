@@ -74,11 +74,16 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 
 Java 25 と Docker が要る。テストは、pg_bigm 入りの PostgreSQL（[db/Dockerfile](db/Dockerfile)）を使い捨てのコンテナで立ち上げて流す（初回はイメージを作るので数分かかる）。コンパイルにも Docker が要る。jOOQ のコードを、マイグレーションを当てた DB から作るため（マイグレーションと `db/` が変わらなければ、前回の結果を使い、コンテナは立ち上げない）。
 
+CI（[.github/workflows/ci.yml](.github/workflows/ci.yml)）と同じ確認を、PR を出す前に流す。
+
 ```bash
-cd backend
-./gradlew check          # 整形の確認とテスト
-./gradlew spotlessApply  # 整形をかける
+(cd backend && ./gradlew build)             # 整形の確認・テスト・カバレッジの基準（計算 100%・Service 90%）
+python3 -m unittest discover -s scripts     # AC を数えるスクリプトのテスト
+scripts/ac_coverage.py                      # テストのない AC の一覧（F01 C のように機能を指定できる）
+(cd backend && ./gradlew spotlessApply)     # 整形をかける
 ```
+
+カバレッジのレポートは `backend/build/reports/jacoco/test/html/index.html` にできる。
 
 アプリを起動する手順（docker-compose とポート）は、段階0 の7本目で足す。
 

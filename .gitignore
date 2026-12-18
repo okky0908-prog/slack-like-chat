@@ -19,3 +19,6 @@ next-env.d.ts
 backend/build/
 backend/.gradle/
 backend/.kotlin/
+
+# Python（scripts/ のテスト）
+__pycache__/
