@@ -146,7 +146,10 @@ sequenceDiagram
 
 | 論点 | 採用 | 理由 |
 |---|---|---|
-| API の実行環境 | ECS Fargate 2台（2つの AZ） | EKS はこの規模には重く、EC2 はサーバーの管理が増える |
+| 置き場所 | **AWS**（Render と比べた。8.1） | 同じくらいの冗長化をそろえると、AWS のほうが安く、冗長化の中身も強い |
+| API の実行環境 | ECS Fargate、2つの AZ に最小2台 | EKS はこの規模には重く、EC2 はサーバーの管理が増える |
+| 台数の増減 | ECS のオートスケーリング（CPU 70% を目標に、2〜4台） | 混んだときだけ増やし、費用は増えた間だけかかる。くわしくは [AWS の構成 2.1](infrastructure.md#21-台数の増減) |
+| DB の読み取りの分散 | 置かない（主系と待機系だけ） | 投稿の直後に複製から読むと古い値が返るおそれがある。今の量では、一覧・未読は約1〜2ms、検索は2文字以上で約1〜30ms・1文字で約60ms で返る（[DB 設計 8章](database.md#8-試した結果)） |
 | DB | RDS のマルチ AZ | 待機系へ自動で切り替わる |
 | Redis | ElastiCache の主系と待機系（2つの AZ） | 同上 |
 | 入口 | CloudFront → 非公開の ALB | CloudFront の VPC オリジンが 2026年5月に WebSocket へ対応したので、前回の構成を使える |
@@ -156,6 +159,24 @@ sequenceDiagram
 
 - AWS を消している間は、デプロイを飛ばして CI だけを動かす
 - 新旧の版が同時に動く時間があるので、DB の変更は古い版でも動く形にする
+
+### 8.1 Render と比べた結果
+
+課題では、Render と AWS のどちらで作ってもよいとされている。費用対効果で比べ、AWS を選んだ（2026-12-18。Render の料金と機能は、公式の料金表と文書で確かめた）。
+
+| 観点 | AWS（採用） | Render |
+|---|---|---|
+| 1日あたりの費用（同じくらいの冗長化） | 約4.5ドル（[AWS の構成 4章](infrastructure.md#4-費用)） | 約5.5ドル（Pro プラン25ドル、API 1CPU・2GB を2台、DB の主系と待機系、Redis 256MB の月額を日割り） |
+| 振り分け・入れ替え・自動デプロイ | ALB・ECS・GitHub Actions を自分で組む | 最初から付いている。手間が少ない |
+| オートスケーリング | どの指標でも使える | CPU・メモリの使用率。Pro プランが必要 |
+| DB の待機系 | 書き込みを待機系に写してから完了にするので、切り替わっても失わない | 複製が少し遅れるので、直前の数秒の書き込みを失うことがある |
+| Redis の待機系 | あり | 文書に見当たらない（1台） |
+| 日本語の検索 | pg_bigm を使える | pg_bigm を使えない（pg_trgm など） |
+| 添付の置き場 | S3 | なし。ディスクを付けると2台にできない |
+| 地域 | 東京 | 日本に一番近いのはシンガポール |
+
+- Render で減るのは、作る手間の約0.5〜1日。その代わりに、費用が増え、DB と Redis の冗長化が弱くなり、検索を作り直すことになる。課題の目的（冗長化構成）からみて、割に合わない
+- Render の振り分けも、WebSocket をどの1台にでもつなぐ方式なので、この設計はそのまま動く。将来 Render に移すときに変えるのは、検索・Redis の設定・添付の置き場の3つ
 
 ## 9. 始めるバージョン
 
@@ -178,4 +199,6 @@ sequenceDiagram
 - [ElastiCache の対応バージョン](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.deployment.html)・[Valkey の料金](https://aws.amazon.com/blogs/database/reduce-your-amazon-elasticache-costs-by-up-to-60-with-valkey-and-cudos/)・[Lettuce と Valkey](https://valkey.io/blog/spring-data-valkey/)
 - [CloudFront の VPC オリジンと WebSocket](https://aws.amazon.com/about-aws/whats-new/2026/05/amazon-cloudfront-websockets-vpc-origins/)
 - [Spring の STOMP と外部ブローカー](https://docs.spring.io/spring-framework/reference/web/websocket/stomp/handle-broker-relay.html)・[SockJS の予備の方式](https://docs.spring.io/spring-framework/reference/7.0/web/websocket/fallback.html)・[Spring Session と WebSocket](https://docs.spring.io/spring-session/reference/4.1/guides/boot-websocket.html)
+- [Render の料金](https://render.com/pricing)・[Render の台数の増減](https://render.com/docs/scaling)・[Render の DB の待機系](https://render.com/docs/postgresql-high-availability)・[Render の DB の拡張機能](https://render.com/docs/postgresql-extensions)
+- [ECS のオートスケーリング](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-targettracking.html)
 - [RDS の拡張機能](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html)・[ECS のデプロイ設定](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_DeploymentConfiguration.html)
