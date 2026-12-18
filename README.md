@@ -72,7 +72,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 
 ## 手元での確認
 
-Java 25 と Docker が要る。テストは、pg_bigm 入りの PostgreSQL（[db/Dockerfile](db/Dockerfile)）を使い捨てのコンテナで立ち上げて流す（初回はイメージを作るので数分かかる）。
+Java 25 と Docker が要る。テストは、pg_bigm 入りの PostgreSQL（[db/Dockerfile](db/Dockerfile)）を使い捨てのコンテナで立ち上げて流す（初回はイメージを作るので数分かかる）。コンパイルにも Docker が要る。jOOQ のコードを、マイグレーションを当てた DB から作るため（マイグレーションと `db/` が変わらなければ、前回の結果を使い、コンテナは立ち上げない）。
 
 ```bash
 cd backend
