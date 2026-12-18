@@ -1,0 +1,20 @@
+/* 全体の文字と並べ方。色・余白の変数は、モックアップの決まり（docs/mockup-plan.md 3章）から段階1 で写す */
+:root {
+  font-family:
+    system-ui,
+    -apple-system,
+    'Hiragino Sans',
+    'Noto Sans JP',
+    sans-serif;
+  line-height: 1.6;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}

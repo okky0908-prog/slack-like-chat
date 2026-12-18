@@ -83,7 +83,15 @@ scripts/ac_coverage.py                      # テストのない AC の一覧（
 (cd backend && ./gradlew spotlessApply)     # 整形をかける
 ```
 
-カバレッジのレポートは `backend/build/reports/jacoco/test/html/index.html` にできる。
+画面は Node.js 24 で、`frontend/` の下で流す。
+
+```bash
+npm ci
+npm run format:check && npm run lint && npm run build && npm run test:coverage   # 整形・Lint・型とビルド・テスト（src/lib は分岐 90%）
+npm run format                                                                    # 整形をかける
+```
+
+カバレッジのレポートは、サーバーが `backend/build/reports/jacoco/test/html/index.html`、画面が `frontend/coverage/index.html` にできる。
 
 アプリを起動する手順（docker-compose とポート）は、段階0 の7本目で足す。
 
