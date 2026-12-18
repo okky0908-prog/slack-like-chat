@@ -365,6 +365,19 @@ a.row-title { color: var(--text); }
 .person { display: flex; gap: var(--space-4); align-items: center; }
 .person-name { font-size: 20px; font-weight: 700; }
 
+/* ---- 読み込み中・取得の失敗 ---- */
+.skeleton { flex: 1; padding: var(--space-4); display: grid; gap: var(--space-4); align-content: start; }
+.skeleton-row { display: grid; grid-template-columns: 36px 1fr; gap: var(--space-2); }
+.skeleton-avatar, .skeleton-lines span { background: #e6e7ea; border-radius: var(--radius); }
+.skeleton-avatar { width: 36px; height: 36px; }
+.skeleton-lines { display: grid; gap: var(--space-2); }
+.skeleton-lines span { display: block; height: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-avatar, .skeleton-lines span { animation: pulse 1.2s ease-in-out infinite; }
+}
+@keyframes pulse { 50% { opacity: 0.5; } }
+.load-error { padding: var(--space-5); display: grid; gap: var(--space-3); justify-items: start; }
+
 /* ---- 重ねて出すもの ---- */
 .backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); display: grid; place-items: center; padding: var(--space-4); z-index: 50; }
 .dialog { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--bg); border-radius: 12px; }

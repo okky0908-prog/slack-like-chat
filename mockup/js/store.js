@@ -50,8 +50,31 @@ const Store = (() => {
 
   // ---- 書き換え ----
 
+  // 通信を切っている間（モックの帯）は、画面からの操作を失敗にする。モックの帯の操作は asMock で通す
+  class OfflineError extends Error {
+    constructor() {
+      super('offline');
+      this.name = 'OfflineError';
+    }
+  }
+  let isOffline = () => false;
+  let bypassing = false;
+  const blocked = () => !bypassing && isOffline();
+  function setOfflineCheck(fn) {
+    isOffline = fn;
+  }
+  function asMock(fn) {
+    bypassing = true;
+    try {
+      return fn();
+    } finally {
+      bypassing = false;
+    }
+  }
+
   /** データを書き換えて保存し、このタブとほかのタブに知らせる。event はほかのタブへの出来事（帯の表示など） */
   function update(mutate, event) {
+    if (blocked()) throw new OfflineError();
     // 写しを書き換え、保存できてから差し替える（容量を超えて保存できないときに、半端に変わらないように）
     const next = structuredClone(data);
     mutate(next);
@@ -451,6 +474,7 @@ const Store = (() => {
 
   /** 本体をここまで読んだ。前には戻らない。メンションの通知も読んだことにする */
   function markRead(conversationId, seq) {
+    if (blocked()) return; // 裏で動く処理は、切れている間は黙って何もしない
     const me = meId();
     const m = membership(conversationId, me);
     const unreadMentions = data.activityItems.some((a) => a.userId === me && !a.readAt && a.conversationId === conversationId && (() => {
@@ -480,6 +504,7 @@ const Store = (() => {
 
   /** スレッドを読んだ。返信とメンションの通知も読んだことにする */
   function markThreadRead(rootPostId) {
+    if (blocked()) return; // 裏で動く処理は、切れている間は黙って何もしない
     const me = meId();
     const root = data.posts.find((p) => p.id === rootPostId);
     if (!root) return; // チャンネルごと消えた
@@ -502,6 +527,7 @@ const Store = (() => {
 
   /** 入力中（F-61）。3秒に1回まで送り、5秒で消える */
   function setTyping(conversationId, rootPostId, userId = meId()) {
+    if (blocked()) return; // 裏で動く処理は、切れている間は黙って何もしない
     const now = Date.now();
     const mine = data.mock.typing.find((t) => t.userId === userId && t.conversationId === conversationId && t.rootPostId === rootPostId);
     if (mine && now - mine.at < 3000) return;
@@ -919,6 +945,8 @@ const Store = (() => {
     },
     update,
     reset,
+    setOfflineCheck,
+    asMock,
     nextId,
     subscribe: (fn) => {
       listeners.add(fn);
