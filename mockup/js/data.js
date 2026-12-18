@@ -3,6 +3,14 @@
 'use strict';
 
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '😮', '🙏'];
+// データの形を変えたら上げる（古いデータは初期データに戻す）
+const DATA_VERSION = 2;
+
+/** 添付の見本の画像（外のサーバーを使わないよう、SVG をその場で作る） */
+function sampleImage(label, color) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="${color}"/><text x="320" y="210" font-size="40" text-anchor="middle" fill="#fff" font-family="sans-serif">${label}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
 
 function createInitialData() {
   const now = Date.now();
@@ -35,6 +43,7 @@ function createInitialData() {
     { id: 4, workspaceId: 1, kind: 'channel', lastSeq: 0, lastPostAt: null },
     { id: 5, workspaceId: 1, kind: 'dm', lastSeq: 0, lastPostAt: null },
     { id: 6, workspaceId: 1, kind: 'dm', lastSeq: 0, lastPostAt: null },
+    { id: 8, workspaceId: 1, kind: 'dm', lastSeq: 0, lastPostAt: null },
     { id: 7, workspaceId: 2, kind: 'channel', lastSeq: 0, lastPostAt: null },
   ];
   const channels = [
@@ -47,6 +56,8 @@ function createInitialData() {
   const dms = [
     { conversationId: 5, workspaceId: 1, userLowId: 1, userHighId: 2 },
     { conversationId: 6, workspaceId: 1, userLowId: 1, userHighId: 3 },
+    // 伊藤は開発チームから抜けた（過去のやり取りは読めるが、新しい投稿はできない）
+    { conversationId: 8, workspaceId: 1, userLowId: 1, userHighId: 5 },
   ];
 
   // 参加。readSeq は posts を入れたあとで決める
@@ -57,6 +68,7 @@ function createInitialData() {
     [4, 1], [4, 2], [4, 4],
     [5, 1], [5, 2],
     [6, 1], [6, 3],
+    [8, 1], [8, 5],
     [7, 3], [7, 1],
   ];
 
@@ -79,7 +91,7 @@ function createInitialData() {
       createdAt: minutesAgo(minutes),
       editedAt: extra.edited ? minutesAgo(minutes - 1) : null,
       deletedAt: null,
-      attachments: [],
+      attachments: extra.attachments ?? [],
     };
     posts.push(post);
     if (post.parentId) {
@@ -103,16 +115,27 @@ function createInitialData() {
   reactions.push({ postId: idea.id, emoji: '👍', userId: 2 }, { postId: idea.id, emoji: '👍', userId: 3 }, { postId: idea.id, emoji: '❤️', userId: 2 });
   addPost(2, 3, '午後の打ち合わせは15時からです', 90, { edited: true });
   addPost(2, 2, '@tanaka 確認お願いします', 20);
-  addPost(2, 2, '資料はあとで共有します', 15);
+  addPost(2, 2, '資料はあとで共有します', 15, {
+    attachments: [
+      { id: 1, kind: 'image', name: '画面案.png', byteSize: 245760, url: sampleImage('画面案', '#0f766e') },
+      { id: 2, kind: 'video', name: '操作の流れ.mp4', byteSize: 18874368, url: null },
+    ],
+  });
   // #採用（プライベート）
   addPost(3, 1, '来週の面接は3件です', 300);
   // #雑談
   addPost(4, 4, 'おすすめの本があれば教えてください', 400);
+  // 返信が残っているので、消えたあとも「この投稿は削除されました」を残す
+  const removed = addPost(4, 2, '（消された投稿）', 380);
+  addPost(4, 1, 'この話の続きはこちらで', 370, { parentId: removed.id });
+  removed.body = null;
+  removed.deletedAt = minutesAgo(360);
   // DM
   addPost(5, 2, '明日の資料、少し遅れそうです', 40);
   addPost(5, 2, '夕方までには出します', 39);
   addPost(6, 1, '先日はありがとうございました', 60 * 26);
   addPost(6, 3, 'こちらこそ！', 60 * 25);
+  addPost(8, 5, '今までありがとうございました', 60 * 48);
   // 読書会
   addPost(7, 3, '次回は1月10日です', 60 * 30);
 
@@ -139,7 +162,7 @@ function createInitialData() {
   activityItems.push({ userId: 1, postId: posts.find((p) => p.parentId === idea.id && p.authorId === 3).id, workspaceId: 1, conversationId: 2, kind: 'reply', readAt: null });
 
   return {
-    version: 1,
+    version: DATA_VERSION,
     users,
     workspaces,
     workspaceMembers,
@@ -153,7 +176,7 @@ function createInitialData() {
     postMentions,
     activityItems,
     threadMembers,
-    nextIds: { user: 6, workspace: 3, conversation: 8, post: postId + 1 },
+    nextIds: { user: 6, workspace: 3, conversation: 9, post: postId + 1, attachment: 3 },
     // モックだけの状態（タブどうしで共有する）
     mock: { redisDown: false, typing: [] },
   };

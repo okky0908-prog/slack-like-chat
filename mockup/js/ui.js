@@ -68,13 +68,16 @@ const UI = (() => {
   // ---- 重ねて出すもの（D-xx） ----
 
   /** 開くと中へ、閉じると元のボタンへフォーカスを戻す。Esc で閉じる */
-  function dialog({ title, body, actions = [], onClose }) {
+  function dialog({ title, body, actions = [], onClose, initialFocus, wide = false }) {
     const opener = document.activeElement;
+    const openerMark = locate(opener);
     const titleId = `dialog-title-${Date.now()}`;
     const close = () => {
       backdrop.remove();
       document.removeEventListener('keydown', onKey);
-      if (opener && opener.isConnected) opener.focus();
+      // 開いている間に描き直されていたら、同じボタンを探し直して戻す
+      const back = opener && opener.isConnected ? opener : find(openerMark);
+      back?.focus();
       onClose?.();
     };
     const onKey = (e) => {
@@ -83,15 +86,17 @@ const UI = (() => {
     };
     const panel = h(
       'div',
-      { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+      { class: `dialog ${wide ? 'dialog-wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
       h('div', { class: 'dialog-head' }, h('h2', { id: titleId }, title), h('button', { class: 'icon-button', 'aria-label': '閉じる', onClick: close }, '✕')),
       h('div', { class: 'dialog-body' }, body),
-      actions.length ? h('div', { class: 'dialog-actions' }, actions.map((a) => h('button', { class: a.kind ? `button button-${a.kind}` : 'button', onClick: () => a.onClick(close) }, a.label))) : null,
+      actions.length ? h('div', { class: 'dialog-actions' }, actions.map((a, i) => h('button', { class: a.kind ? `button button-${a.kind}` : 'button', 'data-action': String(i), onClick: () => a.onClick(close) }, a.label))) : null,
     );
     const backdrop = h('div', { class: 'backdrop', onMousedown: (e) => e.target === backdrop && close() }, panel);
     document.body.append(backdrop);
     document.addEventListener('keydown', onKey);
-    (panel.querySelector('input, textarea, select, .dialog-body button') || panel.querySelector('button')).focus();
+    // 初めのフォーカス：指定があればその操作（D-05 は「やめる」）、なければ最初の入力欄かボタン
+    const first = typeof initialFocus === 'number' ? panel.querySelector(`[data-action="${initialFocus}"]`) : null;
+    (first || panel.querySelector('input, textarea, select, .dialog-body button') || panel.querySelector('button')).focus();
     return close;
   }
 
@@ -109,6 +114,28 @@ const UI = (() => {
     }
   }
 
+  // ---- 描き直しをまたいで、同じ要素を探し直す ----
+
+  /** 要素の目印：id のある一番近い祖先と、その中での種類・名前・何番目か */
+  function locate(el) {
+    if (!el || el === document.body) return null;
+    if (el.id) return { id: el.id };
+    const box = el.parentElement?.closest('[id]');
+    if (!box) return null;
+    const label = el.getAttribute('aria-label') || el.textContent;
+    const same = [...box.querySelectorAll(el.tagName)].filter((x) => (x.getAttribute('aria-label') || x.textContent) === label);
+    return { within: box.id, tag: el.tagName, label, index: same.indexOf(el) };
+  }
+
+  function find(mark) {
+    if (!mark) return null;
+    if (mark.id) return document.getElementById(mark.id);
+    const box = document.getElementById(mark.within);
+    if (!box) return null;
+    const same = [...box.querySelectorAll(mark.tag)].filter((x) => (x.getAttribute('aria-label') || x.textContent) === mark.label);
+    return same[mark.index] || same[0] || null;
+  }
+
   /** 確認（D-05） */
   function confirm({ title, message, okLabel, danger = true, onOk }) {
     dialog({
@@ -118,6 +145,7 @@ const UI = (() => {
         { label: 'やめる', onClick: (close) => close() },
         { label: okLabel, kind: danger ? 'danger' : 'primary', onClick: (close) => { close(); onOk(); } },
       ],
+      initialFocus: 0, // 取り消せない操作なので、Enter を続けて押しても実行しないように「やめる」に置く
     });
   }
 
@@ -130,5 +158,5 @@ const UI = (() => {
     }
   }
 
-  return { h, append, time, date, fullDate, sameDay, count, avatar, badge, toast, dialog, confirm, focusHeading };
+  return { h, append, locate, find, time, date, fullDate, sameDay, count, avatar, badge, toast, dialog, confirm, focusHeading };
 })();
