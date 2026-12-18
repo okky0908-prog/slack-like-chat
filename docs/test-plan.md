@@ -322,7 +322,7 @@ CI では毎回は動かさない。結果は README と、この章の表に書
 | 4 | Valkey と Spring Session（Testcontainers の Valkey、`noeviction`、通知の設定） | ログインの状態が Valkey に入る結合テストが通る。メモリが一杯のときに Lua が動くかを確かめる |
 | 5 | STOMP の受け口（`/ws`、購読先の制限、`ready`、心拍、`4401`・`1012`） | [API 設計 4.5](api.md#45-段階0-で確かめること)の項目を確かめ、結果を書く |
 | 6 | 2台の結合テストの部品と、Redis Pub/Sub の最小の配信 | サーバー1で出した知らせが、サーバー2の接続に届く |
-| 7 | 手元の2台構成（Docker Compose、振り分け役、ポート）。CLAUDE.md と README に起動の手順とポートを書く | 振り分け役を通して2台に交互につながる。Redis を止めて戻すと `resync` が届く。ログで Redis・DB の接続を数えられる |
+| 7 | 手元の2台構成（Docker Compose、振り分け役、ポート）。Valkey は、テストのコンテナと同じく起動の引数で `noeviction` と `Egx` を渡す（[Redis の設計 10章](redis.md#10-試した結果)）。CLAUDE.md と README に起動の手順とポートを書く | 振り分け役を通して2台に交互につながる。Redis を止めて戻すと `resync` が届く。ログで Redis・DB の接続を数えられる |
 | 8 | Playwright と axe、幅 320px の確かめ、CI への追加 | 「ログイン画面が開き、axe の違反がない」E2E が CI で通る（中身は段階1 で作る） |
 
 ### 10.4 段階1：認証・ワークスペース・チャンネル（F-01〜F-27）

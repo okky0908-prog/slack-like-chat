@@ -7,6 +7,7 @@ import com.okimoto.chat.support.TestcontainersConfiguration;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +63,8 @@ class ValkeyMemoryFullTest {
 
   @Test
   void ログインの状態は消えず_読むこと_期限を延ばすこと_知らせを出すことはできる() {
-    Session session = saveSession("alice");
+    String alice = "user-" + UUID.randomUUID();
+    Session session = saveSession(alice);
     String key = "chat:session:sessions:" + session.getId();
 
     setMaxMemory("1");
@@ -70,16 +72,16 @@ class ValkeyMemoryFullTest {
     assertThat(sessions.findById(session.getId())).isNotNull();
     assertThat(redis.expire(key, Duration.ofDays(15))).isTrue();
     assertThat(redis.convertAndSend("chat:events", "{}")).isNotNull();
-    assertThat(sessions.findByPrincipalName("alice")).containsOnlyKeys(session.getId());
+    assertThat(sessions.findByPrincipalName(alice)).containsOnlyKeys(session.getId());
   }
 
   @Test
   void 新しいログインと_最後に使った時刻の更新は_書けずに失敗する() {
-    Session existing = saveSession("bob");
+    Session existing = saveSession("user-" + UUID.randomUUID());
 
     setMaxMemory("1");
 
-    assertThatThrownBy(() -> saveSession("carol"))
+    assertThatThrownBy(() -> saveSession("user-" + UUID.randomUUID()))
         .isInstanceOf(DataAccessException.class)
         .hasStackTraceContaining("OOM");
     @SuppressWarnings("unchecked")
@@ -99,7 +101,7 @@ class ValkeyMemoryFullTest {
     Long count =
         redis.execute(
             CLEAN_THEN_ADD,
-            List.of("chat:login:fail:new-user"),
+            List.of("chat:login:fail:" + UUID.randomUUID()),
             String.valueOf(now - 900_000),
             String.valueOf(now),
             "attempt-1");
@@ -115,7 +117,7 @@ class ValkeyMemoryFullTest {
     assertThatThrownBy(() ->
             redis.execute(
                 ADD_FIRST,
-                List.of("chat:login:fail:other-user"),
+                List.of("chat:login:fail:" + UUID.randomUUID()),
                 String.valueOf(now - 900_000),
                 String.valueOf(now),
                 "attempt-1"))
