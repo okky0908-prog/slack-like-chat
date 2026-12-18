@@ -23,11 +23,6 @@ const Store = (() => {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed.version === DATA_VERSION) return parsed;
-        // 新しい版のコードのタブが書いた：上書きせず、このタブも新しいコードを読み込み直す
-        if (parsed.version > DATA_VERSION) {
-          location.reload();
-          return parsed;
-        }
       }
     } catch {
       // 壊れていたら初期データに戻す
@@ -103,20 +98,29 @@ const Store = (() => {
       return {};
     }
   }
+  const keyOf = (username) => username.trim().toLowerCase();
   /** 止まっていれば、試せるようになる時刻（ミリ秒）。止まっていなければ null */
   function lockedUntil(username) {
-    const list = (attempts()[username.toLowerCase()] || []).filter((t) => Date.now() - t < WINDOW_MS);
-    return list.length >= LIMIT ? list[list.length - LIMIT] + WINDOW_MS : null;
+    const rec = attempts()[keyOf(username)];
+    return rec && rec.until && rec.until > Date.now() ? rec.until : null;
   }
+  /** 失敗を数える。15分以内に5回になったら、5回目から15分止める（F-05・docs/redis.md 4章） */
   function recordFailure(username) {
     const all = attempts();
-    const key = username.toLowerCase();
-    all[key] = [...(all[key] || []).filter((t) => Date.now() - t < WINDOW_MS), Date.now()];
+    const key = keyOf(username);
+    const rec = all[key] && Array.isArray(all[key].fails) ? all[key] : { fails: [], until: null };
+    const now = Date.now();
+    rec.fails = [...rec.fails.filter((t) => now - t < WINDOW_MS), now];
+    if (rec.fails.length >= LIMIT) {
+      rec.until = now + WINDOW_MS;
+      rec.fails = [];
+    }
+    all[key] = rec;
     sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(all));
   }
   function clearFailures(username) {
     const all = attempts();
-    delete all[username.toLowerCase()];
+    delete all[keyOf(username)];
     sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(all));
   }
 
@@ -129,7 +133,7 @@ const Store = (() => {
 
   /** ログイン。{ ok } か { error: 'wrong' | 'locked', until }。登録のない ID も同じように数える（AC-F02-2・F-05） */
   function login(username, password) {
-    const name = username.trim().toLowerCase();
+    const name = keyOf(username);
     const until = lockedUntil(name);
     if (until) return { error: 'locked', until };
     const u = data.users.find((x) => x.username === name && !x.deletedAt);
@@ -576,8 +580,9 @@ const Store = (() => {
 
   function profileErrors({ displayName, statusText }) {
     const errors = {};
+    // 前後の空白は除いて保存するので、上限も除いたあとの文字数で数える
     const n = [...displayName.trim()].length;
-    if (n < 1 || [...displayName].length > 30) errors.displayName = '表示名は1〜30文字で入力してください';
+    if (n < 1 || n > 30) errors.displayName = '表示名は1〜30文字で入力してください';
     if ([...statusText].length > 100) errors.statusText = 'ステータスは100文字までです';
     return errors;
   }
@@ -649,8 +654,8 @@ const Store = (() => {
   // ---- ワークスペース（F-10〜F-16） ----
 
   function workspaceNameError(name) {
-    const n = [...name.trim()].length;
-    return n < 1 || [...name].length > 50 ? '名前は1〜50文字で入力してください（空白だけは使えません）' : null;
+    const n = [...name.trim()].length; // 前後の空白は除いて保存する
+    return n < 1 || n > 50 ? '名前は1〜50文字で入力してください（空白だけは使えません）' : null;
   }
 
   function createWorkspace(name) {

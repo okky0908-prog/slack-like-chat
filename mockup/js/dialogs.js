@@ -17,7 +17,8 @@ const Dialogs = (() => {
       if (mark) UI.find(mark)?.focus();
     };
     refresh();
-    stop = Store.subscribe(refresh);
+    // 最初から見られなければ、閉じたまま変化も受けない
+    if (box.isConnected) stop = Store.subscribe(refresh);
     return close;
   }
 
