@@ -1,0 +1,56 @@
+package com.okimoto.chat.support;
+
+import java.nio.file.Path;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.images.builder.ImageFromDockerfile;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * テスト用の PostgreSQL（pg_bigm 入りの自作イメージ）を、Testcontainers の使い捨てのコンテナで立ち上げる。
+ *
+ * <p>{@code @SpringBootTest} のテストは、すべて {@code @Import(TestcontainersConfiguration.class)}
+ * を付ける。付け忘れると、application-test.yml の「つながらない宛先」に接続しようとして失敗する（開発用の DB には書き込まない）。
+ *
+ * <ul>
+ *   <li>イメージは db/Dockerfile から作る（jOOQ のコード生成と同じ名前・同じイメージ）。2回目からは Docker のキャッシュで速く終わる
+ *   <li>コンテナはテストの実行全体（JVM）で1回だけ立ち上げて使い回す（docs/test-plan.md 8章）。テストが終わると Testcontainers が自動で消す
+ *   <li>H2 は使わない。PostgreSQL 特有の書き方（pg_bigm など）を本番と同じ動きで確かめるため
+ * </ul>
+ */
+@TestConfiguration(proxyBeanMethods = false)
+public class TestcontainersConfiguration {
+
+  /**
+   * テスト用の PostgreSQL。テストでは設定の組み合わせごとに Spring のアプリを起動して残しておき、それぞれが接続を持つので、接続の上限を既定の 100
+   * から上げる（application-test.yml で、1つのアプリの接続も5本までにしている）
+   */
+  private static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(postgresImage())
+          .withDatabaseName("chat")
+          .withCommand("postgres", "-c", "max_connections=200");
+
+  static {
+    POSTGRES.start();
+  }
+
+  private static DockerImageName postgresImage() {
+    String image =
+        new ImageFromDockerfile("chat-postgres:local", false)
+            .withFileFromPath(".", Path.of("../db"))
+            .get();
+    return DockerImageName.parse(image).asCompatibleSubstituteFor("postgres");
+  }
+
+  /** application-test.yml の接続先（つながらない宛先）を、コンテナの接続先で上書きする */
+  @Bean
+  DynamicPropertyRegistrar containerProperties() {
+    return registry -> {
+      registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+      registry.add("spring.datasource.username", POSTGRES::getUsername);
+      registry.add("spring.datasource.password", POSTGRES::getPassword);
+    };
+  }
+}

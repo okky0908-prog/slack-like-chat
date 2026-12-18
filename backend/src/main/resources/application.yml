@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: chat
+  datasource:
+    # 手元の開発の DB。起動の手順（docker-compose）は段階0 の7で作る
+    url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:chat}
+    username: ${POSTGRES_USER:chat}
+    password: ${POSTGRES_PASSWORD:chat}
+  jooq:
+    sql-dialect: postgres
+  threads:
+    virtual:
+      # 仮想スレッドを使う（前回と同じ）
+      enabled: true
+
+logging:
+  level:
+    # DB の版の確認の警告を止める（build.gradle.kts の generateJooq と同じ理由）
+    org.jooq.impl.DefaultExecuteContext.logVersionSupport: error
+
+app:
+  # GET /api/health が返す版の番号（コミットの短い番号。docs/api.md 2.1）。イメージを作るときに環境変数で渡す
+  version: ${APP_VERSION:dev}
