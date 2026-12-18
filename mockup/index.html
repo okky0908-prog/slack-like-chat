@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="same-origin" />
+    <title>Slack風チャット（モックアップ）</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#app">本体へ移る</a>
+    <div id="mockbar" class="mockbar" role="region" aria-label="モックの操作"></div>
+    <div id="offline" class="offline" role="status" hidden>つながっていません。つなぎ直しています</div>
+    <div id="app"></div>
+    <div id="toasts" class="toasts"></div>
+    <script src="js/data.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/screens.js"></script>
+    <script src="js/main.js"></script>
+  </body>
+</html>

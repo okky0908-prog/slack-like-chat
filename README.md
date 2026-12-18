@@ -67,6 +67,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 | [AWS の構成](docs/infrastructure.md) | 冗長化・自動デプロイ・費用・障害の試し方と復旧 |
 | [技術スタック](docs/tech-stack.md) | 技術の比較と選んだ理由 |
 | [非機能要件](docs/non-functional.md) | 性能・可用性・セキュリティなどの基準 |
+| [モックアップの計画](docs/mockup-plan.md) | 作り方・見た目の決まり・本実装との違い。`mockup/` を `python3 -m http.server 8000` で開く |
 | [テスト計画](docs/test-plan.md) | テストの層と観点・受け入れ条件との対応・キャッシュの効果の測り方・PR の順番と目安 |
 
 ## 開発の状況
@@ -77,7 +78,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 |---|---|---|---|---|---|
 | 1 | 要件定義・運用ルール | 済み | 0.5日 | 1日 | 2日 |
 | 2 | 設計 | 済み（PR 11本） | 4日 | 6日 | 3日 |
-| 3 | モックアップ（PR 4本） | 未着手 | 2日 | 3日 | |
+| 3 | モックアップ（PR 4本） | 進行中 | 2日 | 3日 | |
 | 4 | 段階0：土台（PR 8本） | 未着手 | 3.5日 | 5.5日 | |
 | 5 | 段階1：認証・ワークスペース・チャンネル（PR 17本） | 未着手 | 6日 | 9日 | |
 | 6 | 段階2：リアルタイム配信・DM（PR 13本） | 未着手 | 5.5日 | 8.5日 | |
