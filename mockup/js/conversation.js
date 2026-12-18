@@ -255,9 +255,15 @@ const Conversation = (() => {
 
   function markUnread(p, ctx) {
     // 描き直しの前に、線の位置を変えておく（markUnreadFrom の保存で描き直すため）
+    const before = { manualUnread: view.open.manualUnread, openedReadSeq: view.open.openedReadSeq };
     view.open.manualUnread = true;
     view.open.openedReadSeq = p.seq - 1;
-    Store.markUnreadFrom(ctx.conversationId, p.seq);
+    try {
+      Store.markUnreadFrom(ctx.conversationId, p.seq);
+    } catch (e) {
+      Object.assign(view.open, before); // 失敗したら線の位置を戻す
+      throw e;
+    }
     UI.toast('ここから未読にしました。開き直すまで既読にしません');
   }
 
@@ -274,8 +280,9 @@ const Conversation = (() => {
     const save = () => {
       const value = document.getElementById(`edit-${p.id}`).value;
       if (!value.trim() || [...value].length > MAX_BODY) return;
+      Store.editPost(p.id, value); // 失敗したら、入力を残したまま編集を続ける
       view.editing = null;
-      Store.editPost(p.id, value);
+      rerender();
     };
     const cancel = () => { view.editing = null; rerender(); };
     return h('div', { class: 'edit-box' },
@@ -635,7 +642,8 @@ const Conversation = (() => {
   }
 
   function restore(snap, samePath) {
-    if (!view.open) return;
+    // 読み込み中・取得の失敗で一覧がまだないときは、既読にもしない
+    if (!view.open || !document.getElementById('timeline')) return;
     const t = document.getElementById('timeline');
     document.querySelectorAll('.composer textarea').forEach((el) => { autosize(el); updateCounter(el.id.replace('composer-', '')); });
     if (t) {

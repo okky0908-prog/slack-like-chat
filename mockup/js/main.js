@@ -4,8 +4,16 @@
 (() => {
   const { h } = UI;
   const app = document.getElementById('app');
-  const local = { offline: false }; // このタブだけの状態（切断中）
+  // このタブだけの状態：切断中、読み込みを遅くする、取得を失敗させる
+  const local = { offline: false, slow: false, fetchFail: false };
   window.MockState = local;
+  Store.setOfflineCheck(() => local.offline);
+  // 切れている間の操作は、帯に理由を出して何も変えない（3.4 操作の失敗）
+  window.addEventListener('error', (e) => {
+    if (e.error?.name !== 'OfflineError') return;
+    e.preventDefault();
+    UI.toast('通信できませんでした。つながってから、もう一度試してください', { kind: 'error' });
+  });
 
   /** #/w/1/c/2?thread=3 を、道と問い合わせに分ける */
   function parseHash() {
@@ -101,6 +109,7 @@
       rememberLast(me.id, workspaceId);
       view = pages[kind]({ workspaceId, query });
     }
+    view = loadState(view);
     const ws = Store.workspace(workspaceId);
     const conv = kind === 'c' || kind === 'd' ? Number(parts[3]) : null;
     viewing = { hash: location.hash, workspaceId, workspaceName: ws.name, conversationId: conv, conversationName: conv ? Store.conversationName(conv, me.id) : null, isChannel: kind === 'c' };
@@ -130,6 +139,53 @@
       return { redirect: `#/w/${workspaceId}/c/${generalOf(workspaceId)}`, toast: deleted ? `${label}は削除されました` : `${label}から外されました` };
     }
     return null;
+  }
+
+  // ---- 読み込み中と取得の失敗（3.4）。本体だけを置き換え、サイドバーは使えるままにする ----
+
+  const LOAD_MS = 1200;
+  const SKELETON_AFTER_MS = 300; // これより早く終われば灰色の枠を出さない
+  const loadStarts = new Map();
+  const loaded = new Set();
+  let loadTimer = null;
+
+  function loadState(view) {
+    if (local.fetchFail) return { ...view, main: failPane(view.title), thread: null };
+    const key = location.hash;
+    if (!local.slow || loaded.has(key)) return view;
+    if (!loadStarts.has(key)) loadStarts.set(key, Date.now());
+    const elapsed = Date.now() - loadStarts.get(key);
+    if (elapsed >= LOAD_MS) {
+      loaded.add(key);
+      return view;
+    }
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(render, (elapsed < SKELETON_AFTER_MS ? SKELETON_AFTER_MS : LOAD_MS) - elapsed);
+    return { ...view, main: busyPane(view.title, elapsed >= SKELETON_AFTER_MS), thread: null };
+  }
+
+  function busyPane(title, showSkeleton) {
+    return h('section', { class: 'main', 'aria-label': '本体', 'aria-busy': 'true' },
+      Screens.mainHeader({ title }),
+      h('div', { class: 'skeleton' },
+        h('p', { class: 'visually-hidden', role: 'status' }, '読み込み中'),
+        showSkeleton ? [1, 2, 3, 4, 5].map((i) => h('div', { class: 'skeleton-row', 'aria-hidden': 'true' },
+          h('span', { class: 'skeleton-avatar' }),
+          h('span', { class: 'skeleton-lines' }, h('span', { style: `width:${30 + (i % 3) * 10}%` }), h('span', { style: `width:${55 + (i % 2) * 30}%` })))) : null));
+  }
+
+  function failPane(title) {
+    return h('section', { class: 'main', 'aria-label': '本体' },
+      Screens.mainHeader({ title }),
+      h('div', { class: 'load-error', role: 'alert' },
+        h('p', {}, '読み込めませんでした。通信の状態を確かめて、もう一度試してください。'),
+        h('button', {
+          class: 'button button-primary',
+          onClick: () => {
+            if (local.fetchFail) UI.toast('まだ読み込めません', { kind: 'error' });
+            render();
+          },
+        }, 'もう一度試す')));
   }
 
   /** タブの題名：開いているワークスペースの、DM の未読とメンションと返信の数の合計 */
@@ -252,13 +308,15 @@
       h('label', {}, 'このタブの人 ', select),
       h('button', { class: 'mock-button', onClick: () => window.open(location.href, '_blank') }, '別のタブで開く'),
       ...othersButtons(),
+      h('button', { class: 'mock-button', 'aria-pressed': String(local.slow), onClick: () => { local.slow = !local.slow; loaded.clear(); loadStarts.clear(); render(); } }, '読み込みを遅くする'),
+      h('button', { class: 'mock-button', 'aria-pressed': String(local.fetchFail), onClick: () => { local.fetchFail = !local.fetchFail; render(); } }, '取得を失敗させる'),
       h('button', { class: 'mock-button', 'aria-pressed': String(local.offline), onClick: () => { local.offline = !local.offline; render(); } }, local.offline ? '通信を戻す' : '通信を切る'),
       h('button', {
         class: 'mock-button',
         'aria-pressed': String(Store.data.mock.redisDown),
-        onClick: () => Store.update((d) => { d.mock.redisDown = !d.mock.redisDown; }),
+        onClick: () => Store.asMock(() => Store.update((d) => { d.mock.redisDown = !d.mock.redisDown; })),
       }, Store.data.mock.redisDown ? 'Redis を戻す' : 'Redis を止める'),
-      h('button', { class: 'mock-button', onClick: () => UI.confirm({ title: '初期データに戻す', message: 'すべてのタブのデータを初期データに戻します。', okLabel: '戻す', onOk: () => Store.reset() }) }, '初期データに戻す'));
+      h('button', { class: 'mock-button', onClick: () => UI.confirm({ title: '初期データに戻す', message: 'すべてのタブのデータを初期データに戻します。', okLabel: '戻す', onOk: () => Store.asMock(() => Store.reset()) }) }, '初期データに戻す'));
   }
 
   // 開いている会話で、ほかの人の投稿・入力中を起こす（スレッドを開いていればスレッドに）
@@ -287,10 +345,10 @@
         onClick: () => {
           const p = currentPlace();
           const body = SAMPLE_BODIES[Math.floor(Math.random() * SAMPLE_BODIES.length)].replace('{me}', Store.me().username);
-          Store.addPost({ conversationId: p.conversationId, parentId: p.rootId, body, authorId: p.other.id });
+          Store.asMock(() => Store.addPost({ conversationId: p.conversationId, parentId: p.rootId, body, authorId: p.other.id }));
         },
       }, place.rootId ? 'ほかの人が返信する' : 'ほかの人が投稿する'),
-      h('button', { class: 'mock-button', onClick: () => { const p = currentPlace(); Store.setTyping(p.conversationId, p.rootId, p.other.id); } }, '入力中にする'),
+      h('button', { class: 'mock-button', onClick: () => { const p = currentPlace(); Store.asMock(() => Store.setTyping(p.conversationId, p.rootId, p.other.id)); } }, '入力中にする'),
     ];
   }
 
