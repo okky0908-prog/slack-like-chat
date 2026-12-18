@@ -4,12 +4,13 @@ import java.nio.file.Path;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * テスト用の PostgreSQL（pg_bigm 入りの自作イメージ）を、Testcontainers の使い捨てのコンテナで立ち上げる。
+ * テスト用の PostgreSQL（pg_bigm 入りの自作イメージ）と Valkey を、Testcontainers の使い捨てのコンテナで立ち上げる。
  *
  * <p>{@code @SpringBootTest} のテストは、すべて {@code @Import(TestcontainersConfiguration.class)}
  * を付ける。付け忘れると、application-test.yml の「つながらない宛先」に接続しようとして失敗する（開発用の DB には書き込まない）。
@@ -32,8 +33,27 @@ public class TestcontainersConfiguration {
           .withDatabaseName("chat")
           .withCommand("postgres", "-c", "max_connections=200");
 
+  /** Valkey の版。ElastiCache が対応している版にそろえる（docs/redis.md 10章） */
+  private static final String VALKEY_IMAGE = "valkey/valkey:9.1.4";
+
+  private static final int VALKEY_PORT = 6379;
+
+  /**
+   * テスト用の Valkey。設定は本番（ElastiCache のパラメータグループ）と同じにする（docs/redis.md 8章）。
+   * アプリの側からは設定しない（spring.session.data.redis.configure-action: none）ので、ここで渡す
+   */
+  private static final GenericContainer<?> VALKEY = valkey();
+
   static {
     POSTGRES.start();
+    VALKEY.start();
+  }
+
+  private static GenericContainer<?> valkey() {
+    return new GenericContainer<>(DockerImageName.parse(VALKEY_IMAGE))
+        .withExposedPorts(VALKEY_PORT)
+        .withCommand(
+            "valkey-server", "--maxmemory-policy", "noeviction", "--notify-keyspace-events", "Egx");
   }
 
   private static DockerImageName postgresImage() {
@@ -51,6 +71,8 @@ public class TestcontainersConfiguration {
       registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
       registry.add("spring.datasource.username", POSTGRES::getUsername);
       registry.add("spring.datasource.password", POSTGRES::getPassword);
+      registry.add("spring.data.redis.host", VALKEY::getHost);
+      registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(VALKEY_PORT));
     };
   }
 }

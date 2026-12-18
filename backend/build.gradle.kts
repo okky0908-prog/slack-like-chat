@@ -28,6 +28,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jooq")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // ログインの状態を Redis（Valkey）に置く（docs/redis.md 3章）。接続は Lettuce（Spring Data Redis の既定）
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
     runtimeOnly("org.postgresql:postgresql")
 
     // jOOQ のコード生成（版は、アプリが使う jOOQ と同じく Spring Boot が管理する）
@@ -41,6 +44,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-jooq-test")
     testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
     // テストは、使い捨ての PostgreSQL（pg_bigm 入りの自作イメージ）のコンテナで動かす（開発用の DB に書き込まない）
+    // 別のスレッドで起きること（期限切れの知らせなど）を、決まった時間を待たずに待つ（Spring Boot が版を管理する）
+    testImplementation("org.awaitility:awaitility")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

@@ -9,3 +9,7 @@ spring:
     # 1つのアプリが持つ接続を少なくして、テスト用の DB の接続の上限を超えないようにする
     hikari:
       maximum-pool-size: 5
+  # Redis も同じ（手元の Valkey に書き込まない）
+  data:
+    redis:
+      host: testcontainers-not-imported.invalid
