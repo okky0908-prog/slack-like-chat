@@ -4,10 +4,12 @@
 'use strict';
 
 const Store = (() => {
-  const DATA_KEY = 'chat-mock-data-v1';
+  // 版ごとに置き場所を分ける（古いコードのタブが残っていても、互いに上書きし合わないように）
+  const DATA_KEY = `chat-mock-data-v${DATA_VERSION}`;
   const EVENT_KEY = 'chat-mock-event-v1';
   const PRESENCE_KEY = 'chat-mock-presence-v1';
   const ME_KEY = 'chat-mock-me';
+  const EPOCH_KEY = 'chat-mock-epoch';
   // 裏のタブはブラウザがタイマーを間引く（5分を過ぎると1分に1回）ので、期限は本実装の30秒より長くする
   const ONLINE_MS = 90 * 1000;
 
@@ -85,15 +87,79 @@ const Store = (() => {
     const id = meId();
     return id ? user(id) : null;
   }
-  function login(username, password) {
-    const u = data.users.find((x) => x.username === username.toLowerCase() && !x.deletedAt);
-    if (!u || password !== DEMO_PASSWORD) return false;
+  // ---- ログインの失敗の回数（F-05）。モックではタブの中だけで数える ----
+  const ATTEMPTS_KEY = 'chat-mock-attempts';
+  const LIMIT = 5;
+  const WINDOW_MS = 15 * 60 * 1000;
+  function attempts() {
+    try {
+      return JSON.parse(sessionStorage.getItem(ATTEMPTS_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  }
+  const keyOf = (username) => username.trim().toLowerCase();
+  /** 止まっていれば、試せるようになる時刻（ミリ秒）。止まっていなければ null */
+  function lockedUntil(username) {
+    const rec = attempts()[keyOf(username)];
+    return rec && rec.until && rec.until > Date.now() ? rec.until : null;
+  }
+  /** 失敗を数える。15分以内に5回になったら、5回目から15分止める（F-05・docs/redis.md 4章） */
+  function recordFailure(username) {
+    const all = attempts();
+    const key = keyOf(username);
+    const rec = all[key] && Array.isArray(all[key].fails) ? all[key] : { fails: [], until: null };
+    const now = Date.now();
+    rec.fails = [...rec.fails.filter((t) => now - t < WINDOW_MS), now];
+    if (rec.fails.length >= LIMIT) {
+      rec.until = now + WINDOW_MS;
+      rec.fails = [];
+    }
+    all[key] = rec;
+    sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(all));
+  }
+  function clearFailures(username) {
+    const all = attempts();
+    delete all[keyOf(username)];
+    sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(all));
+  }
+
+  function startSession(u) {
     sessionStorage.setItem(ME_KEY, String(u.id));
+    sessionStorage.setItem(EPOCH_KEY, String(u.sessionEpoch));
     heartbeat();
     notify();
-    return true;
   }
-  function logout() {
+
+  /** ログイン。{ ok } か { error: 'wrong' | 'locked', until }。登録のない ID も同じように数える（AC-F02-2・F-05） */
+  function login(username, password) {
+    const name = keyOf(username);
+    const until = lockedUntil(name);
+    if (until) return { error: 'locked', until };
+    const u = data.users.find((x) => x.username === name && !x.deletedAt);
+    if (!u || password !== u.password) {
+      recordFailure(name);
+      const after = lockedUntil(name);
+      return after ? { error: 'locked', until: after } : { error: 'wrong' };
+    }
+    clearFailures(name);
+    startSession(u);
+    return { ok: true };
+  }
+
+  /** モックの帯で人を切り替える（パスワードを確かめない） */
+  function loginAs(userId) {
+    const u = user(userId);
+    if (u && !u.deletedAt) startSession(u);
+  }
+
+  /** このタブのログインがまだ有効か。別のタブでパスワードを変えた・退会したら無効（3.5） */
+  function sessionValid() {
+    const u = me();
+    return Boolean(u && !u.deletedAt && String(u.sessionEpoch) === sessionStorage.getItem(EPOCH_KEY));
+  }
+
+  function logout({ silent = false } = {}) {
     // ログアウトしたら、自分のオンラインの時刻を消す（相手の画面ですぐ ○ になる）。タブを閉じたときは期限切れを待つ
     const id = meId();
     if (id) {
@@ -102,7 +168,8 @@ const Store = (() => {
       localStorage.setItem(PRESENCE_KEY, JSON.stringify(presence));
     }
     sessionStorage.removeItem(ME_KEY);
-    notify();
+    sessionStorage.removeItem(EPOCH_KEY);
+    if (!silent) notify();
   }
 
   // ---- オンライン状態（タブが10秒ごとに書く。90秒書かれなければオフライン） ----
@@ -414,8 +481,10 @@ const Store = (() => {
   /** スレッドを読んだ。返信とメンションの通知も読んだことにする */
   function markThreadRead(rootPostId) {
     const me = meId();
+    const root = data.posts.find((p) => p.id === rootPostId);
+    if (!root) return; // チャンネルごと消えた
     const list = replies(rootPostId);
-    const last = list.length ? list[list.length - 1].seq : data.posts.find((p) => p.id === rootPostId).seq;
+    const last = list.length ? list[list.length - 1].seq : root.seq;
     const t = data.threadMembers.find((x) => x.rootPostId === rootPostId && x.userId === me);
     const ids = new Set(list.map((p) => p.id));
     const unread = data.activityItems.some((a) => a.userId === me && !a.readAt && ids.has(a.postId));
@@ -474,6 +543,376 @@ const Store = (() => {
     return data.conversationMembers.filter((m) => m.conversationId === conversationId).map((m) => user(m.userId)).filter((u) => !u.deletedAt);
   }
 
+  // ---- アカウント（F-01・F-03・F-04） ----
+
+  const bytes = (text) => new TextEncoder().encode(text).length;
+
+  /** 新規登録の入力の誤り。項目ごとに文を返す（AC-F01-2・F01-3） */
+  function signupErrors(username, password) {
+    const errors = {};
+    if (!/^[A-Za-z0-9_]{4,20}$/.test(username)) errors.username = 'ユーザーID は4〜20文字の半角英数字と _ で入力してください';
+    else if (data.users.some((u) => u.username === username.toLowerCase())) errors.username = 'このユーザーID は使われています';
+    const pw = passwordError(password);
+    if (pw) errors.password = pw;
+    return errors;
+  }
+  function passwordError(password) {
+    const n = [...password].length;
+    if (n < 8 || n > 72) return 'パスワードは8〜72文字で入力してください';
+    if (bytes(password) > 72) return 'パスワードが長すぎます（日本語などは1文字で2〜4文字分になります）';
+    return null;
+  }
+
+  function signup(username, password) {
+    const errors = signupErrors(username, password);
+    if (Object.keys(errors).length) return { errors };
+    let created;
+    const colors = ['#b45309', '#0f766e', '#7c3aed', '#be123c', '#1d4ed8', '#4d7c0f'];
+    update((d) => {
+      const id = nextId(d, 'user');
+      const name = username.toLowerCase();
+      created = { id, username: name, displayName: name, statusText: '', avatarColor: colors[id % colors.length], deletedAt: null, password, avatarUrl: null, sessionEpoch: 0 };
+      d.users.push(created);
+    });
+    startSession(created);
+    return { ok: true };
+  }
+
+  function profileErrors({ displayName, statusText }) {
+    const errors = {};
+    // 前後の空白は除いて保存するので、上限も除いたあとの文字数で数える
+    const n = [...displayName.trim()].length;
+    if (n < 1 || n > 30) errors.displayName = '表示名は1〜30文字で入力してください';
+    if ([...statusText].length > 100) errors.statusText = 'ステータスは100文字までです';
+    return errors;
+  }
+  function updateProfile(values) {
+    const errors = profileErrors(values);
+    if (Object.keys(errors).length) return { errors };
+    update((d) => {
+      const u = d.users.find((x) => x.id === meId());
+      u.displayName = values.displayName.trim();
+      u.statusText = values.statusText;
+      u.avatarUrl = values.avatarUrl;
+    });
+    return { ok: true };
+  }
+
+  /** 今のパスワードを確かめる。失敗はログインの失敗と一緒に数える（AC-F05-5） */
+  function checkPassword(password) {
+    const u = me();
+    const until = lockedUntil(u.username);
+    if (until) return { error: 'locked', until };
+    if (password !== u.password) {
+      recordFailure(u.username);
+      const after = lockedUntil(u.username);
+      return after ? { error: 'locked', until: after } : { error: 'wrong' };
+    }
+    clearFailures(u.username);
+    return { ok: true };
+  }
+
+  /** パスワードの変更。ほかのタブ（ほかのブラウザの代わり）はログアウトする（AC-F04-2） */
+  function changePassword(current, next) {
+    const check = checkPassword(current);
+    if (!check.ok) return check;
+    const err = passwordError(next);
+    if (err) return { errors: { next: err } };
+    update((d) => {
+      const u = d.users.find((x) => x.id === meId());
+      u.password = next;
+      u.sessionEpoch += 1;
+      sessionStorage.setItem(EPOCH_KEY, String(u.sessionEpoch));
+    });
+    return { ok: true };
+  }
+
+  /** 退会の前に知らせること：オーナーのワークスペースと、消えるプライベートチャンネル */
+  function withdrawalInfo() {
+    const id = meId();
+    return {
+      owned: data.workspaces.filter((w) => w.ownerId === id),
+      lostChannels: data.channels.filter((c) => c.isPrivate && membership(c.conversationId, id)
+        && data.conversationMembers.filter((m) => m.conversationId === c.conversationId).length === 1),
+    };
+  }
+
+  function withdraw(password) {
+    if (withdrawalInfo().owned.length) return { error: 'owner' };
+    const check = checkPassword(password);
+    if (!check.ok) return check;
+    const id = meId();
+    update((d) => {
+      const u = d.users.find((x) => x.id === id);
+      Object.assign(u, { deletedAt: new Date().toISOString(), displayName: '', statusText: '', avatarUrl: null, password: null });
+      d.workspaceMembers.filter((m) => m.userId === id).forEach((m) => leaveWorkspaceIn(d, m.workspaceId, id));
+    });
+    logout();
+    return { ok: true };
+  }
+
+  // ---- ワークスペース（F-10〜F-16） ----
+
+  function workspaceNameError(name) {
+    const n = [...name.trim()].length; // 前後の空白は除いて保存する
+    return n < 1 || n > 50 ? '名前は1〜50文字で入力してください（空白だけは使えません）' : null;
+  }
+
+  function createWorkspace(name) {
+    const err = workspaceNameError(name);
+    if (err) return { errors: { name: err } };
+    let result;
+    update((d) => {
+      const workspaceId = nextId(d, 'workspace');
+      d.workspaces.push({ id: workspaceId, name: name.trim(), ownerId: meId() });
+      d.workspaceMembers.push({ workspaceId, userId: meId() });
+      const generalId = newChannelIn(d, workspaceId, { name: 'general', description: '全員が入るチャンネルです', isPrivate: false, isGeneral: true });
+      result = { ok: true, workspaceId, generalId };
+    });
+    return result;
+  }
+
+  function renameWorkspace(workspaceId, name) {
+    const err = workspaceNameError(name);
+    if (err) return { errors: { name: err } };
+    update((d) => { d.workspaces.find((w) => w.id === workspaceId).name = name.trim(); });
+    return { ok: true };
+  }
+
+  const inviteOf = (workspaceId) => data.workspaceInvites.find((i) => i.workspaceId === workspaceId && Date.parse(i.expiresAt) > Date.now()) || null;
+
+  /** 招待リンクを発行する（発行し直す）。前のリンクは使えなくなる（F-11） */
+  function issueInvite(workspaceId) {
+    update((d) => {
+      d.workspaceInvites = d.workspaceInvites.filter((i) => i.workspaceId !== workspaceId);
+      d.workspaceInvites.push({ workspaceId, token: crypto.randomUUID().replaceAll('-', ''), expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() });
+    });
+  }
+  function revokeInvite(workspaceId) {
+    update((d) => { d.workspaceInvites = d.workspaceInvites.filter((i) => i.workspaceId !== workspaceId); });
+  }
+
+  /** 招待リンクの中身。使えないものはすべて null（名前を出さない。AC-F12-4） */
+  function inviteInfo(token) {
+    const inv = data.workspaceInvites.find((i) => i.token === token && Date.parse(i.expiresAt) > Date.now());
+    if (!inv) return null;
+    const ws = workspace(inv.workspaceId);
+    return { workspace: ws, memberCount: data.workspaceMembers.filter((m) => m.workspaceId === ws.id).length };
+  }
+
+  function joinByToken(token) {
+    const info = inviteInfo(token);
+    if (!info) return { error: 'invalid' };
+    const wsId = info.workspace.id;
+    const general = data.channels.find((c) => c.workspaceId === wsId && c.isGeneral).conversationId;
+    if (!isWorkspaceMember(wsId, meId())) {
+      update((d) => {
+        d.workspaceMembers.push({ workspaceId: wsId, userId: meId() });
+        joinIn(d, general, meId());
+      });
+    }
+    return { ok: true, workspaceId: wsId, generalId: general };
+  }
+
+  /** ワークスペースから抜ける（退出・キック・退会で共通）。DM の参加は残す（戻ったときにまた見られる。F-12） */
+  function leaveWorkspaceIn(d, workspaceId, userId) {
+    d.workspaceMembers = d.workspaceMembers.filter((m) => !(m.workspaceId === workspaceId && m.userId === userId));
+    d.channels.filter((c) => c.workspaceId === workspaceId).forEach((c) => leaveIn(d, c.conversationId, userId));
+  }
+
+  function kick(workspaceId, userId) {
+    update((d) => {
+      leaveWorkspaceIn(d, workspaceId, userId);
+      // キックしたら、そのときの招待リンクも無効にする（F-15）
+      d.workspaceInvites = d.workspaceInvites.filter((i) => i.workspaceId !== workspaceId);
+    });
+  }
+  function leaveWorkspace(workspaceId) {
+    if (workspace(workspaceId).ownerId === meId()) return { error: 'owner' };
+    update((d) => leaveWorkspaceIn(d, workspaceId, meId()));
+    return { ok: true };
+  }
+  function transferOwner(workspaceId, userId) {
+    update((d) => {
+      const ws = d.workspaces.find((w) => w.id === workspaceId);
+      if (ws.ownerId !== meId() || !d.workspaceMembers.some((m) => m.workspaceId === workspaceId && m.userId === userId)) return;
+      ws.ownerId = userId;
+    });
+  }
+  function deleteWorkspace(workspaceId) {
+    update((d) => {
+      d.conversations.filter((c) => c.workspaceId === workspaceId).forEach((c) => purgeIn(d, c.id));
+      d.workspaces = d.workspaces.filter((w) => w.id !== workspaceId);
+      d.workspaceMembers = d.workspaceMembers.filter((m) => m.workspaceId !== workspaceId);
+      d.workspaceInvites = d.workspaceInvites.filter((i) => i.workspaceId !== workspaceId);
+    });
+  }
+
+  /** メンバー一覧：オーナーを先頭に、あとは表示名の順（F-14） */
+  function membersOf(workspaceId) {
+    const ownerId = workspace(workspaceId).ownerId;
+    return data.workspaceMembers
+      .filter((m) => m.workspaceId === workspaceId)
+      .map((m) => user(m.userId))
+      .filter((u) => !u.deletedAt)
+      .sort((a, b) => (a.id === ownerId ? -1 : b.id === ownerId ? 1 : a.displayName.localeCompare(b.displayName, 'ja')));
+  }
+
+  // ---- チャンネル（F-20〜F-27・F-55） ----
+
+  function newChannelIn(d, workspaceId, { name, description, isPrivate, isGeneral = false }) {
+    const id = nextId(d, 'conversation');
+    d.conversations.push({ id, workspaceId, kind: 'channel', lastSeq: 0, lastPostAt: null });
+    d.channels.push({ conversationId: id, workspaceId, name, description, isPrivate, isGeneral });
+    joinIn(d, id, meId());
+    return id;
+  }
+
+  function joinIn(d, conversationId, userId) {
+    if (d.conversationMembers.some((m) => m.conversationId === conversationId && m.userId === userId)) return;
+    const conv = d.conversations.find((c) => c.id === conversationId);
+    // 参加すると過去の投稿も読める。未読にはしない
+    d.conversationMembers.push({ conversationId, userId, joinedSeq: conv.lastSeq, readSeq: conv.lastSeq, maxReadSeq: conv.lastSeq, isMuted: false });
+  }
+
+  /** チャンネルから抜ける。プライベートで0人になったら消す（F-22） */
+  function leaveIn(d, conversationId, userId) {
+    d.conversationMembers = d.conversationMembers.filter((m) => !(m.conversationId === conversationId && m.userId === userId));
+    d.activityItems = d.activityItems.filter((a) => !(a.userId === userId && a.conversationId === conversationId));
+    const ch = d.channels.find((c) => c.conversationId === conversationId);
+    if (ch && ch.isPrivate && !d.conversationMembers.some((m) => m.conversationId === conversationId)) purgeIn(d, conversationId);
+  }
+
+  /** 会話と、その投稿・添付・通知をすべて消す */
+  function purgeIn(d, conversationId) {
+    const postIds = new Set(d.posts.filter((p) => p.conversationId === conversationId).map((p) => p.id));
+    d.posts = d.posts.filter((p) => p.conversationId !== conversationId);
+    d.reactions = d.reactions.filter((r) => !postIds.has(r.postId));
+    d.postMentions = d.postMentions.filter((m) => !postIds.has(m.postId));
+    d.threadMembers = d.threadMembers.filter((t) => !postIds.has(t.rootPostId));
+    d.activityItems = d.activityItems.filter((a) => a.conversationId !== conversationId);
+    d.conversationMembers = d.conversationMembers.filter((m) => m.conversationId !== conversationId);
+    d.channels = d.channels.filter((c) => c.conversationId !== conversationId);
+    d.dms = d.dms.filter((x) => x.conversationId !== conversationId);
+    d.conversations = d.conversations.filter((c) => c.id !== conversationId);
+  }
+
+  /** チャンネルの名前と説明の誤り（F-20・F-25） */
+  function channelErrors(workspaceId, { name, description }, exceptId = null) {
+    const errors = {};
+    const n = [...name].length;
+    if (n < 1 || n > 50) errors.name = '名前は1〜50文字で入力してください';
+    else if (/[\s#@]/.test(name)) errors.name = '名前に空白と # @ は使えません';
+    else if (data.channels.some((c) => c.workspaceId === workspaceId && c.conversationId !== exceptId && c.name === name.toLowerCase())) errors.name = 'この名前のチャンネルはすでにあります';
+    if ([...description].length > 250) errors.description = '説明は250文字までです';
+    return errors;
+  }
+
+  function createChannel(workspaceId, values) {
+    const errors = channelErrors(workspaceId, values);
+    if (Object.keys(errors).length) return { errors };
+    let id;
+    update((d) => { id = newChannelIn(d, workspaceId, { name: values.name.toLowerCase(), description: values.description, isPrivate: values.isPrivate }); });
+    return { ok: true, id };
+  }
+  function editChannel(conversationId, values) {
+    const ch = channel(conversationId);
+    const errors = channelErrors(ch.workspaceId, ch.isGeneral ? { ...values, name: ch.name } : values, conversationId);
+    if (Object.keys(errors).length) return { errors };
+    update((d) => {
+      const c = d.channels.find((x) => x.conversationId === conversationId);
+      if (!c.isGeneral) c.name = values.name.toLowerCase(); // #general は説明だけ（F-26）
+      c.description = values.description;
+    });
+    return { ok: true };
+  }
+  function deleteChannel(conversationId) {
+    if (channel(conversationId).isGeneral) return;
+    update((d) => purgeIn(d, conversationId));
+  }
+  function joinChannel(conversationId) {
+    update((d) => joinIn(d, conversationId, meId()));
+  }
+  function leaveChannel(conversationId) {
+    if (channel(conversationId).isGeneral) return;
+    update((d) => leaveIn(d, conversationId, meId()));
+  }
+  function setPrivate(conversationId, isPrivate) {
+    if (channel(conversationId).isGeneral) return;
+    update((d) => { d.channels.find((c) => c.conversationId === conversationId).isPrivate = isPrivate; });
+  }
+  function addMembers(conversationId, userIds) {
+    update((d) => userIds.forEach((id) => joinIn(d, conversationId, id)));
+  }
+  function removeMember(conversationId, userId) {
+    if (channel(conversationId).isGeneral) return;
+    update((d) => leaveIn(d, conversationId, userId));
+  }
+  function setMuted(conversationId, isMuted) {
+    update((d) => {
+      const m = d.conversationMembers.find((x) => x.conversationId === conversationId && x.userId === meId());
+      if (m) m.isMuted = isMuted;
+    });
+  }
+
+  /** チャンネルを探す：パブリックの全部と、参加しているプライベート（F-22） */
+  function channelsOf(workspaceId, userId) {
+    return data.channels
+      .filter((c) => c.workspaceId === workspaceId && (!c.isPrivate || membership(c.conversationId, userId)))
+      .map((c) => ({ ...c, memberCount: conversationMembersOf(c.conversationId).length, joined: Boolean(membership(c.conversationId, userId)) }))
+      .sort((a, b) => (a.isGeneral ? -1 : b.isGeneral ? 1 : a.name.localeCompare(b.name, 'ja')));
+  }
+
+  // ---- DM（F-31） ----
+
+  /** その人との DM を開く。なければ作る */
+  function openDm(workspaceId, otherId) {
+    const [low, high] = [meId(), otherId].sort((a, b) => a - b);
+    const found = data.dms.find((x) => x.workspaceId === workspaceId && x.userLowId === low && x.userHighId === high);
+    if (found) return found.conversationId;
+    let id;
+    update((d) => {
+      id = nextId(d, 'conversation');
+      d.conversations.push({ id, workspaceId, kind: 'dm', lastSeq: 0, lastPostAt: null });
+      d.dms.push({ conversationId: id, workspaceId, userLowId: low, userHighId: high });
+      joinIn(d, id, low);
+      if (high !== low) joinIn(d, id, high);
+    });
+    return id;
+  }
+
+  // ---- 検索（F-38・F-43） ----
+
+  const dayKey = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' });
+
+  /** 見られる会話の投稿から、すべての語を含むものを新しい順に。日付は日本時間で、始まりと終わりの日を含む */
+  function search(workspaceId, { q = '', from = null, in: inId = null, after = '', before = '' }) {
+    const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return data.posts
+      .filter((p) => {
+        const c = conversation(p.conversationId);
+        if (!c || c.workspaceId !== workspaceId || !canSee(c.id, meId()) || p.deletedAt) return false;
+        if (from && p.authorId !== from) return false;
+        if (inId && p.conversationId !== inId) return false;
+        const day = dayKey.format(new Date(p.createdAt));
+        if (after && day < after) return false;
+        if (before && day > before) return false;
+        const body = p.body.toLowerCase();
+        return terms.every((t) => body.includes(t));
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  // ---- メンションと返信の一覧（F-54） ----
+
+  function activityList(workspaceId, userId) {
+    return data.activityItems
+      .filter((a) => a.userId === userId && a.workspaceId === workspaceId && canSee(a.conversationId, userId))
+      .map((a) => ({ ...a, post: data.posts.find((p) => p.id === a.postId) }))
+      .filter((a) => a.post && !a.post.deletedAt)
+      .sort((a, b) => b.post.createdAt.localeCompare(a.post.createdAt));
+  }
+
   return {
     get data() {
       return data;
@@ -481,12 +920,53 @@ const Store = (() => {
     update,
     reset,
     nextId,
-    subscribe: (fn) => listeners.add(fn),
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     onEvent: (fn) => eventListeners.add(fn),
     meId,
     me,
     login,
+    loginAs,
     logout,
+    sessionValid,
+    lockedUntil,
+    clearFailures,
+    signupErrors,
+    signup,
+    profileErrors,
+    updateProfile,
+    checkPassword,
+    changePassword,
+    withdrawalInfo,
+    withdraw,
+    createWorkspace,
+    renameWorkspace,
+    inviteOf,
+    issueInvite,
+    revokeInvite,
+    inviteInfo,
+    joinByToken,
+    kick,
+    leaveWorkspace,
+    transferOwner,
+    deleteWorkspace,
+    membersOf,
+    channelErrors,
+    createChannel,
+    editChannel,
+    deleteChannel,
+    joinChannel,
+    leaveChannel,
+    setPrivate,
+    addMembers,
+    removeMember,
+    setMuted,
+    channelsOf,
+    openDm,
+    search,
+    activityList,
     isOnline,
     user,
     displayName,

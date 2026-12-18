@@ -76,7 +76,8 @@ const Markdown = (() => {
       const user = /[A-Za-z0-9]/.test(before) ? null : ctx.mentionable?.(m[1].toLowerCase());
       if (!user) continue;
       if (m.index > last) out.push(document.createTextNode(text.slice(last, m.index)));
-      out.push(h('span', { class: `mention ${user.id === ctx.meId ? 'is-me' : ''}` }, `@${Store.displayName(user)}`));
+      // 押すと人の紹介（D-08）を開く。押したときの動きは conversation.js でまとめて受ける
+      out.push(h('button', { type: 'button', class: `mention ${user.id === ctx.meId ? 'is-me' : ''}`, 'data-user-id': String(user.id) }, `@${Store.displayName(user)}`));
       last = m.index + m[0].length;
     }
     if (last < text.length) out.push(document.createTextNode(text.slice(last)));

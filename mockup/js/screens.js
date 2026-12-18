@@ -21,14 +21,23 @@ const Screens = (() => {
         toggle.textContent = show ? '隠す' : '表示';
       },
     }, '表示');
+    const showLock = (until) => {
+      error.replaceChildren(
+        `パスワードを何度も間違えたため、このユーザーID のログインを止めています。あと${Math.ceil((until - Date.now()) / 60000)}分で試せます。`,
+        // モックだけ：15分待たずに確かめられるように
+        h('button', { type: 'button', class: 'link-button mock-only', onClick: () => { Store.clearFailures(username.value); error.textContent = ''; } }, '（モック）制限を解く'));
+    };
     const submit = (e) => {
       e.preventDefault();
-      if (Store.login(username.value.trim(), password.value)) {
+      const r = Store.login(username.value, password.value);
+      if (r.ok) {
         location.hash = next && next.startsWith('#/') ? next : '#/';
-      } else {
-        error.textContent = 'ユーザーID かパスワードが違います';
-        password.setAttribute('aria-describedby', 'login-error');
+        return;
       }
+      // どちらが違うかは教えない（AC-F02-2）
+      if (r.error === 'locked') showLock(r.until);
+      else error.textContent = 'ユーザーID かパスワードが違います';
+      password.setAttribute('aria-describedby', 'login-error');
     };
     const demo = Store.data.users.filter((u) => !u.deletedAt).slice(0, 4);
     return h('main', { class: 'auth' },
@@ -56,7 +65,7 @@ const Screens = (() => {
       h('div', { class: 'auth-card' },
         h('h1', {}, 'ワークスペースがありません'),
         h('p', {}, '招待リンクをもらったら、開くと参加できます。'),
-        h('button', { class: 'button button-primary', onClick: () => UI.toast('ワークスペースを作る（D-01）は3本目の PR で作ります') }, 'ワークスペースを作る'),
+        h('button', { class: 'button button-primary', onClick: () => Dialogs.createWorkspace() }, 'ワークスペースを作る'),
         h('p', {}, h('button', { class: 'link-button', onClick: () => { Store.logout(); location.hash = '#/login'; } }, 'ログアウト'))));
   }
 
@@ -66,7 +75,7 @@ const Screens = (() => {
     return h('main', { class: 'auth' },
       h('div', { class: 'auth-card' },
         h('h1', {}, '見つかりません'),
-        h('p', {}, 'URL が間違っているか、見る権限がありません。'),
+        h('p', {}, '見つかりません。削除されたか、見る権限がない可能性があります。'),
         h('a', { class: 'button', href: '#/' }, 'はじめの画面へ')));
   }
 
@@ -106,7 +115,7 @@ const Screens = (() => {
           item({ href: `#/w/${workspaceId}/members`, label: 'メンバー', icon: '👥', active: activeId === 'members', key: 'members' })),
         h('div', { class: 'side-section' },
           h('h2', {}, 'チャンネル'),
-          me.id === ws.ownerId ? h('button', { class: 'icon-button side-add', 'aria-label': 'チャンネルを作る', onClick: () => UI.toast('チャンネルを作る（D-02）は3本目の PR で作ります') }, '＋') : null),
+          me.id === ws.ownerId ? h('button', { class: 'icon-button side-add', 'aria-label': 'チャンネルを作る', onClick: () => Dialogs.createChannel(workspaceId) }, '＋') : null),
         h('ul', { class: 'side-list' },
           side.channels.map((c) => item({
             href: `#/w/${workspaceId}/c/${c.id}`,
@@ -170,7 +179,7 @@ const Screens = (() => {
           h('a', { href: `#/w/${w.id}`, class: w.id === currentId ? 'is-active' : '', onClick: closeMenu },
             w.name,
             Store.workspaceHasUnread(w.id, me.id) ? h('span', { class: 'dot', 'aria-label': '未読あり' }, '●') : null))),
-        h('li', {}, h('button', { class: 'link-button', onClick: () => UI.toast('ワークスペースを作る（D-01）は3本目の PR で作ります') }, '＋ ワークスペースを作る')),
+        h('li', {}, h('button', { class: 'link-button', onClick: () => { closeMenu(); Dialogs.createWorkspace(); } }, '＋ ワークスペースを作る')),
         h('li', {}, h('a', { href: `#/w/${currentId}/settings`, onClick: closeMenu }, 'ワークスペースの設定'))),
     });
   }
@@ -191,10 +200,5 @@ const Screens = (() => {
 
   const conversationScreen = (args) => Conversation.screen(args);
 
-  /** まだ作っていない画面の置き場所 */
-  function later({ title, pr, bare = false }) {
-    return { main: h('section', { class: 'main', 'aria-label': '本体' }, mainHeader({ title, drawer: !bare }), h('div', { class: 'placeholder' }, h('p', {}, `${pr}本目の PR で作ります`))), thread: null, title };
-  }
-
-  return { login, noWorkspace, notFound, workspaceFrame, mainHeader, conversationScreen, later };
+  return { login, noWorkspace, notFound, workspaceFrame, mainHeader, conversationScreen };
 })();

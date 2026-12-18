@@ -69,7 +69,7 @@ const Conversation = (() => {
       icon: ch.isPrivate ? '🔒' : '#',
       sub: ch.description || null,
       actions: [
-        h('button', { class: 'button', 'aria-label': `参加者 ${count}人`, onClick: () => UI.toast('チャンネルの詳細（D-03）は3本目の PR で作ります') }, `👥 ${count}`),
+        h('button', { class: 'button', 'aria-label': `参加者 ${count}人`, onClick: () => Dialogs.channelDetail(ctx.conversationId) }, `👥 ${count}`),
         h('a', { class: 'icon-button', href: `#/w/${ctx.workspaceId}/search`, 'aria-label': '検索' }, '🔍'),
       ],
     });
@@ -80,7 +80,7 @@ const Conversation = (() => {
     const online = Store.isOnline(partner.id);
     return h('header', { class: 'main-head' },
       h('button', { class: 'icon-button drawer-button', 'aria-label': 'サイドバーを開く', onClick: () => document.querySelector('.ws')?.classList.add('drawer-open') }, '☰'),
-      h('button', { class: 'dm-title', onClick: () => UI.toast('人の紹介（D-08）は3本目の PR で作ります') },
+      h('button', { class: 'dm-title', onClick: () => Dialogs.person(partner.id, ctx.workspaceId) },
         UI.avatar(partner, { size: 32, online: partner.deletedAt ? undefined : online }),
         h('span', { class: 'main-title' },
           h('h1', {}, Store.displayName(partner), h('span', { class: 'visually-hidden' }, online ? '（オンライン）' : '（オフライン）')),
@@ -113,7 +113,7 @@ const Conversation = (() => {
     pendingOf(placeKey(ctx.conversationId, null)).forEach((p) => rows.push(pendingView(p, ctx)));
     const last = posts.length ? posts[posts.length - 1].seq : 0;
     const hasNew = !view.open.atBottom && posts.some((p) => p.seq > view.open.seenSeq && p.authorId !== ctx.me.id);
-    const list = h('div', { class: 'timeline', id: 'timeline', role: 'log', 'aria-label': 'メッセージ', 'aria-live': 'polite', tabindex: '0', onScroll: (e) => onTimelineScroll(e.currentTarget, ctx, last) }, rows);
+    const list = h('div', { class: 'timeline', id: 'timeline', role: 'log', 'aria-label': 'メッセージ', 'aria-live': 'polite', tabindex: '0', onScroll: (e) => onTimelineScroll(e.currentTarget, ctx, last), onClick: (e) => onMentionClick(e, ctx) }, rows);
     return h('div', { class: 'timeline-wrap' },
       list,
       hasNew ? h('button', { class: 'new-posts', onClick: () => { const t = document.getElementById('timeline'); t.scrollTop = t.scrollHeight; } }, '↓ 新しい投稿') : null);
@@ -134,6 +134,12 @@ const Conversation = (() => {
   function maybeMarkRead(conversationId) {
     if (document.visibilityState !== 'visible' || !view.open || view.open.manualUnread || !view.open.atBottom) return;
     Store.markRead(conversationId, Store.conversation(conversationId).lastSeq);
+  }
+
+  /** 本文のメンションを押したら、人の紹介（D-08）を開く */
+  function onMentionClick(e, ctx) {
+    const b = e.target.closest('.mention[data-user-id]');
+    if (b) Dialogs.person(Number(b.dataset.userId), ctx.workspaceId);
   }
 
   // ---- 投稿 ----
@@ -170,7 +176,7 @@ const Conversation = (() => {
     h('div', { class: 'post-avatar' }, deleted ? h('span', { class: 'avatar avatar-empty', style: '--size:36px', 'aria-hidden': 'true' }) : UI.avatar(author)),
     h('div', { class: 'post-main' },
       deleted ? null : h('div', { class: 'post-head' },
-        h('button', { class: 'author', onClick: () => UI.toast('人の紹介（D-08）は3本目の PR で作ります') }, Store.displayName(author)),
+        h('button', { class: 'author', onClick: () => Dialogs.person(author.id, ctx.workspaceId) }, Store.displayName(author)),
         h('time', { datetime: p.createdAt, title: UI.fullDate(p.createdAt) }, UI.time(p.createdAt)),
         p.editedAt ? h('span', { class: 'muted small' }, '（編集済み）') : null),
       body,
@@ -607,7 +613,7 @@ const Conversation = (() => {
       h('header', { class: 'thread-head' },
         h('h2', {}, 'スレッド'),
         h('a', { class: 'icon-button', href: ctx.base, 'aria-label': 'スレッドを閉じる' }, '✕')),
-      h('div', { class: 'thread-list', id: 'thread-list', role: 'log', 'aria-label': '返信', tabindex: '0' },
+      h('div', { class: 'thread-list', id: 'thread-list', role: 'log', 'aria-label': '返信', tabindex: '0', onClick: (e) => onMentionClick(e, ctx) },
         postView(root, ctx, { inThread: true }),
         h('div', { class: 'reply-count', role: 'separator' }, h('span', {}, `返信 ${list.length}件`)),
         rows),
@@ -639,7 +645,10 @@ const Conversation = (() => {
         const target = view.open.highlight ? document.getElementById(`post-${view.open.highlight}`) : document.getElementById('unread-line');
         if (target) target.scrollIntoView({ block: view.open.highlight ? 'center' : 'start' });
         else t.scrollTop = t.scrollHeight;
-        if (view.open.highlight) setTimeout(() => { view.open.highlight = null; rerender(); }, 2500);
+        if (view.open.highlight) {
+          const open = view.open;
+          setTimeout(() => { if (view.open === open) { open.highlight = null; rerender(); } }, 2500);
+        }
       } else if (snap.top !== null) {
         // 下まで見ていれば付いていき、上を見ていれば位置を変えない
         t.scrollTop = snap.atBottom ? t.scrollHeight : snap.top;
@@ -656,7 +665,9 @@ const Conversation = (() => {
       const rootId = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('thread'));
       if (rootId && document.visibilityState === 'visible') setTimeout(() => Store.markThreadRead(rootId), 0);
     }
-    setTimeout(() => maybeMarkRead(view.open.conversationId), 0);
+    // 遅れて動くので、その間に会話の画面を離れていたら何もしない
+    const open = view.open;
+    setTimeout(() => { if (view.open === open) maybeMarkRead(open.conversationId); }, 0);
     // 入力中の表示を5秒で消すために、表示がある間は1秒ごとに描き直す
     clearTimeout(view.timer);
     if (document.querySelector('.typing:not(:empty)')) view.timer = setTimeout(rerender, 1000);

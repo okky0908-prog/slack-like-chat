@@ -4,7 +4,7 @@
 
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '😮', '🙏'];
 // データの形を変えたら上げる（古いデータは初期データに戻す）
-const DATA_VERSION = 2;
+const DATA_VERSION = 3;
 
 /** 添付の見本の画像（外のサーバーを使わないよう、SVG をその場で作る） */
 function sampleImage(label, color) {
@@ -22,7 +22,13 @@ function createInitialData() {
     { id: 3, username: 'suzuki', displayName: '鈴木', statusText: '今週は在宅です', avatarColor: '#7c3aed', deletedAt: null },
     { id: 4, username: 'takahashi', displayName: '高橋', statusText: '', avatarColor: '#be123c', deletedAt: null },
     { id: 5, username: 'ito', displayName: '伊藤', statusText: '', avatarColor: '#1d4ed8', deletedAt: null },
-  ];
+  ].map((u) => ({
+    ...u,
+    // モックだけ：パスワードをそのまま持つ（本実装は BCrypt）。sessionEpoch はパスワードの変更でほかのタブをログアウトさせるため
+    password: DEMO_PASSWORD,
+    avatarUrl: null,
+    sessionEpoch: 0,
+  }));
 
   const workspaces = [
     { id: 1, name: '開発チーム', ownerId: 1 },
