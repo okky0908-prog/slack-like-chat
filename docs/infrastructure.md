@@ -35,7 +35,7 @@ AZ の組は例。東京では、VPC オリジンを使えない `apne1-az3` を
 | 要素 | 内容 |
 |---|---|
 | 入口 | CloudFront。独自ドメインは取らず、`cloudfront.net` の証明書を使う。`/api/*` と `/ws` はキャッシュせず、ヘッダーと Cookie をそのまま送る |
-| ALB | 非公開。CloudFront からの接続だけを受ける。無通信で切る時間は60秒（`ping` は15秒ごとなので切れない） |
+| ALB | 非公開。CloudFront からの接続だけを受ける。無通信で切る時間は60秒（STOMP の心拍は10秒ごとなので切れない） |
 | API | ECS Fargate、ARM64、0.5 vCPU・1GB を2台。2つの AZ に分ける |
 | DB | RDS PostgreSQL 17、`db.t4g.micro`、20GB、マルチ AZ。自動バックアップ7日 |
 | Redis | ElastiCache for Valkey、`cache.t4g.micro` の主系と待機系。設定は [Redis の設計 8章](redis.md#8-設定) |

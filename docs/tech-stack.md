@@ -10,21 +10,28 @@
 
 ## 2. リアルタイム通信
 
-### 2.1 WebSocket の形式 → Spring の WebSocket + 自前の JSON
+### 2.1 WebSocket の形式 → STOMP（SockJS なし）+ 本人宛ての受け口1つ
 
 | 候補 | 良い点 | 気になる点 |
 |---|---|---|
-| **Spring の `WebSocketHandler` + JSON**（採用） | 誰に送るかをサーバーが決めるので、キックや非公開化をすぐ反映できる。仕組みを理解しながら作れる | 接続の維持の確認・再接続・イベントの形を自分で作る |
-| STOMP（Spring の簡易ブローカー） | 購読や接続の維持の仕組みが付く | 画面が購読先を選ぶので、権限が変わるたびに購読を外す処理が要る。簡易ブローカーは1台の中でしか配らない |
+| **STOMP（Spring の簡易ブローカー）、本人宛ての受け口だけ**（採用） | 接続の維持の確認（心拍）・つなぎ直し・画面からの送り先の振り分けが付く。Spring Security と Spring Session の WebSocket の仕組みが使える。授業で示された形 | 簡易ブローカーは1台の中でしか配らないので、2台への配信は 2.3 で作る |
+| Spring の `WebSocketHandler` + JSON | 仕組みをすべて自分で作るので、中身が分かる | 心拍・つなぎ直し・送り先の振り分け・権限の確認を自分で作る |
+| STOMP + SockJS | 授業で示された形。WebSocket を使えない環境でも、普通の HTTP でつながる | 対象のブラウザと CloudFront はすべて WebSocket を使える。普通の HTTP での予備の方式は、2台構成では同じ1台に届け続ける設定が要る。`sockjs-client` は2022年の版が最後 |
 | STOMP + RabbitMQ | 複数台への配信を任せられる | RabbitMQ の冗長化と運用が増える |
 | Socket.IO | 再接続などが付く | 公式のサーバーは Node.js 用で、Spring Boot と合わない |
+
+授業で示された STOMP + SockJS と比べて、STOMP は取り入れ、SockJS は使わないことにした（2026-12-18）。
+
+- **画面が購読できるのは、本人宛ての受け口（`/user/queue/events`）の1つだけ**にする。会話ごとの購読先を選ばせると、キックや非公開への切替のたびに購読を外す処理が要るため。誰に送るかは、いままでどおりサーバーが決める
+- 2台への配信は、STOMP の外部ブローカーを使わず、2.3 の Redis Pub/Sub で行う。各サーバーは、自分につながっている人にだけ送る
+- 画面は `@stomp/stompjs` を使い、ブラウザの WebSocket で直接つなぐ
 
 ### 2.2 操作の送り方 → REST と WebSocket を分ける
 
 | 経路 | 使うもの |
 |---|---|
 | REST | 投稿・編集・削除・リアクション・既読の更新・設定など、保存する操作すべて |
-| WebSocket（画面 → サーバー） | 入力中、接続の維持の確認 |
+| WebSocket（画面 → サーバー） | 入力中（接続の維持の確認は STOMP の心拍） |
 | WebSocket（サーバー → 画面） | 保存された変更、既読、オンライン状態、入力中 |
 
 保存する操作を REST にそろえると、入力チェック・権限の確認・エラーの返し方が1か所で済む。
@@ -99,7 +106,7 @@ sequenceDiagram
 | DB のセッション | Redis が止まっても使えるが、すべての操作で DB を読む |
 
 - 引き換えに、**Redis が主系・待機系とも止まると、ログインが要る操作はできなくなる**。起きやすさと影響を比べて受け入れた（[非機能要件 5.1](non-functional.md#51-redis-の障害への対応)）
-- Cookie は HttpOnly・Secure・SameSite を付ける。Cookie は自動で送られるので、REST には CSRF 対策、WebSocket には接続元（Origin）の確認を入れる
+- Cookie は HttpOnly・Secure・SameSite を付ける。Cookie は自動で送られるので、REST には CSRF 対策、WebSocket には接続元（Origin）の確認と、STOMP の `CONNECT` での CSRF の確かめを入れる
 - パスワードのハッシュ（BCrypt）は前回と同じ
 
 ## 5. DB と検索 → PostgreSQL 17 + pg_bigm + jOOQ
@@ -164,11 +171,11 @@ sequenceDiagram
 | DB | PostgreSQL ／ pg_bigm | 17 ／ 1.2-20250903 |
 | テスト | Vitest ／ Playwright | 5 ／ 1 |
 | 手元の S3 | LocalStack | 4.14.0 |
-| 新しく使うもの | Valkey、Spring Session、react-markdown、remark-gfm | 導入時に決める |
+| 新しく使うもの | Valkey、Spring Session、`@stomp/stompjs`、react-markdown、remark-gfm | 導入時に決める |
 
 ## 10. 参考
 
 - [ElastiCache の対応バージョン](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.deployment.html)・[Valkey の料金](https://aws.amazon.com/blogs/database/reduce-your-amazon-elasticache-costs-by-up-to-60-with-valkey-and-cudos/)・[Lettuce と Valkey](https://valkey.io/blog/spring-data-valkey/)
 - [CloudFront の VPC オリジンと WebSocket](https://aws.amazon.com/about-aws/whats-new/2026/05/amazon-cloudfront-websockets-vpc-origins/)
-- [Spring の STOMP と外部ブローカー](https://docs.spring.io/spring-framework/reference/web/websocket/stomp/handle-broker-relay.html)
+- [Spring の STOMP と外部ブローカー](https://docs.spring.io/spring-framework/reference/web/websocket/stomp/handle-broker-relay.html)・[SockJS の予備の方式](https://docs.spring.io/spring-framework/reference/7.0/web/websocket/fallback.html)・[Spring Session と WebSocket](https://docs.spring.io/spring-session/reference/4.1/guides/boot-websocket.html)
 - [RDS の拡張機能](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html)・[ECS のデプロイ設定](https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_DeploymentConfiguration.html)
