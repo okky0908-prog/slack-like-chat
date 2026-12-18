@@ -145,16 +145,21 @@
 
   const LOAD_MS = 1200;
   const SKELETON_AFTER_MS = 300; // これより早く終われば灰色の枠を出さない
-  const loadStarts = new Map();
+  // 読み込み中の画面は1つだけ持つ。途中で離れたら、戻ったときに最初から読み込み直す
+  let loading = null;
   const loaded = new Set();
   let loadTimer = null;
 
   function loadState(view) {
     if (local.fetchFail) return { ...view, main: failPane(view.title), thread: null };
     const key = location.hash;
-    if (!local.slow || loaded.has(key)) return view;
-    if (!loadStarts.has(key)) loadStarts.set(key, Date.now());
-    const elapsed = Date.now() - loadStarts.get(key);
+    if (!local.slow) return view;
+    if (loaded.has(key)) {
+      loading = null;
+      return view;
+    }
+    if (loading?.key !== key) loading = { key, start: Date.now() };
+    const elapsed = Date.now() - loading.start;
     if (elapsed >= LOAD_MS) {
       loaded.add(key);
       return view;
@@ -308,7 +313,7 @@
       h('label', {}, 'このタブの人 ', select),
       h('button', { class: 'mock-button', onClick: () => window.open(location.href, '_blank') }, '別のタブで開く'),
       ...othersButtons(),
-      h('button', { class: 'mock-button', 'aria-pressed': String(local.slow), onClick: () => { local.slow = !local.slow; loaded.clear(); loadStarts.clear(); render(); } }, '読み込みを遅くする'),
+      h('button', { class: 'mock-button', 'aria-pressed': String(local.slow), onClick: () => { local.slow = !local.slow; loaded.clear(); loading = null; render(); } }, '読み込みを遅くする'),
       h('button', { class: 'mock-button', 'aria-pressed': String(local.fetchFail), onClick: () => { local.fetchFail = !local.fetchFail; render(); } }, '取得を失敗させる'),
       h('button', { class: 'mock-button', 'aria-pressed': String(local.offline), onClick: () => { local.offline = !local.offline; render(); } }, local.offline ? '通信を戻す' : '通信を切る'),
       h('button', {
