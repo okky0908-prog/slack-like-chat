@@ -227,3 +227,16 @@ flowchart TD
 | SSM | `.env` |
 
 手元では、2台での配信・片方を止めたときのつなぎ直し・Redis の停止までを確かめる。待機系への切替は AWS でだけ確かめる。
+
+### 8.1 サーバーに渡す設定
+
+サーバー（`backend/src/main/resources/application.yml`）は、次の環境変数を読む。省くと、手元の既定の値になる。**AWS では、すべてを ECS のタスク定義で渡す**（秘密の値は SSM から）。
+
+| 環境変数 | 中身 | 手元の既定 | AWS |
+|---|---|---|---|
+| `APP_VERSION` | `GET /api/health` が返す版の番号 | `dev` | コミットの短い番号（イメージを作るときに入れる） |
+| `APP_ORIGIN` | WebSocket につないでよい接続元（画面の URL）。**渡し忘れると、画面からの WebSocket がすべて 403 になる** | `http://localhost:5173` | CloudFront の URL（`https://….cloudfront.net`） |
+| `DB_HOST`・`POSTGRES_PORT`・`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD` | DB の接続先 | `localhost`・`5432`・`chat`・`chat`・`chat` | RDS。パスワードは SSM |
+| `REDIS_HOST`・`REDIS_PORT`・`REDIS_PASSWORD`・`REDIS_SSL` | Valkey の接続先 | `localhost`・`6379`・なし・`false` | ElastiCache の主系の接続先。認証の値は SSM、`REDIS_SSL` は `true` |
+
+設定を足す PR では、この表も直す。

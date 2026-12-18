@@ -2,6 +2,7 @@ package com.okimoto.chat.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.okimoto.chat.realtime.websocket.ConnectionRegistry;
 import com.okimoto.chat.support.StompTestClient;
 import com.okimoto.chat.support.StompTestClient.Connect;
 import com.okimoto.chat.support.TestLogins;
@@ -44,7 +45,8 @@ class StompHeartbeatTest {
         var silent = StompTestClient.connect(Connect.loggedIn(port, login.cookie()))) {
 
       // 先につないだ beating も、silent が切られるまでの時間（1秒以上）、心拍だけでつながっている
-      silent.awaitClose(Duration.ofSeconds(3));
+      assertThat(silent.awaitClose(Duration.ofSeconds(3)).getCode())
+          .isEqualTo(ConnectionRegistry.IDLE.getCode());
 
       assertThat(beating.isOpen()).isTrue();
     }
