@@ -200,7 +200,7 @@
 
   Store.subscribe(render);
   window.addEventListener('hashchange', render);
-  // オンライン状態の表示を、30秒の期限に合わせて描き直す
+  // オンライン状態の表示を、期限（store.js の ONLINE_MS）が切れたあとに描き直す
   setInterval(render, 15 * 1000);
   render();
 })();
