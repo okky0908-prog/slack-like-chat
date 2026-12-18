@@ -1,0 +1,81 @@
+# PR と main への push のたびに、ビルドとテストを動かす。
+# マージは、この CI が通ってから行う（CLAUDE.md の 1章）。手元では、同じ確認を PR を出す前に流す（README の「手元での確認」）。
+#
+# main のブランチ保護で、ここのジョブを必須のチェックにしている。
+# - on に paths の絞り込みを入れない（文書だけの PR で CI が動かず、マージできなくなる）
+# - ジョブの name を変えるときは、ブランチ保護の必須のチェックも直す
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 同じブランチに続けて push したら、古い方の実行は止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: サーバー（整形・テスト・カバレッジ）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # build は、整形の確認（Spotless）・jOOQ のコード生成・コンパイル・テスト・カバレッジの基準の確認をまとめて行う。
+      # カバレッジが基準（計算 100%・Service 90%。docs/test-plan.md 7章）を下回ると、ここで落ちる。
+      # jOOQ のコード生成とテストは、Testcontainers が pg_bigm 入りの PostgreSQL（db/Dockerfile）を作って立ち上げる
+      # （GitHub のランナーには Docker が入っている）。
+      # Gradle は並列にしない。コード生成とテストが、同じ名前のイメージを同時に作りに行かないようにするため
+      - name: ./gradlew build
+        working-directory: backend
+        run: ./gradlew build
+
+      - name: テスト結果を保存（失敗したときの確認用）
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-test-reports
+          path: backend/build/reports/tests/
+          if-no-files-found: ignore
+
+      # カバレッジのレポート（JaCoCo の HTML）。基準を下回ったときに、どの分岐が通っていないかを見るため、失敗したときも保存する
+      - name: カバレッジのレポートを保存
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: backend/build/reports/jacoco/test/html/
+          if-no-files-found: ignore
+
+  acceptance:
+    name: 受け入れ条件とテストの対応
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: スクリプトのテスト
+        run: python3 -m unittest discover -s scripts
+
+      # テストのない AC は一覧を出すだけで落とさない。features.md にない ID（書き間違い）がテストにあれば落とす（docs/test-plan.md 6章）。
+      # 一覧は、実行結果の Summary にも出す
+      - name: テストのない AC の一覧
+        run: |
+          status=0
+          scripts/ac_coverage.py > ac-coverage.txt || status=$?
+          cat ac-coverage.txt
+          { echo '```'; cat ac-coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
