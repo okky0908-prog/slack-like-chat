@@ -14,3 +14,8 @@ next-env.d.ts
 
 # 自動レビューの材料（CI で作る）
 .claude-review/
+
+# サーバー（Gradle）
+backend/build/
+backend/.gradle/
+backend/.kotlin/
