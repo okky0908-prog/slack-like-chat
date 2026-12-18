@@ -102,7 +102,8 @@ const Conversation = (() => {
     let unreadShown = false;
     posts.forEach((p) => {
       if (!prev || !UI.sameDay(prev.createdAt, p.createdAt)) rows.push(h('div', { class: 'date-line', role: 'separator' }, h('span', {}, UI.date(p.createdAt))));
-      if (!unreadShown && p.seq > view.open.openedReadSeq && p.authorId !== ctx.me.id && !p.deletedAt) {
+      // 自分の投稿は送ると既読が進むので、ふだん線は他人の投稿の前に出る。「ここから未読にする」では選んだ投稿の前に出す
+      if (!unreadShown && p.seq > view.open.openedReadSeq && (view.open.manualUnread || p.authorId !== ctx.me.id) && !p.deletedAt) {
         rows.push(h('div', { class: 'unread-line', role: 'separator', id: 'unread-line' }, h('span', {}, 'ここから未読')));
         unreadShown = true;
       }
@@ -247,9 +248,10 @@ const Conversation = (() => {
   }
 
   function markUnread(p, ctx) {
-    Store.markUnreadFrom(ctx.conversationId, p.seq);
+    // 描き直しの前に、線の位置を変えておく（markUnreadFrom の保存で描き直すため）
     view.open.manualUnread = true;
     view.open.openedReadSeq = p.seq - 1;
+    Store.markUnreadFrom(ctx.conversationId, p.seq);
     UI.toast('ここから未読にしました。開き直すまで既読にしません');
   }
 
@@ -288,6 +290,8 @@ const Conversation = (() => {
   // ---- 送信中・失敗の投稿（3.2） ----
 
   const pendingOf = (place) => view.pending.get(place) || [];
+  /** 送り終えていない添付：進み具合が100%未満か、画像の縮小が終わっていない */
+  const notReady = (u) => u.progress < 100 || (u.kind === 'image' && !u.url);
 
   function pendingView(p, ctx) {
     const me = ctx.me;
@@ -395,7 +399,7 @@ const Conversation = (() => {
       },
     });
     textarea.value = localStorage.getItem(draftKey(place)) || '';
-    const uploading = uploads.some((u) => u.progress < 100);
+    const uploading = uploads.some(notReady);
     return h('div', {
       class: 'composer',
       onDragover: (e) => e.preventDefault(),
@@ -425,7 +429,7 @@ const Conversation = (() => {
     const box = document.getElementById(`composer-${place}`);
     const uploads = view.uploads.get(place) || [];
     const len = [...box.value].length;
-    if (uploads.some((u) => u.progress < 100)) return;
+    if (uploads.some(notReady)) return;
     if (len > MAX_BODY) { UI.toast(`本文は ${MAX_BODY} 文字までです`, { kind: 'error' }); return; }
     if (!box.value.trim() && !uploads.length) return; // 空白だけは送らない（添付があれば本文はなくてよい）
     view.suggest = null;
@@ -534,7 +538,18 @@ const Conversation = (() => {
       if (f.size > limit) { UI.toast(`${f.name}：${kind === 'image' ? '画像は10MB' : '動画は100MB'} までです`, { kind: 'error' }); continue; }
       const u = { name: f.name, kind, size: f.size, progress: 0, url: null };
       list.push(u);
-      if (kind === 'image') shrink(f).then((url) => { u.url = url; rerender(); });
+      if (kind === 'image') {
+        shrink(f).then((url) => {
+          if (url) {
+            u.url = url;
+          } else {
+            // 画像として読めない（壊れている）ときは、送らずに外す
+            view.uploads.set(place, (view.uploads.get(place) || []).filter((x) => x !== u));
+            UI.toast(`${f.name}：画像として読めませんでした`, { kind: 'error' });
+          }
+          rerender();
+        });
+      }
       const tick = setInterval(() => {
         if (!(view.uploads.get(place) || []).includes(u)) { clearInterval(tick); return; }
         u.progress = Math.min(100, u.progress + 20);
@@ -557,6 +572,10 @@ const Conversation = (() => {
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(img.src);
         resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(img.src);
+        resolve(null);
       };
       img.src = URL.createObjectURL(file);
     });

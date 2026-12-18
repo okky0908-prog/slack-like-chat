@@ -264,6 +264,8 @@ const Store = (() => {
     const conv = d.conversations.find((c) => c.id === post.conversationId);
     const existing = d.activityItems.find((a) => a.userId === userId && a.postId === post.id);
     if (existing) {
+      // 返信とメンションの両方に当たるときは1件にまとめ、メンションとして出す。どちらにも当たることを覚えておく
+      if (existing.kind !== kind) existing.alsoReply = true;
       if (kind === 'mention') existing.kind = 'mention';
       existing.readAt = null;
       return;
@@ -271,15 +273,25 @@ const Store = (() => {
     d.activityItems.push({ userId, postId: post.id, workspaceId: conv.workspaceId, conversationId: conv.id, kind, readAt: null });
   }
 
+  /** メンションを付け直す。前からいる人には知らせ直さず、足した人だけに知らせ、外した人の通知は消す（AC-F37-4） */
   function applyMentions(d, post) {
     const conv = d.conversations.find((c) => c.id === post.conversationId);
+    const before = d.postMentions.filter((m) => m.postId === post.id).map((m) => m.userId);
     const targets = mentionTargets(d, post.conversationId, post.body, post.authorId);
     d.postMentions = d.postMentions.filter((m) => m.postId !== post.id);
-    targets.forEach((userId) => {
-      d.postMentions.push({ postId: post.id, userId });
-      // DM の本体のメンションは、DM の未読としてだけ数える（一覧に出さない）
-      if (conv.kind === 'dm' && !post.parentId) return;
-      addActivity(d, { userId, post, kind: 'mention' });
+    targets.forEach((userId) => d.postMentions.push({ postId: post.id, userId }));
+    // DM の本体のメンションは、DM の未読としてだけ数える（一覧に出さない）
+    if (conv.kind === 'dm' && !post.parentId) return;
+    targets.filter((id) => !before.includes(id)).forEach((userId) => addActivity(d, { userId, post, kind: 'mention' }));
+    before.filter((id) => !targets.includes(id)).forEach((userId) => {
+      const item = d.activityItems.find((a) => a.userId === userId && a.postId === post.id && a.kind === 'mention');
+      if (!item) return;
+      if (item.alsoReply) {
+        item.kind = 'reply'; // 返信の通知としては残す
+        item.alsoReply = false;
+      } else {
+        d.activityItems = d.activityItems.filter((a) => a !== item);
+      }
     });
   }
 

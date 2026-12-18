@@ -127,7 +127,8 @@
     // 投稿の中のボタンなど、id のない要素のフォーカスも描き直しのあとに戻す
     const focusedMark = app.contains(document.activeElement) ? UI.locate(document.activeElement) : null;
     // 入力欄は id で覚えて、描き直したあとに値・フォーカス・選択範囲を戻す（ほかのタブの知らせで消えないように）
-    const fields = [...app.querySelectorAll('input[id], textarea[id], select[id]')].map((el) => [el.id, el.type === 'checkbox' ? el.checked : el.value]);
+    // ファイルの選択欄は値を入れられないので除く
+    const fields = [...app.querySelectorAll('input[id]:not([type=file]), textarea[id], select[id]')].map((el) => [el.id, el.type === 'checkbox' ? el.checked : el.value]);
     const active = document.activeElement;
     const focusedField = active && active.id && app.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)
       ? { id: active.id, start: active.selectionStart, end: active.selectionEnd }
