@@ -113,6 +113,7 @@
       ? { id: active.id, start: active.selectionStart, end: active.selectionEnd }
       : null;
     const samePath = location.hash === lastPath;
+    const drawerOpen = Boolean(app.querySelector('.ws.drawer-open'));
     app.replaceChildren(
       Store.data.mock.redisDown ? redisDownScreen() : result.screen,
     );
@@ -121,6 +122,7 @@
       if (el) el.scrollTop = top;
     });
     if (samePath) {
+      if (drawerOpen) app.querySelector('.ws')?.classList.add('drawer-open');
       fields.forEach(([id, value]) => {
         const el = document.getElementById(id);
         if (!el || !app.contains(el)) return;

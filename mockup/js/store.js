@@ -90,6 +90,13 @@ const Store = (() => {
     return true;
   }
   function logout() {
+    // ログアウトしたら、自分のオンラインの時刻を消す（相手の画面ですぐ ○ になる）。タブを閉じたときは期限切れを待つ
+    const id = meId();
+    if (id) {
+      const presence = readPresence();
+      delete presence[id];
+      localStorage.setItem(PRESENCE_KEY, JSON.stringify(presence));
+    }
     sessionStorage.removeItem(ME_KEY);
     notify();
   }
