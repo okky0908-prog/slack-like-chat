@@ -34,7 +34,7 @@
 
     if (!me) {
       if (authOnly.includes(parts[0])) return { screen: Screens.login({ next: query.get('next') }), title: 'ログイン', bare: true };
-      if (parts[0] === 'invite') return { screen: Screens.later({ title: '招待', pr: 3 }).main, title: '招待', bare: true };
+      if (parts[0] === 'invite') return { screen: Screens.later({ title: '招待', pr: 3, bare: true }).main, title: '招待', bare: true };
       return { redirect: `#/login?next=${encodeURIComponent(`#${location.hash.slice(1) || '/'}`)}` };
     }
     if (authOnly.includes(parts[0])) return { redirect: '#/' };
@@ -50,7 +50,7 @@
     if (parts[0] === 'settings') {
       const title = parts[1] === 'profile' ? 'プロフィールの設定' : parts[1] === 'account' ? 'アカウントの設定' : null;
       if (!title) return { screen: Screens.notFound(), title: '見つかりません', bare: true };
-      return { screen: Screens.later({ title, pr: 3 }).main, title, bare: true };
+      return { screen: Screens.later({ title, pr: 3, bare: true }).main, title, bare: true };
     }
 
     if (parts[0] !== 'w') return { screen: Screens.notFound(), title: '見つかりません', bare: true };
@@ -106,6 +106,13 @@
     // 描き直しても、スクロールの位置とフォーカスを残す
     const scrollers = [...app.querySelectorAll('[data-keep-scroll]')].map((el) => [el.dataset.keepScroll, el.scrollTop]);
     const focusedKey = document.activeElement?.dataset?.key;
+    // 入力欄は id で覚えて、描き直したあとに値・フォーカス・選択範囲を戻す（ほかのタブの知らせで消えないように）
+    const fields = [...app.querySelectorAll('input[id], textarea[id], select[id]')].map((el) => [el.id, el.type === 'checkbox' ? el.checked : el.value]);
+    const active = document.activeElement;
+    const focusedField = active && active.id && app.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)
+      ? { id: active.id, start: active.selectionStart, end: active.selectionEnd }
+      : null;
+    const samePath = location.hash === lastPath;
     app.replaceChildren(
       Store.data.mock.redisDown ? redisDownScreen() : result.screen,
     );
@@ -113,6 +120,14 @@
       const el = app.querySelector(`[data-keep-scroll="${key}"]`);
       if (el) el.scrollTop = top;
     });
+    if (samePath) {
+      fields.forEach(([id, value]) => {
+        const el = document.getElementById(id);
+        if (!el || !app.contains(el)) return;
+        if (el.type === 'checkbox') el.checked = value;
+        else el.value = value;
+      });
+    }
     document.title = tabTitle(result.title, result.workspaceId);
     renderMockbar();
     renderOffline();
@@ -120,6 +135,12 @@
     if (path !== lastPath) {
       lastPath = path;
       UI.focusHeading(app);
+    } else if (focusedField) {
+      const el = document.getElementById(focusedField.id);
+      if (el) {
+        el.focus();
+        if (typeof focusedField.start === 'number' && el.setSelectionRange) el.setSelectionRange(focusedField.start, focusedField.end);
+      }
     } else if (focusedKey) {
       app.querySelector(`[data-key="${focusedKey}"]`)?.focus();
     }

@@ -8,7 +8,8 @@ const Store = (() => {
   const EVENT_KEY = 'chat-mock-event-v1';
   const PRESENCE_KEY = 'chat-mock-presence-v1';
   const ME_KEY = 'chat-mock-me';
-  const ONLINE_MS = 30 * 1000;
+  // 裏のタブはブラウザがタイマーを間引く（5分を過ぎると1分に1回）ので、期限は本実装の30秒より長くする
+  const ONLINE_MS = 90 * 1000;
 
   let data = read();
   const listeners = new Set();
@@ -93,7 +94,7 @@ const Store = (() => {
     notify();
   }
 
-  // ---- オンライン状態（タブが10秒ごとに書く。30秒書かれなければオフライン） ----
+  // ---- オンライン状態（タブが10秒ごとに書く。90秒書かれなければオフライン） ----
 
   function readPresence() {
     try {
@@ -114,6 +115,7 @@ const Store = (() => {
     return Boolean(t && Date.now() - t < ONLINE_MS);
   }
   setInterval(heartbeat, 10 * 1000);
+  document.addEventListener('visibilitychange', heartbeat);
 
   // ---- 読むもの ----
 

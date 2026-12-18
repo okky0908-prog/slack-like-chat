@@ -150,9 +150,9 @@ const Screens = (() => {
   }
 
   /** 本体の見出し。640px 未満ではサイドバーを開くボタンを出す */
-  function mainHeader({ title, icon, sub, actions = [] }) {
+  function mainHeader({ title, icon, sub, actions = [], drawer = true }) {
     return h('header', { class: 'main-head' },
-      h('button', { class: 'icon-button drawer-button', 'aria-label': 'サイドバーを開く', onClick: () => document.querySelector('.ws').classList.add('drawer-open') }, '☰'),
+      drawer ? h('button', { class: 'icon-button drawer-button', 'aria-label': 'サイドバーを開く', onClick: () => document.querySelector('.ws')?.classList.add('drawer-open') }, '☰') : null,
       h('div', { class: 'main-title' },
         h('h1', {}, icon ? h('span', { class: 'title-icon', 'aria-hidden': 'true' }, icon) : null, title),
         sub ? h('p', { class: 'main-sub' }, sub) : null),
@@ -161,25 +161,29 @@ const Screens = (() => {
 
   function openWorkspaceMenu(button, currentId) {
     const me = Store.me();
-    UI.dialog({
+    let close = () => {};
+    const closeMenu = () => close();
+    close = UI.dialog({
       title: 'ワークスペース',
       body: h('ul', { class: 'menu-list' },
         Store.workspacesOf(me.id).map((w) => h('li', {},
-          h('a', { href: `#/w/${w.id}`, class: w.id === currentId ? 'is-active' : '', onClick: () => document.querySelector('.backdrop')?.remove() },
+          h('a', { href: `#/w/${w.id}`, class: w.id === currentId ? 'is-active' : '', onClick: closeMenu },
             w.name,
             Store.workspaceHasUnread(w.id, me.id) ? h('span', { class: 'dot', 'aria-label': '未読あり' }, '●') : null))),
         h('li', {}, h('button', { class: 'link-button', onClick: () => UI.toast('ワークスペースを作る（D-01）は3本目の PR で作ります') }, '＋ ワークスペースを作る')),
-        h('li', {}, h('a', { href: `#/w/${currentId}/settings`, onClick: () => document.querySelector('.backdrop')?.remove() }, 'ワークスペースの設定'))),
+        h('li', {}, h('a', { href: `#/w/${currentId}/settings`, onClick: closeMenu }, 'ワークスペースの設定'))),
     });
   }
 
   function openMeMenu() {
-    UI.dialog({
+    let close = () => {};
+    const closeMenu = () => close();
+    close = UI.dialog({
       title: 'メニュー',
       body: h('ul', { class: 'menu-list' },
-        h('li', {}, h('a', { href: '#/settings/profile', onClick: () => document.querySelector('.backdrop')?.remove() }, 'プロフィールの設定')),
-        h('li', {}, h('a', { href: '#/settings/account', onClick: () => document.querySelector('.backdrop')?.remove() }, 'アカウントの設定')),
-        h('li', {}, h('button', { class: 'link-button', onClick: () => { document.querySelector('.backdrop')?.remove(); Store.logout(); location.hash = '#/login'; } }, 'ログアウト'))),
+        h('li', {}, h('a', { href: '#/settings/profile', onClick: closeMenu }, 'プロフィールの設定')),
+        h('li', {}, h('a', { href: '#/settings/account', onClick: closeMenu }, 'アカウントの設定')),
+        h('li', {}, h('button', { class: 'link-button', onClick: () => { closeMenu(); Store.logout(); location.hash = '#/login'; } }, 'ログアウト'))),
     });
   }
 
@@ -227,8 +231,8 @@ const Screens = (() => {
   }
 
   /** まだ作っていない画面の置き場所 */
-  function later({ title, pr }) {
-    return { main: h('section', { class: 'main', 'aria-label': '本体' }, mainHeader({ title }), h('div', { class: 'placeholder' }, h('p', {}, `${pr}本目の PR で作ります`))), thread: null, title };
+  function later({ title, pr, bare = false }) {
+    return { main: h('section', { class: 'main', 'aria-label': '本体' }, mainHeader({ title, drawer: !bare }), h('div', { class: 'placeholder' }, h('p', {}, `${pr}本目の PR で作ります`))), thread: null, title };
   }
 
   return { login, noWorkspace, notFound, workspaceFrame, mainHeader, conversationScreen, later };
