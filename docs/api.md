@@ -272,7 +272,8 @@ sequenceDiagram
 
 ### 4.5 段階0 で確かめること
 
-- Spring Boot 4.2 で、STOMP・Spring Security（`CONNECT` の CSRF の確かめ）・Spring Session の WebSocket の仕組みが一緒に動くこと
+- Spring Boot 4.2 で、STOMP・Spring Security（`CONNECT` の CSRF の確かめ）・Spring Session の WebSocket の仕組みが一緒に動くこと。CSRF は、Cookie `XSRF-TOKEN` の値をそのままヘッダーに入れる形で通ること
+- STOMP の心拍（改行だけのフレーム）が届いた時刻を、サーバーが接続ごとに取れること。取れなければ、画面から10秒ごとに `/app/heartbeat` へ送る形に変える
 - 画面からの心拍が届かなくなってから、サーバーが25秒（確かめる間隔を含めて30秒以内）で切ること。画面が20秒で気づくこと
 - 通信が突然切れたとき（画面を閉じずにネットワークを切る）、ほかの人の画面で60秒以内にオフラインになること
 - `ready` が購読のあとに確実に届き、その接続だけに届くこと（同じ人のほかのタブに届かないこと）
