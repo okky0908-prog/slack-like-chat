@@ -64,6 +64,7 @@ React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互�
 | [DB](docs/database.md) | ER 図・表・制約・索引・同時操作の守り方 |
 | [API](docs/api.md) | REST API と WebSocket の一覧・形・つなぎ直し方 |
 | [Redis](docs/redis.md) | 置くもの・期限・キャッシュ・サーバー間の知らせ |
+| [AWS の構成](docs/infrastructure.md) | 冗長化・自動デプロイ・費用・障害の試し方と復旧 |
 | [技術スタック](docs/tech-stack.md) | 技術の比較と選んだ理由 |
 | [非機能要件](docs/non-functional.md) | 性能・可用性・セキュリティなどの基準 |
 
