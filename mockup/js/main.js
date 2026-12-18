@@ -5,6 +5,7 @@
   const { h } = UI;
   const app = document.getElementById('app');
   const local = { offline: false }; // このタブだけの状態（切断中）
+  window.MockState = local;
 
   /** #/w/1/c/2?thread=3 を、道と問い合わせに分ける */
   function parseHash() {
@@ -32,6 +33,7 @@
     const me = Store.me();
     const authOnly = ['login', 'signup'];
 
+    if (!me || parts[0] !== 'w') Conversation.leave();
     if (!me) {
       if (authOnly.includes(parts[0])) return { screen: Screens.login({ next: query.get('next') }), title: 'ログイン', bare: true };
       if (parts[0] === 'invite') return { screen: Screens.later({ title: '招待', pr: 3, bare: true }).main, title: '招待', bare: true };
@@ -66,6 +68,7 @@
     const kind = parts[2];
     let view;
     let activeId = kind;
+    if (kind !== 'c' && kind !== 'd') Conversation.leave();
     if (kind === 'c' || kind === 'd') {
       const conversationId = Number(parts[3]);
       const conv = Store.conversation(conversationId);
@@ -97,7 +100,22 @@
   }
 
   let lastPath = null;
+  // 日本語の変換中に描き直すと変換が切れるので、変換を決めるまで待つ
+  let composing = false;
+  let renderWaiting = false;
+  document.addEventListener('compositionstart', () => { composing = true; });
+  document.addEventListener('compositionend', () => {
+    composing = false;
+    if (renderWaiting) {
+      renderWaiting = false;
+      setTimeout(render, 0);
+    }
+  });
   function render() {
+    if (composing) {
+      renderWaiting = true;
+      return;
+    }
     const result = route();
     if (result.redirect) {
       location.replace(result.redirect);
@@ -106,6 +124,8 @@
     // 描き直しても、スクロールの位置とフォーカスを残す
     const scrollers = [...app.querySelectorAll('[data-keep-scroll]')].map((el) => [el.dataset.keepScroll, el.scrollTop]);
     const focusedKey = document.activeElement?.dataset?.key;
+    // 投稿の中のボタンなど、id のない要素のフォーカスも描き直しのあとに戻す
+    const focusedMark = app.contains(document.activeElement) ? UI.locate(document.activeElement) : null;
     // 入力欄は id で覚えて、描き直したあとに値・フォーカス・選択範囲を戻す（ほかのタブの知らせで消えないように）
     const fields = [...app.querySelectorAll('input[id], textarea[id], select[id]')].map((el) => [el.id, el.type === 'checkbox' ? el.checked : el.value]);
     const active = document.activeElement;
@@ -114,6 +134,7 @@
       : null;
     const samePath = location.hash === lastPath;
     const drawerOpen = Boolean(app.querySelector('.ws.drawer-open'));
+    const convSnap = Conversation.snapshot();
     app.replaceChildren(
       Store.data.mock.redisDown ? redisDownScreen() : result.screen,
     );
@@ -130,6 +151,7 @@
         else el.value = value;
       });
     }
+    if (!Store.data.mock.redisDown) Conversation.restore(convSnap, samePath);
     document.title = tabTitle(result.title, result.workspaceId);
     renderMockbar();
     renderOffline();
@@ -145,6 +167,8 @@
       }
     } else if (focusedKey) {
       app.querySelector(`[data-key="${focusedKey}"]`)?.focus();
+    } else if (focusedMark && !document.querySelector('.backdrop')) {
+      UI.find(focusedMark)?.focus({ preventScroll: true });
     }
   }
 
@@ -184,6 +208,7 @@
       h('span', { class: 'mock-label' }, 'モック'),
       h('label', {}, 'このタブの人 ', select),
       h('button', { class: 'mock-button', onClick: () => window.open(location.href, '_blank') }, '別のタブで開く'),
+      ...othersButtons(),
       h('button', { class: 'mock-button', 'aria-pressed': String(local.offline), onClick: () => { local.offline = !local.offline; render(); } }, local.offline ? '通信を戻す' : '通信を切る'),
       h('button', {
         class: 'mock-button',
@@ -191,6 +216,39 @@
         onClick: () => Store.update((d) => { d.mock.redisDown = !d.mock.redisDown; }),
       }, Store.data.mock.redisDown ? 'Redis を戻す' : 'Redis を止める'),
       h('button', { class: 'mock-button', onClick: () => UI.confirm({ title: '初期データに戻す', message: 'すべてのタブのデータを初期データに戻します。', okLabel: '戻す', onOk: () => Store.reset() }) }, '初期データに戻す'));
+  }
+
+  // 開いている会話で、ほかの人の投稿・入力中を起こす（スレッドを開いていればスレッドに）
+  const SAMPLE_BODIES = [
+    '了解です！',
+    '確認しました。**明日まで**に見ておきます',
+    '@{me} これ見てもらえますか？',
+    '参考：https://example.com/docs',
+    '- 案A\n- 案B\n- 案C',
+  ];
+  function currentPlace() {
+    const { parts, query } = parseHash();
+    if (parts[0] !== 'w' || (parts[2] !== 'c' && parts[2] !== 'd')) return null;
+    const conversationId = Number(parts[3]);
+    if (!Store.conversation(conversationId)) return null;
+    const rootId = Number(query.get('thread')) || null;
+    const others = Store.conversationMembersOf(conversationId).filter((u) => u.id !== Store.meId());
+    return others.length ? { conversationId, rootId, other: others[Math.floor(Math.random() * others.length)] } : null;
+  }
+  function othersButtons() {
+    const place = Store.me() ? currentPlace() : null;
+    if (!place) return [];
+    return [
+      h('button', {
+        class: 'mock-button',
+        onClick: () => {
+          const p = currentPlace();
+          const body = SAMPLE_BODIES[Math.floor(Math.random() * SAMPLE_BODIES.length)].replace('{me}', Store.me().username);
+          Store.addPost({ conversationId: p.conversationId, parentId: p.rootId, body, authorId: p.other.id });
+        },
+      }, place.rootId ? 'ほかの人が返信する' : 'ほかの人が投稿する'),
+      h('button', { class: 'mock-button', onClick: () => { const p = currentPlace(); Store.setTyping(p.conversationId, p.rootId, p.other.id); } }, '入力中にする'),
+    ];
   }
 
   // ほかのタブからの出来事
@@ -202,5 +260,6 @@
   window.addEventListener('hashchange', render);
   // オンライン状態の表示を、期限（store.js の ONLINE_MS）が切れたあとに描き直す
   setInterval(render, 15 * 1000);
+  window.App = { render };
   render();
 })();

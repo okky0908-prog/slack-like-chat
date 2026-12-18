@@ -187,48 +187,9 @@ const Screens = (() => {
     });
   }
 
-  // ---- S-20 チャンネル・S-21 DM（枠だけ。中身は2本目の PR） ----
+  // ---- S-20 チャンネル・S-21 DM（中身は conversation.js） ----
 
-  function conversationScreen({ workspaceId, conversationId, query }) {
-    const me = Store.me();
-    const ch = Store.channel(conversationId);
-    const members = Store.data.conversationMembers.filter((m) => m.conversationId === conversationId).length;
-    const header = ch
-      ? mainHeader({
-        title: ch.name,
-        icon: ch.isPrivate ? '🔒' : '#',
-        sub: ch.description || null,
-        actions: [
-          h('button', { class: 'button', 'aria-label': `参加者 ${members}人` }, `👥 ${members}`),
-          h('a', { class: 'icon-button', href: `#/w/${workspaceId}/search`, 'aria-label': '検索' }, '🔍'),
-        ],
-      })
-      : mainHeader({
-        title: Store.conversationName(conversationId, me.id),
-        icon: Store.isOnline(Store.dmPartner(conversationId, me.id).id) ? '●' : '○',
-        actions: [h('a', { class: 'icon-button', href: `#/w/${workspaceId}/search`, 'aria-label': '検索' }, '🔍')],
-      });
-    const posts = Store.rootPosts(conversationId);
-    const main = h('section', { class: 'main', 'aria-label': '本体' },
-      header,
-      h('div', { class: 'timeline placeholder' },
-        h('p', {}, `投稿 ${posts.length}件（一覧と入力欄は2本目の PR で作ります）`),
-        posts.filter((p) => p.replyCount > 0).map((p) => h('a', { href: `#/w/${workspaceId}/${ch ? 'c' : 'd'}/${conversationId}?thread=${p.id}` }, `スレッドを開く：${p.body.slice(0, 20)}…`))));
-    const rootId = Number(query.get('thread'));
-    const thread = rootId ? threadPane({ workspaceId, conversationId, rootId }) : null;
-    return { main, thread, title: ch ? `#${ch.name}` : Store.conversationName(conversationId, me.id) };
-  }
-
-  function threadPane({ workspaceId, conversationId, rootId }) {
-    const root = Store.data.posts.find((p) => p.id === rootId && p.conversationId === conversationId);
-    if (!root) return null;
-    const base = `#/w/${workspaceId}/${Store.channel(conversationId) ? 'c' : 'd'}/${conversationId}`;
-    return h('aside', { class: 'thread', 'aria-label': 'スレッド' },
-      h('header', { class: 'thread-head' },
-        h('h2', {}, 'スレッド'),
-        h('a', { class: 'icon-button', href: base, 'aria-label': 'スレッドを閉じる' }, '✕')),
-      h('div', { class: 'thread-body placeholder' }, h('p', {}, `返信 ${root.replyCount}件（中身は2本目の PR で作ります）`)));
-  }
+  const conversationScreen = (args) => Conversation.screen(args);
 
   /** まだ作っていない画面の置き場所 */
   function later({ title, pr, bare = false }) {
