@@ -13,3 +13,8 @@ spring:
   data:
     redis:
       host: testcontainers-not-imported.invalid
+
+app:
+  websocket:
+    # テストの STOMP の画面（support/StompTestClient）が送る接続元
+    allowed-origins: http://localhost:5173
