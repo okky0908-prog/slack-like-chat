@@ -60,6 +60,47 @@ jobs:
           path: backend/build/reports/jacoco/test/html/
           if-no-files-found: ignore
 
+  frontend:
+    name: 画面（整形・Lint・型・テスト・カバレッジ）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # 整形（Prettier）と Lint（oxlint）。どちらも frontend/ の下だけが対象（リポジトリ直下の mockup/ は対象にならない）
+      - name: 整形の確認
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      # 型チェック（tsc -b）と本番用のビルド
+      - name: 型チェックとビルド
+        run: npm run build
+
+      # テストとカバレッジ。src/lib の分岐網羅が、ファイルごとに 90% を下回るとここで落ちる（docs/test-plan.md 7章）
+      - name: テストとカバレッジ
+        run: npm run test:coverage
+
+      - name: カバレッジのレポートを保存
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+          if-no-files-found: ignore
+
   acceptance:
     name: 受け入れ条件とテストの対応
     runs-on: ubuntu-latest

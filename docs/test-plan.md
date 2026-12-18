@@ -212,7 +212,7 @@ stateDiagram-v2
 | E2E | 段階の終わりに、その段階のユースケース。axe の違反なし、幅 320px |
 
 - 基準を下回ったら CI を落とす（JaCoCo、Vitest の `coverage.thresholds`）。最初の PR から入れる
-- 層ごとに基準を変えるため、層をパッケージ（フォルダ）で分ける（前回と同じ。`<機能>.<層>`、層に入らないクラスがないことを `LayerPackageTest` で確かめる）。層は3.1 の表に合わせ、`controller`・`service`・`calc`・`repository`（jOOQ）・`redis`・`websocket`・`config`（Spring の設定・フィルター）の7つ。機能をまたぐ部品は、機能の名前を `common` にする
+- 層ごとに基準を変えるため、層をパッケージ（フォルダ）で分ける（前回と同じ。`<機能>.<層>`、層に入らないクラスがないことを `LayerPackageTest` で確かめる）。層は3.1 の表に合わせ、`controller`・`service`・`calc`・`repository`（jOOQ）・`redis`・`websocket`・`config`（Spring の設定・フィルター）の7つ。機能をまたぐ部品は、機能の名前を `common` にする。画面は `src/lib`（関数・通信。`api/client.ts` も含む）・`src/components`・`src/pages` の3つで、層の外にファイルがないことを `src/test/layers.test.ts` で確かめる
 
 ## 8. テストの書き方の決まり
 
