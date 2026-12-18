@@ -7,36 +7,33 @@ import com.okimoto.chat.support.TestcontainersConfiguration;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisCallback;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
-import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
-import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
-import org.springframework.session.data.redis.RedisIndexedSessionRepository;
-import org.testcontainers.containers.GenericContainer;
+import org.springframework.test.context.ActiveProfiles;
 
 /**
  * メモリが一杯のとき（{@code noeviction}）の動き（docs/redis.md 9章・10章）。設計のときに Valkey 8.1 で確かめた表を、ElastiCache
- * で使う版と Spring Session の組み合わせで確かめ直す。
+ * で使う版と、アプリの Spring Session の設定（application.yml・SessionConfig）で確かめ直す。
  *
- * <p>上限を変えるので、ほかのテストと共有しない専用のコンテナを使う。上限は {@code maxmemory 1}（1バイト）にして、どの時点でも「一杯」にする
+ * <p>上限は {@code maxmemory 1}（1バイト）にして、どの時点でも「一杯」にする。テストの共通の Valkey を使うので、テストのたびに上限を戻す。
+ * テストのクラスは1つずつ順に流れる（Gradle も JUnit も並列にしていない）ので、ほかのテストとは重ならない
  */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+@ActiveProfiles("test")
 class ValkeyMemoryFullTest {
 
-  private static final GenericContainer<?> VALKEY = TestcontainersConfiguration.valkey();
-  private static LettuceConnectionFactory connections;
-  private static StringRedisTemplate redis;
-  private static RedisIndexedSessionRepository sessions;
+  @Autowired private FindByIndexNameSessionRepository<? extends Session> sessions;
+  @Autowired private StringRedisTemplate redis;
 
   /** ログイン試行の制限の Lua の形（docs/redis.md 4章）。先に古い記録を消してから、今回の分を足す */
   private static final RedisScript<Long> CLEAN_THEN_ADD =
@@ -58,43 +55,14 @@ class ValkeyMemoryFullTest {
           """,
           Long.class);
 
-  @BeforeAll
-  static void start() {
-    VALKEY.start();
-    connections =
-        new LettuceConnectionFactory(
-            new RedisStandaloneConfiguration(VALKEY.getHost(), VALKEY.getMappedPort(6379)));
-    connections.start();
-    redis = new StringRedisTemplate(connections);
-
-    // アプリの設定（application.yml の spring.session と SessionConfig）と同じ形で組み立てる
-    RedisTemplate<String, Object> template = new RedisTemplate<>();
-    template.setConnectionFactory(connections);
-    template.setKeySerializer(RedisSerializer.string());
-    template.setHashKeySerializer(RedisSerializer.string());
-    RedisSerializer<Object> json = GenericJacksonJsonRedisSerializer.builder().build();
-    template.setValueSerializer(json);
-    template.setHashValueSerializer(json);
-    template.afterPropertiesSet();
-    sessions = new RedisIndexedSessionRepository(template);
-    sessions.setRedisKeyNamespace("chat:session");
-    sessions.setDefaultMaxInactiveInterval(Duration.ofDays(14));
-  }
-
-  @AfterAll
-  static void stop() {
-    connections.destroy();
-    VALKEY.stop();
-  }
-
-  @BeforeEach
+  @AfterEach
   void unlimited() {
     setMaxMemory("0");
   }
 
   @Test
   void ログインの状態は消えず_読むこと_期限を延ばすこと_知らせを出すことはできる() {
-    var session = saveSession("alice");
+    Session session = saveSession("alice");
     String key = "chat:session:sessions:" + session.getId();
 
     setMaxMemory("1");
@@ -107,16 +75,18 @@ class ValkeyMemoryFullTest {
 
   @Test
   void 新しいログインと_最後に使った時刻の更新は_書けずに失敗する() {
-    var existing = saveSession("bob");
+    Session existing = saveSession("bob");
 
     setMaxMemory("1");
 
     assertThatThrownBy(() -> saveSession("carol"))
         .isInstanceOf(DataAccessException.class)
         .hasStackTraceContaining("OOM");
-    var loaded = sessions.findById(existing.getId());
+    @SuppressWarnings("unchecked")
+    var repository = (FindByIndexNameSessionRepository<Session>) sessions;
+    Session loaded = repository.findById(existing.getId());
     loaded.setLastAccessedTime(Instant.now());
-    assertThatThrownBy(() -> sessions.save(loaded))
+    assertThatThrownBy(() -> repository.save(loaded))
         .isInstanceOf(DataAccessException.class)
         .hasStackTraceContaining("OOM");
   }
@@ -153,15 +123,17 @@ class ValkeyMemoryFullTest {
         .hasStackTraceContaining("OOM");
   }
 
-  private static Session saveSession(String principal) {
-    var session = sessions.createSession();
+  @SuppressWarnings("unchecked")
+  private Session saveSession(String principal) {
+    var repository = (FindByIndexNameSessionRepository<Session>) sessions;
+    Session session = repository.createSession();
     session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, principal);
     session.setAttribute("userId", 1L);
-    sessions.save(session);
+    repository.save(session);
     return session;
   }
 
-  private static void setMaxMemory(String bytes) {
+  private void setMaxMemory(String bytes) {
     redis.execute(
         (RedisCallback<Object>)
             connection -> {

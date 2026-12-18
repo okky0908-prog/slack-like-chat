@@ -34,7 +34,7 @@ public class TestcontainersConfiguration {
           .withCommand("postgres", "-c", "max_connections=200");
 
   /** Valkey の版。ElastiCache が対応している版にそろえる（docs/redis.md 10章） */
-  public static final String VALKEY_IMAGE = "valkey/valkey:9.1.4";
+  private static final String VALKEY_IMAGE = "valkey/valkey:9.1.4";
 
   private static final int VALKEY_PORT = 6379;
 
@@ -49,8 +49,7 @@ public class TestcontainersConfiguration {
     VALKEY.start();
   }
 
-  /** 本番と同じ設定の Valkey（メモリが一杯のときのテストは、自分専用にこれを立ち上げる） */
-  public static GenericContainer<?> valkey() {
+  private static GenericContainer<?> valkey() {
     return new GenericContainer<>(DockerImageName.parse(VALKEY_IMAGE))
         .withExposedPorts(VALKEY_PORT)
         .withCommand(
