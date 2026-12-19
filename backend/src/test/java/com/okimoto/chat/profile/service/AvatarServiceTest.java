@@ -1,0 +1,127 @@
+package com.okimoto.chat.profile.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.okimoto.chat.common.repository.FileDeletionRepository;
+import com.okimoto.chat.common.repository.FileStorage;
+import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.profile.calc.Profile;
+import com.okimoto.chat.profile.repository.ProfileRepository;
+import java.net.URI;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataAccessResourceFailureException;
+import software.amazon.awssdk.core.exception.SdkClientException;
+
+/** アバターのうち、本物では起こしにくい場合（S3・DB が失敗する、途中で退会している）と、見られない場合 */
+class AvatarServiceTest {
+
+  private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+  private static final String KEY = "avatars/7/abc";
+  private static final Profile WITH_AVATAR = new Profile(7, "alice", "Alice", "", KEY, false);
+
+  private final ProfileRepository repository = mock(ProfileRepository.class);
+  private final ProfileService profiles = mock(ProfileService.class);
+  private final FileStorage storage = mock(FileStorage.class);
+  private final FileDeletionRepository deletions = mock(FileDeletionRepository.class);
+  private final AvatarService service = new AvatarService(repository, profiles, storage, deletions);
+
+  private static void assertCode(Runnable call, String code) {
+    assertThatThrownBy(call::run)
+        .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
+  }
+
+  @Test
+  void 送ると_中身の形式で置き_DBを変えてからキャッシュを上書きする() {
+    when(repository.setAvatar(eq(7L), anyString())).thenReturn(Optional.of(WITH_AVATAR));
+
+    assertThat(service.upload(7, PNG)).isEqualTo(WITH_AVATAR);
+
+    ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+    verify(storage).put(key.capture(), eq(PNG), eq("image/png"));
+    assertThat(key.getValue()).startsWith("avatars/7/");
+    verify(repository).setAvatar(7, key.getValue());
+    verify(profiles).remember(WITH_AVATAR);
+  }
+
+  @Test
+  void AC_F03_4_使えない形式なら_S3にもDBにも行かずに400() {
+    assertCode(() -> service.upload(7, "text".getBytes()), "VALIDATION_ERROR");
+    verify(storage, never()).put(anyString(), any(), anyString());
+    verify(repository, never()).setAvatar(anyLong(), any());
+  }
+
+  @Test
+  void S3に置けなければ_503で断り_DBは変えない() {
+    doThrow(SdkClientException.create("down")).when(storage).put(anyString(), any(), anyString());
+
+    assertCode(() -> service.upload(7, PNG), "UNAVAILABLE");
+    verify(repository, never()).setAvatar(anyLong(), any());
+  }
+
+  @Test
+  void 置いたあとにDBで失敗したら_置いたファイルを消す予定に入れる() {
+    when(repository.setAvatar(eq(7L), anyString()))
+        .thenThrow(new DataAccessResourceFailureException("down"));
+
+    assertThatThrownBy(() -> service.upload(7, PNG))
+        .isInstanceOf(DataAccessResourceFailureException.class);
+
+    ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+    verify(storage).put(key.capture(), any(), anyString());
+    verify(deletions).add(key.getValue());
+  }
+
+  @Test
+  void 置いたあとに退会していたら_置いたファイルを消す予定に入れ_401() {
+    when(repository.setAvatar(eq(7L), anyString())).thenReturn(Optional.empty());
+
+    assertCode(() -> service.upload(7, PNG), "UNAUTHENTICATED");
+
+    ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+    verify(storage).put(key.capture(), any(), anyString());
+    verify(deletions).add(key.getValue());
+    verify(profiles, never()).remember(any());
+  }
+
+  @Test
+  void 外すと_キャッシュを上書きする_退会していたら401() {
+    Profile without = new Profile(7, "alice", "Alice", "", null, false);
+    when(repository.setAvatar(7, null)).thenReturn(Optional.of(without));
+    assertThat(service.remove(7)).isEqualTo(without);
+    verify(profiles).remember(without);
+
+    when(repository.setAvatar(8, null)).thenReturn(Optional.empty());
+    assertCode(() -> service.remove(8), "UNAUTHENTICATED");
+  }
+
+  @Test
+  void 本人のアバターは_署名付きURLを返す() {
+    when(profiles.profile(7)).thenReturn(Optional.of(WITH_AVATAR));
+    when(storage.link(KEY)).thenReturn(URI.create("http://s3.example/avatars/7/abc?sig"));
+
+    assertThat(service.link(7, 7)).isEqualTo(URI.create("http://s3.example/avatars/7/abc?sig"));
+  }
+
+  @Test
+  void ほかの人_アバターのない人_退会した人は_404() {
+    assertCode(() -> service.link(8, 7), "NOT_FOUND");
+
+    when(profiles.profile(9)).thenReturn(Optional.of(new Profile(9, "b", "B", "", null, false)));
+    assertCode(() -> service.link(9, 9), "NOT_FOUND");
+
+    when(profiles.profile(10)).thenReturn(Optional.of(new Profile(10, "c", "C", "", KEY, true)));
+    assertCode(() -> service.link(10, 10), "NOT_FOUND");
+  }
+}

@@ -4,6 +4,7 @@ import static com.okimoto.chat.jooq.Tables.USERS;
 import static org.jooq.impl.DSL.coalesce;
 import static org.jooq.impl.DSL.val;
 
+import com.okimoto.chat.common.repository.FileDeletionRepository;
 import com.okimoto.chat.profile.calc.Profile;
 import java.util.Collection;
 import java.util.List;
@@ -19,7 +20,13 @@ import org.springframework.stereotype.Repository;
 public class ProfileRepository {
 
   private static final List<SelectField<?>> COLUMNS =
-      List.of(USERS.ID, USERS.USERNAME, USERS.DISPLAY_NAME, USERS.STATUS_TEXT, USERS.DELETED_AT);
+      List.of(
+          USERS.ID,
+          USERS.USERNAME,
+          USERS.DISPLAY_NAME,
+          USERS.STATUS_TEXT,
+          USERS.AVATAR_KEY,
+          USERS.DELETED_AT);
 
   private final DSLContext db;
 
@@ -50,12 +57,42 @@ public class ProfileRepository {
         .fetchOptional(ProfileRepository::toProfile);
   }
 
+  /**
+   * アバターを付け替える（null で外す）。前のファイルは、同じトランザクションで S3 から消す予定表に入れる
+   *
+   * @return 変えたあとのプロフィール。いない人・退会した人なら空
+   */
+  public Optional<Profile> setAvatar(long id, @Nullable String avatarKey) {
+    return db.transactionResult(configuration -> {
+      DSLContext tx = configuration.dsl();
+      var current =
+          tx.select(USERS.AVATAR_KEY)
+              .from(USERS)
+              .where(USERS.ID.eq(id).and(USERS.DELETED_AT.isNull()))
+              .forUpdate()
+              .fetchOptional();
+      if (current.isEmpty()) {
+        return Optional.empty();
+      }
+      String previous = current.get().value1();
+      if (previous != null) {
+        FileDeletionRepository.add(tx, previous);
+      }
+      return tx.update(USERS)
+          .set(USERS.AVATAR_KEY, avatarKey)
+          .where(USERS.ID.eq(id))
+          .returning(COLUMNS)
+          .fetchOptional(ProfileRepository::toProfile);
+    });
+  }
+
   private static Profile toProfile(Record record) {
     return new Profile(
         record.get(USERS.ID),
         record.get(USERS.USERNAME),
         record.get(USERS.DISPLAY_NAME),
         record.get(USERS.STATUS_TEXT),
+        record.get(USERS.AVATAR_KEY),
         record.get(USERS.DELETED_AT) != null);
   }
 }

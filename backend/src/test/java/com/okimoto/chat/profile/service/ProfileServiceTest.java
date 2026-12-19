@@ -24,7 +24,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 /** プロフィールの読み書きのうち、本物の Redis では起こしにくい場合（Redis が使えない）と、DB に行かずに断る場合 */
 class ProfileServiceTest {
 
-  private static final Profile ALICE = new Profile(7, "alice", "Alice", "", false);
+  private static final Profile ALICE = new Profile(7, "alice", "Alice", "", null, false);
 
   private final ProfileRepository repository = mock(ProfileRepository.class);
   private final ProfileCache cache = mock(ProfileCache.class);
@@ -59,7 +59,7 @@ class ProfileServiceTest {
   @Test
   void 変えたあとキャッシュに書けなくても_変えた値を返す() {
     // DB は確定しているので、変更は成り立っている。キャッシュの古い値は10分で消える（docs/redis.md 6.2）
-    Profile renamed = new Profile(7, "alice", "Bob", "", false);
+    Profile renamed = new Profile(7, "alice", "Bob", "", null, false);
     when(repository.update(7, "Bob", null)).thenReturn(Optional.of(renamed));
     doThrow(new RedisConnectionFailureException("down")).when(cache).put(any());
 

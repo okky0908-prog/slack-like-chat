@@ -146,7 +146,7 @@ class ProfileCachingTest {
   void 読めない値を消すのは_読んだときと同じ値のときだけ() {
     // 読めない値を見たあと、消す前に、ほかの人が新しい値を書いた場合。新しい値まで消さない
     long id = newUser();
-    Profile fresh = new Profile(id, "x", "新しい名前", "", false);
+    Profile fresh = new Profile(id, "x", "新しい名前", "", null, false);
     cache.put(fresh);
 
     cache.deleteIfSame(id, "{壊れた");

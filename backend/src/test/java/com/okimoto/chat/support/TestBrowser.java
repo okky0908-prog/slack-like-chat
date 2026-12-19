@@ -71,12 +71,56 @@ public final class TestBrowser {
   }
 
   private Response sendWithCsrf(String method, String path, @Nullable Map<String, ?> body) {
+    return send(withCsrf(withBody(request(path), method, body)));
+  }
+
+  /** 中身のない DELETE。CSRF の値をヘッダーに入れる */
+  public Response delete(String path) {
+    return send(withCsrf(request(path).DELETE()));
+  }
+
+  /** ファイルを1つ、multipart/form-data の PUT で送る。CSRF の値をヘッダーに入れる */
+  public Response putFile(String path, String field, FilePart file) {
+    return send(withCsrf(multipart(request(path), field, file)));
+  }
+
+  /** CSRF の値を入れずに、ファイルを送る */
+  public Response putFileWithoutCsrf(String path, String field, FilePart file) {
+    return send(multipart(request(path), field, file));
+  }
+
+  /** 送るファイル。名前と Content-Type は、送る側が自由に付けられる（中身と合っているとは限らない） */
+  public record FilePart(String fileName, String contentType, byte[] content) {}
+
+  private HttpRequest.Builder withCsrf(HttpRequest.Builder request) {
     if (cookie("XSRF-TOKEN") == null) {
       get("/api/health");
     }
     String token = cookie("XSRF-TOKEN");
-    return send(
-        withBody(request(path), method, body).header("X-XSRF-TOKEN", token == null ? "" : token));
+    return request.header("X-XSRF-TOKEN", token == null ? "" : token);
+  }
+
+  private static HttpRequest.Builder multipart(
+      HttpRequest.Builder request, String field, FilePart file) {
+    String boundary = "----test" + System.nanoTime();
+    String head =
+        "--"
+            + boundary
+            + "\r\nContent-Disposition: form-data; name=\""
+            + field
+            + "\"; filename=\""
+            + file.fileName()
+            + "\"\r\nContent-Type: "
+            + file.contentType()
+            + "\r\n\r\n";
+    String tail = "\r\n--" + boundary + "--\r\n";
+    return request
+        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+        .PUT(
+            BodyPublishers.concat(
+                BodyPublishers.ofString(head),
+                BodyPublishers.ofByteArray(file.content()),
+                BodyPublishers.ofString(tail)));
   }
 
   /** 覚えている Cookie の値。なければ null */

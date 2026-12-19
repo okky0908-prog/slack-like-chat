@@ -35,6 +35,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.security:spring-security-messaging")
+    // S3（アバター・添付の置き場。手元とテストは LocalStack。docs/tech-stack.md 9章）
+    implementation(platform("software.amazon.awssdk:bom:2.61.4"))
+    implementation("software.amazon.awssdk:s3")
     runtimeOnly("org.postgresql:postgresql")
 
     // jOOQ のコード生成（版は、アプリが使う jOOQ と同じく Spring Boot が管理する）
@@ -53,6 +56,7 @@ dependencies {
     testImplementation("org.awaitility:awaitility")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-localstack")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
