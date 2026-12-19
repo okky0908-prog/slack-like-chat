@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.RedisStringCommands.SetOption;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.core.types.Expiration;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -33,6 +34,17 @@ public class ProfileCache {
   private static final Logger log = LoggerFactory.getLogger(ProfileCache.class);
 
   static final Duration TTL = Duration.ofMinutes(10);
+
+  /** KEYS：キー。ARGV：読んだときの値。同じ値のときだけ消す */
+  private static final RedisScript<Long> DELETE_IF_SAME =
+      RedisScript.of(
+          """
+          if redis.call('GET', KEYS[1]) == ARGV[1] then
+            return redis.call('DEL', KEYS[1])
+          end
+          return 0
+          """,
+          Long.class);
 
   private final StringRedisTemplate redis;
   private final JsonMapper json;
@@ -93,14 +105,23 @@ public class ProfileCache {
     redis.opsForValue().set(key(profile.id()), json.writeValueAsString(profile), TTL);
   }
 
-  /** 読めない値（形を変えたのに版を上げ忘れた、など）は、ないものとして DB から読ませる */
+  /**
+   * 読めない値（形を変えたのに版を上げ忘れた、など）は、ないものとして DB から読ませる。残すと {@link #addIfAbsent} で直せず、期限まで毎回 DB
+   * を読むことになるので消す
+   */
   private @Nullable Profile parse(long id, String value) {
     try {
       return json.readValue(value, Profile.class);
     } catch (JacksonException e) {
-      log.warn("プロフィールのキャッシュを読めなかった（人の ID：{}）", id, e);
+      log.warn("プロフィールのキャッシュを読めなかった（人の ID：{}）。消して DB から読み直す", id, e);
+      deleteIfSame(id, value);
       return null;
     }
+  }
+
+  /** 読めなかった値を消す。読んだときと同じ値のときだけ（そのあいだに書かれた新しい値を消さないため） */
+  public void deleteIfSame(long id, String unreadable) {
+    redis.execute(DELETE_IF_SAME, List.of(key(id)), unreadable);
   }
 
   private static byte[] bytes(String text) {

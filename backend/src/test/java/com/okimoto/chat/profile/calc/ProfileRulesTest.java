@@ -23,6 +23,8 @@ class ProfileRulesTest {
         Arguments.of("30文字", "a".repeat(30), null),
         Arguments.of("絵文字30文字", EMOJI.repeat(30), null),
         Arguments.of("空白を含む", "山田 太郎", null),
+        // ゼロ幅接合子は、家族などの絵文字の組み立てに使うので通す
+        Arguments.of("組み立てた絵文字", "👨\u200D👩\u200D👧", null),
         // 境界の外側：0・31文字
         Arguments.of("空", "", "REQUIRED"),
         Arguments.of("31文字", "a".repeat(31), "TOO_LONG"),
@@ -30,10 +32,19 @@ class ProfileRulesTest {
         // 空白だけは、名前が見えないので入っていないとみなす
         Arguments.of("半角の空白だけ", "   ", "REQUIRED"),
         Arguments.of("全角の空白だけ", "　", "REQUIRED"),
+        Arguments.of("ノーブレークスペースだけ", "\u00A0", "REQUIRED"),
+        // 見えない文字（ゼロ幅スペースなど）だけも、名前が見えない
+        Arguments.of("ゼロ幅スペースだけ", "\u200B\u200B", "REQUIRED"),
+        Arguments.of("空白とゼロ幅接合子だけ", " \u200D ", "REQUIRED"),
         // 制御文字（改行・NUL）と、対になっていないサロゲート（DB に保存できない）
         Arguments.of("改行", "a\nb", "INVALID_FORMAT"),
         Arguments.of("NUL", "a\u0000b", "INVALID_FORMAT"),
-        Arguments.of("対のないサロゲート", "a\uD800b", "INVALID_FORMAT"));
+        Arguments.of("対のないサロゲート", "a\uD800b", "INVALID_FORMAT"),
+        // 行・段落の区切りと、文字の向きを変える制御（周りの表示を崩す）
+        Arguments.of("行の区切り", "a\u2028b", "INVALID_FORMAT"),
+        Arguments.of("段落の区切り", "a\u2029b", "INVALID_FORMAT"),
+        Arguments.of("右から左への上書き", "a\u202Eb", "INVALID_FORMAT"),
+        Arguments.of("向きの分離", "a\u2066b\u2069", "INVALID_FORMAT"));
   }
 
   @ParameterizedTest(name = "表示名：{0} → {2}")
@@ -54,7 +65,9 @@ class ProfileRulesTest {
         Arguments.of("101文字", "a".repeat(101), "TOO_LONG"),
         Arguments.of("改行", "a\nb", "INVALID_FORMAT"),
         Arguments.of("NUL", "\u0000", "INVALID_FORMAT"),
-        Arguments.of("対のないサロゲート", "\uDC00", "INVALID_FORMAT"));
+        Arguments.of("対のないサロゲート", "\uDC00", "INVALID_FORMAT"),
+        Arguments.of("行の区切り", "a\u2028b", "INVALID_FORMAT"),
+        Arguments.of("左から右への埋め込み", "\u202Aa", "INVALID_FORMAT"));
   }
 
   @ParameterizedTest(name = "ステータス：{0} → {2}")

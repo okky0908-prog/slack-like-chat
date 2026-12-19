@@ -9,9 +9,10 @@ import org.jspecify.annotations.Nullable;
  * プロフィールの入力の決まり（docs/features.md F-03）。項目ごとに、違反の理由を1つ返す
  *
  * <ul>
- *   <li>表示名：1〜30文字。空白だけは、名前が見えないので入っていないとみなす
+ *   <li>表示名：1〜30文字。空白と見えない文字（ゼロ幅スペースなど）だけは、名前が見えないので入っていないとみなす
  *   <li>ステータス：0〜100文字
- *   <li>どちらも、制御文字（改行・NUL など）と、対になっていないサロゲートは使えない（1行で出す文で、DB に保存できない文字もあるため）
+ *   <li>どちらも、制御文字（改行・NUL など）、行・段落の区切り、文字の向きを変える制御、対になっていないサロゲートは使えない（1行で出す文で、 周りの表示を崩したり、DB
+ *       に保存できなかったりするため）。ゼロ幅接合子は、絵文字の組み立てに使うので通す
  * </ul>
  *
  * <p>文字数は、絵文字も1文字と数える（コードポイントの数。DB の {@code varchar} の数え方と同じ）
@@ -38,7 +39,16 @@ public final class ProfileRules {
   }
 
   private static @Nullable String displayNameError(String displayName) {
-    return displayName.isBlank() ? "REQUIRED" : textError(displayName, DISPLAY_NAME_MAX);
+    return displayName.codePoints().allMatch(ProfileRules::invisible)
+        ? "REQUIRED"
+        : textError(displayName, DISPLAY_NAME_MAX);
+  }
+
+  /** 空白（ノーブレークスペースを含む）と、見えない書式の文字 */
+  private static boolean invisible(int codePoint) {
+    return Character.isWhitespace(codePoint)
+        || Character.isSpaceChar(codePoint)
+        || Character.getType(codePoint) == Character.FORMAT;
   }
 
   private static @Nullable String textError(String text, int max) {
@@ -49,7 +59,19 @@ public final class ProfileRules {
   }
 
   private static boolean usable(int codePoint) {
-    int type = Character.getType(codePoint);
-    return type != Character.CONTROL && type != Character.SURROGATE;
+    return switch (Character.getType(codePoint)) {
+      case Character.CONTROL,
+          Character.SURROGATE,
+          Character.LINE_SEPARATOR,
+          Character.PARAGRAPH_SEPARATOR ->
+          false;
+      default -> !bidiControl(codePoint);
+    };
+  }
+
+  /** 文字の向きを変える制御（U+202A〜U+202E の埋め込み・上書き、U+2066〜U+2069 の分離） */
+  private static boolean bidiControl(int codePoint) {
+    return (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069);
   }
 }

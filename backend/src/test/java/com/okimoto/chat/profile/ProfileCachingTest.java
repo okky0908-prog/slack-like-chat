@@ -131,10 +131,26 @@ class ProfileCachingTest {
   }
 
   @Test
-  void キャッシュの中身が読めなければ_ないものとしてDBから答える() {
+  void キャッシュの中身が読めなければ_ないものとしてDBから答え_キャッシュを直す() {
     long id = newUser();
     redis.opsForValue().set(ProfileCache.key(id), "{壊れた", Duration.ofMinutes(10));
 
-    assertThat(service.profile(id)).isPresent();
+    String first = service.profile(id).orElseThrow().displayName();
+
+    // 直っていれば、次からはキャッシュから答える（DB だけ変えても、前の値が返る）
+    setDisplayNameInDb(id, "DBだけ変えた");
+    assertThat(service.profile(id).orElseThrow().displayName()).isEqualTo(first);
+  }
+
+  @Test
+  void 読めない値を消すのは_読んだときと同じ値のときだけ() {
+    // 読めない値を見たあと、消す前に、ほかの人が新しい値を書いた場合。新しい値まで消さない
+    long id = newUser();
+    Profile fresh = new Profile(id, "x", "新しい名前", "", false);
+    cache.put(fresh);
+
+    cache.deleteIfSame(id, "{壊れた");
+
+    assertThat(cache.getAll(List.of(id))).containsEntry(id, fresh);
   }
 }
