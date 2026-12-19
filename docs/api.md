@@ -74,7 +74,7 @@
 | 操作 | 送るもの | 返すもの |
 |---|---|---|
 | 登録 | `{"username", "password"}` | 201 と自分の情報。入力が決まりの外なら 400、使われているユーザーID なら 409 `USERNAME_TAKEN` |
-| ログイン | `{"username", "password"}`（ユーザーID の大文字・小文字は問わない） | 200 と自分の情報。違えば 401 `BAD_CREDENTIALS`（どちらが違うか、登録があるかは教えない） |
+| ログイン | `{"username", "password"}`（ユーザーID の大文字・小文字は問わない） | 200 と自分の情報。違えば 401 `BAD_CREDENTIALS`（どちらが違うか、登録があるかは教えない）。止めていれば 429 `LOGIN_LOCKED` と `Retry-After`（[Redis の設計 4章](redis.md#4-ログイン試行の制限f-05)）。失敗の回数を数えられなければ 503 `UNAVAILABLE` |
 | ログアウト | なし | 204 |
 | 自分の情報 | なし | `{"id", "username", "displayName", "statusText"}`。アバターは段階1 の5本目で足す |
 

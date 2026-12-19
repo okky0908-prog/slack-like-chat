@@ -2,6 +2,7 @@ package com.okimoto.chat.common.controller;
 
 import com.okimoto.chat.common.service.ApiException;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -15,7 +16,15 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(ApiException.class)
   ResponseEntity<ProblemDetail> handle(ApiException e) {
-    return Problems.response(e.status(), e.code(), e.errors());
+    ResponseEntity<ProblemDetail> response = Problems.response(e.status(), e.code(), e.errors());
+    Long retryAfter = e.retryAfterSeconds();
+    if (retryAfter == null) {
+      return response;
+    }
+    return ResponseEntity.status(response.getStatusCode())
+        .headers(response.getHeaders())
+        .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
+        .body(response.getBody());
   }
 
   /** 本文がない、JSON として読めない */
