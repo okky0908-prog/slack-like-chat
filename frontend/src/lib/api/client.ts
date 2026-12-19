@@ -94,12 +94,13 @@ async function toError(response: Response): Promise<ApiError> {
   const problem = (body ?? {}) as { code?: unknown; errors?: unknown }
   const code = typeof problem.code === 'string' ? problem.code : 'UNKNOWN'
   const errors = Array.isArray(problem.errors) ? (problem.errors as FieldError[]) : []
-  const retryAfter = response.headers.get('Retry-After')
+  // Retry-After は秒数のときだけ使う（日時の形や壊れた値なら、残りの時間は出さない）
+  const retryAfter = Number(response.headers.get('Retry-After') ?? Number.NaN)
   return new ApiError(
     response.status,
     code,
     errors,
-    retryAfter === null ? null : Number(retryAfter),
+    Number.isFinite(retryAfter) ? retryAfter : null,
   )
 }
 

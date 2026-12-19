@@ -77,6 +77,18 @@ describe('失敗したとき', () => {
     })
   })
 
+  test('Retry-Afterが秒数でなければ_残りの秒数は持たない', async () => {
+    document.cookie = 'XSRF-TOKEN=t; path=/'
+    fakeApi().on('POST /api/auth/login', {
+      ...problem(429, 'LOGIN_LOCKED'),
+      headers: { 'Content-Type': 'application/problem+json', 'Retry-After': 'soon' },
+    })
+
+    await expect(login({ username: 'a', password: 'b' })).rejects.toMatchObject({
+      retryAfterSeconds: null,
+    })
+  })
+
   test('通信そのものに失敗したら_NETWORK_ERROR', async () => {
     vi.stubGlobal(
       'fetch',

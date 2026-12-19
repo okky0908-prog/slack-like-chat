@@ -11,6 +11,9 @@ test.each([
   ['//evil.example/', '/'],
   ['/\\evil.example/', '/'],
   ['javascript:alert(1)', '/'],
+  // ブラウザは URL の中のタブ・改行を取り除くので、取り除いたあとで別のサイトになるものも断る
+  ['/\t/evil.example/', '/'],
+  ['/\n/evil.example/', '/'],
 ])('戻り先「%s」→「%s」', (raw, expected) => {
   expect(safeNext(raw)).toBe(expected)
 })

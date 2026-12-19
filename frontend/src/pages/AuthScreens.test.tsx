@@ -42,6 +42,8 @@ describe('ログインが要る画面の守り', () => {
     const { user } = renderApp('/?tab=a')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'ログイン' })).toBeInTheDocument()
+    // 初めて開いたときは、ログインが切れた案内を出さない
+    expect(screen.queryByText('ログインが切れました。もう一度ログインしてください')).toBeNull()
     await fillLogin(user)
 
     expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
@@ -67,6 +69,9 @@ describe('ログインが要る画面の守り', () => {
     await request('/api/something').catch(() => {})
 
     expect(await screen.findByRole('heading', { level: 1, name: 'ログイン' })).toBeInTheDocument()
+    expect(
+      screen.getByText('ログインが切れました。もう一度ログインしてください'),
+    ).toBeInTheDocument()
     await fillLogin(user)
     expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/?tab=b')
@@ -290,6 +295,8 @@ describe('トップ（仮）', () => {
     await user.click(await screen.findByRole('button', { name: 'ログアウト' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'ログイン' })).toBeInTheDocument()
+    // 自分でログアウトしたときは、ログインが切れた案内を出さない
+    expect(screen.queryByText('ログインが切れました。もう一度ログインしてください')).toBeNull()
   })
 })
 
