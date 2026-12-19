@@ -50,6 +50,11 @@ app:
     heartbeat: 10s
     idle-timeout: 25s
     idle-check-interval: 5s
+  # サーバーのあいだの知らせ（docs/redis.md 7章）。10秒ごとに自分あての確認を chat:events に出し、
+  # 30秒戻ってこなければ購読をつなぎ直して、つながっている画面へ resync を送る
+  realtime:
+    ping-interval: 10s
+    ping-timeout: 30s
   # DB・Redis につながるかを確かめる間隔。つながらなければ、確かめるたびに dependency_down のログを出す（docs/infrastructure.md 5章）
   dependency-probe:
     interval: 10s

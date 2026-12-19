@@ -27,7 +27,11 @@ public class EventPublisher {
 
   /** この人たちに、知らせを出す */
   public void publish(Collection<Long> userIds, String type, Map<String, ?> data) {
-    var envelope = new Envelope(List.copyOf(userIds), type, Map.copyOf(data));
+    publish(new Envelope(List.copyOf(userIds), type, Map.copyOf(data)));
+  }
+
+  /** 知らせを、形のまま出す */
+  public void publish(Envelope envelope) {
     redis.convertAndSend(CHANNEL, json.writeValueAsString(envelope));
   }
 }
