@@ -81,11 +81,12 @@ app:
     max-failures: 5
     window: 15m
   # ファイルの置き場（S3。docs/infrastructure.md 8.1）。手元は LocalStack（compose.yaml がバケットを作る）。
-  # AWS では S3_ENDPOINT を空にして、SDK の既定の宛先と、ECS のタスクの権限を使う
+  # S3_ENDPOINT は既定で空（SDK の既定の宛先と、ECS のタスクの権限を使う）。AWS で渡し忘れても LocalStack を向かないように、
+  # 手元の宛先は bootRun（build.gradle.kts）と手元の2台構成（compose.yaml）で渡す
   storage:
     bucket: ${S3_BUCKET:chat-local}
     region: ${AWS_REGION:ap-northeast-1}
-    endpoint: ${S3_ENDPOINT:http://localhost:4566}
+    endpoint: ${S3_ENDPOINT:}
     public-endpoint: ${S3_PUBLIC_ENDPOINT:}
     # 署名付き URL の期限（docs/non-functional.md N-43）
     link-ttl: 15m

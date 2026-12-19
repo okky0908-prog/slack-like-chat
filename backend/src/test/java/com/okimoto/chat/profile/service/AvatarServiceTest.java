@@ -71,16 +71,16 @@ class AvatarServiceTest {
   }
 
   @Test
-  void 置いたあとにDBで失敗したら_置いたファイルを消す予定に入れる() {
+  void 置いたあとにDBで失敗しても_置いたファイルは消す予定に入れない() {
+    // 確定したのに応答だけ失われた（接続が切れた）場合もこの失敗になる。消すと、使っているアバターが消えて直せない。
+    // 結果が分からないときは、置いたファイルが残るのを許す
     when(repository.setAvatar(eq(7L), anyString()))
         .thenThrow(new DataAccessResourceFailureException("down"));
 
     assertThatThrownBy(() -> service.upload(7, PNG))
         .isInstanceOf(DataAccessResourceFailureException.class);
 
-    ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-    verify(storage).put(key.capture(), any(), anyString());
-    verify(deletions).add(key.getValue());
+    verify(deletions, never()).add(anyString());
   }
 
   @Test

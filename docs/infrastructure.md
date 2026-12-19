@@ -240,7 +240,7 @@ flowchart TD
 | `DB_HOST`・`POSTGRES_PORT`・`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD` | DB の接続先 | `localhost`・`5432`・`chat`・`chat`・`chat` | RDS。パスワードは SSM |
 | `REDIS_HOST`・`REDIS_PORT`・`REDIS_PASSWORD`・`REDIS_SSL` | Valkey の接続先 | `localhost`・`6379`・なし・`false` | ElastiCache の主系の接続先。認証の値は SSM、`REDIS_SSL` は `true` |
 | `S3_BUCKET`・`AWS_REGION` | ファイルの置き場（アバター・添付）のバケットとリージョン | `chat-local`・`ap-northeast-1` | Terraform で作るバケット・`ap-northeast-1` |
-| `S3_ENDPOINT` | サーバーがつなぐ S3 の宛先。渡すと LocalStack とみなし、決まった鍵とパス形式の URL を使う。**AWS で渡すと、本物の S3 につながらない** | `http://localhost:4566`（手元の2台構成は `http://localstack:4566`） | 空（SDK の既定の宛先と、ECS のタスクの権限を使う） |
+| `S3_ENDPOINT` | サーバーがつなぐ S3 の宛先。渡すと LocalStack とみなし、決まった鍵とパス形式の URL を使う。**AWS で渡すと、本物の S3 につながらない** | なし。手元の `bootRun` は `build.gradle.kts` が `http://localhost:4566` を、2台構成は `compose.yaml` が `http://localstack:4566` を渡す | 渡さない（SDK の既定の宛先と、ECS のタスクの権限を使う。渡し忘れても LocalStack を向かないよう、既定を空にした） |
 | `S3_PUBLIC_ENDPOINT` | ブラウザに渡す署名付き URL の宛先。空なら `S3_ENDPOINT` と同じ | なし（手元の2台構成は `http://localhost:4566`） | 空 |
 | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | ログの形。`ecs` で JSON にする（5章） | なし（1行の文字。`bootRun` とテスト）。手元の2台構成は `ecs` | `ecs` |
 

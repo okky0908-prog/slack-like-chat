@@ -67,11 +67,13 @@ public class AvatarService {
     try {
       changed = repository.setAvatar(userId, key);
     } catch (DataAccessException e) {
-      // 置いたファイルは、どこからも使われない。DB に書けるなら、あとで消す
-      forget(key);
+      // 確定したのに応答だけ失われた（接続が切れた）場合も、この失敗になる。消すと、使っているアバターが消えて直せないので、
+      // 結果が分からないときは消さず、どこからも使われないファイルが残るのを許す
+      log.warn("アバターの置き場所を DB に書けたか分からない（{}）", key, e);
       throw e;
     }
     if (changed.isEmpty()) {
+      // 退会していて、DB は変えていない。置いたファイルは確かに使われない
       forget(key);
       throw unauthenticated();
     }

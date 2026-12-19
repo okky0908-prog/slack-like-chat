@@ -177,3 +177,9 @@ spotless {
         ktlint()
     }
 }
+
+// 手元の1台（./gradlew bootRun）は、compose.yaml の LocalStack を使う。application.yml の既定は空にしてある
+// （AWS で S3_ENDPOINT を渡し忘れても、LocalStack を向かないように。docs/infrastructure.md 8.1）
+tasks.bootRun {
+    environment("S3_ENDPOINT", System.getenv("S3_ENDPOINT") ?: "http://localhost:4566")
+}
