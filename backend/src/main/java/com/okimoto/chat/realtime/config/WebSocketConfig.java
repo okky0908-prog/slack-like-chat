@@ -26,7 +26,8 @@ import org.springframework.web.socket.server.support.HttpSessionHandshakeInterce
  *   <li>{@code /ws} に、ブラウザの WebSocket で直接つなぐ（SockJS は使わない）。接続元はこのアプリの画面だけ（違えば 403）
  *   <li>画面が購読できるのは本人宛ての {@code /user/queue/events} だけ、送れるのは {@code /app/typing} だけ（{@link
  *       WebSocketSecurityConfig}）
- *   <li>サーバー間の配信は簡易ブローカーを使わず、Redis Pub/Sub で行う（段階0 の6本目）。簡易ブローカーは、このサーバーの中で本人の接続へ届けるだけに使う
+ *   <li>サーバー間の配信は簡易ブローカーを使わず、Redis Pub/Sub で行う（{@link
+ *       RealtimeRedisConfig}）。簡易ブローカーは、このサーバーの中で本人の接続へ届けるだけに使う
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
