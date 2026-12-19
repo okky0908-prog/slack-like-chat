@@ -22,9 +22,6 @@ public class ReadyNotifier implements ExecutorChannelInterceptor {
   /** 画面が購読してよい、ただ1つの受け口 */
   public static final String EVENTS = "/user/queue/events";
 
-  /** 知らせの形（docs/api.md 4.1） */
-  public record Event(String type, Map<String, Object> data) {}
-
   private final ObjectProvider<SimpMessagingTemplate> messaging;
 
   public ReadyNotifier(ObjectProvider<SimpMessagingTemplate> messaging) {
