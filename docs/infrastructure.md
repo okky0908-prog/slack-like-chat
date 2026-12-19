@@ -221,7 +221,7 @@ flowchart TD
 
 | AWS | 手元（Docker） |
 |---|---|
-| CloudFront・ALB | 振り分け役の nginx（`lb/nginx.conf`、8080）。新しい接続を2台に交互に送り、WebSocket もそのまま通す。無通信で切る時間は ALB と同じ60秒。止めたサーバーは外し、戻したら振り分け先に入れ直す（8.2） |
+| CloudFront・ALB | 振り分け役の nginx（`lb/nginx.conf`、8080）。リクエストごとに（WebSocket はつなぎ始めごとに）2台へ交互に送り、WebSocket もそのまま通す。無通信で切る時間は ALB と同じ60秒。止めたサーバーは外し、戻したら振り分け先に入れ直す（8.2） |
 | ECS 2台 | API を2つ起動（`api1`・`api2`。同じイメージ `backend/Dockerfile`。外にはポートを出さない） |
 | RDS・ElastiCache | PostgreSQL + pg_bigm・Valkey（どちらも1台） |
 | S3 | LocalStack（4566） |

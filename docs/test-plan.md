@@ -58,11 +58,12 @@
 
 ### 3.3 E2E の構成
 
-- 手元の2台構成（振り分け役・サーバー2台・PostgreSQL・Valkey・LocalStack）を Docker Compose で起動し、Playwright から振り分け役につなぐ。ポートは段階0 で決め、CLAUDE.md に書く
+- 手元の2台構成（振り分け役・サーバー2台・PostgreSQL・Valkey・LocalStack）を Docker Compose で起動し、Playwright から振り分け役につなぐ。画面は Vite の開発サーバー（5173）で、`/api` と `/ws` を振り分け役（8080）へ中継する。Playwright が起動し、終わったら止める（`frontend/playwright.config.ts`）
+- 流す前に、振り分け役の後ろに2台いることを確かめる（`frontend/e2e/global-setup.ts`。振り分け役が返す `X-Upstream` を2回見る）。8080 で1台の `bootRun` が動いていると、ここで止まる
 - ブラウザは人ごとに別の `context` にし、**つなぐサーバーを分けられるようにする**（「別のサーバーにつながっていても届く」を確かめるため）
 - 下準備（登録・ワークスペース・チャンネル）は API で行い、テストごとに違うユーザーとワークスペースを作る
 - 待つときは `expect` の自動待ちと `expect.poll` を使い、固定の時間では待たない。「1秒以内」を確かめるときは `timeout: 1000` を付ける
-- すべての画面のテストで axe を流し、幅 320px で横スクロールが出ないことを確かめる（N-61・N-63）
+- すべての画面のテストで axe を流し、幅 320px で横スクロールが出ないことを確かめる（N-61・N-63）。共通の関数 `expectAccessibleScreen`（`frontend/e2e/support/checks.ts`）を呼ぶ。axe は WCAG 2.1 の A・AA の決まりだけを使う
 
 ## 4. 機能をまたいで確かめる観点
 
@@ -336,7 +337,7 @@ API と画面は、多くの場合で別の PR にする（1本を1日の半分�
 |---|---|---|
 | 1 | 登録・ログイン・ログアウトの API、CSRF。`/api/health` は公開のまま残す（公開にし忘れると、段階0 の health のテストが 401 で落ちることを確かめる）。ログインでは、ログインの状態に人の ID を入れ（段階0 の `SessionUserSecurityContextRepository` は何も保存しないため）、ログインのあとに `GET /api/me` が通ることを確かめる。ログインで ID を付け替えても、つないでいる WebSocket が `4401` で閉じられないことも確かめる | F-01, F-02, AC-C-1 |
 | 2 | ログイン試行の制限（Lua） | F-05 |
-| 3 | 画面の土台（React Router・TanStack Query・`api/client.ts`・ログインが要る画面の守り）と S-01・S-02・S-90 | |
+| 3 | 画面の土台（React Router・TanStack Query・`api/client.ts`・ログインが要る画面の守り）と S-01・S-02・S-90。E2E のトップの仮の画面のテストを S-01 に置き換える。axe を、幅 320px に狭めたあとの画面でも流すかを決める（狭いときだけの配置があれば流す） | |
 | 4 | プロフィールの API と**キャッシュ**（[Redis の設計 6章](redis.md#6-キャッシュ)） | F-03 |
 | 5 | アバター（LocalStack）と S-30 | F-03 |
 | 6 | パスワードの変更・退会の API と S-31 | F-04 |
