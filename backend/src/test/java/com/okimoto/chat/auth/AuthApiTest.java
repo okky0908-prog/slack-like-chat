@@ -168,6 +168,37 @@ class AuthApiTest {
     }
   }
 
+  @Test
+  void AC_F02_2_決まりの外の入力のログインも_同じ応答で断る() {
+    // 登録できない値は、どの人とも一致しない。DB（NUL 文字を受け付けない）や BCrypt（72バイトまで）に渡さずに断る
+    String username = newUsername();
+    signup(browser(), username, PASSWORD);
+    List<Map<String, String>> bodies =
+        List.of(
+            Map.of("username", "ab\u0000cd", "password", PASSWORD),
+            Map.of("username", username, "password", "あ".repeat(25)),
+            Map.of("username", "x".repeat(1000), "password", PASSWORD));
+
+    for (Map<String, String> body : bodies) {
+      Response response = browser().post("/api/auth/login", body);
+      assertThat(response.status()).isEqualTo(401);
+      assertThat(response.json().get("code").asString()).isEqualTo("BAD_CREDENTIALS");
+    }
+  }
+
+  @Test
+  void AC_F02_1_ログインのCookieは_ブラウザを閉じても消えない期限つきにする() {
+    // 期限のない Cookie は、ブラウザを閉じると消える。14日の期限はサーバーの側で数える（最後に使ってから）
+    Response signup = signup(browser(), newUsername(), PASSWORD);
+
+    String cookie =
+        signup.raw().headers().allValues("Set-Cookie").stream()
+            .filter(value -> value.startsWith("SESSION="))
+            .findFirst()
+            .orElseThrow();
+    assertThat(cookie).contains("Max-Age=34560000").contains("HttpOnly").contains("SameSite=Lax");
+  }
+
   private String withdrawnUser() {
     String username = newUsername();
     db.execute(

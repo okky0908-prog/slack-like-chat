@@ -15,7 +15,7 @@
 |---|---|
 | 形式 | JSON。キーはキャメルケース。アバターの送信だけ `multipart/form-data` |
 | 日時 | ISO 8601 の UTC（`2026-12-18T01:02:03Z`）。表示の時間帯は画面で変える |
-| ログイン | Cookie（HttpOnly・Secure・SameSite=Lax）。14日使わないと切れる |
+| ログイン | Cookie（HttpOnly・Secure・SameSite=Lax）。14日使わないと切れる（サーバーの側で数える。Cookie の期限は、ブラウザを閉じても消えないよう、ブラウザが認める最長の400日にする）。Secure は https で届いたリクエストに付く。AWS では振り分け役の後ろで http になるので、段階5 で転送ヘッダー（`X-Forwarded-Proto`）を読む設定にして、付くことを確かめる |
 | CSRF 対策 | 変更する操作では、Cookie `XSRF-TOKEN` の値をヘッダー `X-XSRF-TOKEN` に入れる |
 | ログインの要否 | 「公開」と書いたもののほかは、すべて必要 |
 | 権限 | 見られる会話（[DB 設計 4章](database.md#4-見られる会話)）の条件を必ず通す |

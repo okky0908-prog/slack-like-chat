@@ -52,11 +52,11 @@ public class AuthService {
    * @throws ApiException どちらかが違う。どちらが違うかは教えない（401 {@code BAD_CREDENTIALS}）
    */
   public long login(@Nullable String username, @Nullable String password) {
-    String given = password == null ? "" : password;
+    // 登録の決まりに合わない値は、どの人とも一致しない。DB（NUL 文字を受け付けない）や BCrypt（72バイトまで）に渡さない
+    boolean possible = SignupRules.check(username, password).isEmpty();
+    String given = possible ? password : "";
     Optional<Credentials> found =
-        username == null
-            ? Optional.empty()
-            : users.findCredentials(SignupRules.normalize(username));
+        possible ? users.findCredentials(SignupRules.normalize(username)) : Optional.empty();
     String hash = found.map(Credentials::passwordHash).orElse(null);
     boolean matches = passwords.matches(given, hash == null ? unusedHash : hash);
     if (hash == null || !matches) {
