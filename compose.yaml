@@ -1,0 +1,93 @@
+# 手元の開発で使うコンテナ（N-53）。テストは使わない（Testcontainers が使い捨てのコンテナを作る）。
+# 前回までの課題とポートが同じなので、同時に起動しない（CLAUDE.md）。
+#
+# - docker compose up -d --wait            ：DB・Redis・ファイル置き場だけ。サーバーは ./gradlew bootRun で1台を起動する
+# - docker compose --profile servers up -d --wait --build ：加えて、サーバー2台と振り分け役（先に ./gradlew bootJar）
+# 手順は README の「アプリの起動」
+name: slack-chat
+
+x-api: &api
+  build: ./backend
+  image: chat-api:local
+  profiles: [servers]
+  environment:
+    DB_HOST: postgres
+    REDIS_HOST: valkey
+    APP_VERSION: local
+    # ログを JSON で出す（AWS と同じ。docs/infrastructure.md 5章）
+    LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  depends_on:
+    postgres:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+
+services:
+  postgres:
+    # pg_bigm 入りの PostgreSQL 17（テストと同じ db/Dockerfile）
+    build: ./db
+    image: chat-postgres:local
+    environment:
+      POSTGRES_DB: chat
+      POSTGRES_USER: chat
+      POSTGRES_PASSWORD: chat
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chat -d chat"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    # ElastiCache と同じ版と設定（docs/redis.md 8章・10章）。テストのコンテナと同じく、起動の引数で渡す
+    image: valkey/valkey:9.1.4
+    command: ["valkey-server", "--maxmemory-policy", "noeviction", "--notify-keyspace-events", "Egx"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3 の代わり（アバター・添付の置き場）。2026.03.0 以降は起動に LocalStack のアカウントが要るので、
+  # 要らない最後の版 4.14.0 に固定する（前回と同じ。docs/tech-stack.md 9章）。バケットは、使い始める段階1 で作る
+  localstack:
+    image: localstack/localstack:4.14.0
+    environment:
+      SERVICES: s3
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api1: *api
+  api2: *api
+
+  # 振り分け役（AWS の CloudFront・ALB の代わり）。画面の開発サーバー（5173）は、ここ（8080）へ中継する
+  lb:
+    image: nginx:1.30.8-alpine
+    profiles: [servers]
+    volumes:
+      - ./lb/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      api1:
+        condition: service_healthy
+      api2:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

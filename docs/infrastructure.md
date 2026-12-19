@@ -174,6 +174,7 @@ flowchart TD
 | WebSocket の接続数、配信にかかった時間 | 記録だけ（N-52） |
 
 - 警告は SNS からメールで受け取る。ログは JSON で出し、14日残す
+- **Redis・DB につながらないこと**は、各サーバーが10秒ごとに確かめて（DB は接続を借りて使えるか、Redis は `PING`）、つながらないあいだは確かめるたびに `dependency_down` のログを出す。項目 `dependency` に `db` か `redis` が入る。戻ったら `dependency_up` を1回出す。CloudWatch Logs のメトリクスフィルター（`{ $.message = "dependency_down*" }` を `dependency` ごとに数える）で、1分に5回以上が続いたら警告にする（段階5）。1回の確かめは2秒で打ち切る（DB の接続を借りる待ち時間も2秒にした。既定の30秒だと、DB が止まったときに処理が詰まり、確かめる間隔も延びるため）
 - 配信にかかった時間は、保存した時刻から、各サーバーが WebSocket に書いた時刻までを測る
 
 ## 6. 障害の試し方（段階5）
@@ -220,13 +221,13 @@ flowchart TD
 
 | AWS | 手元（Docker） |
 |---|---|
-| CloudFront・ALB | 前に置く振り分け役（段階0 で決める） |
-| ECS 2台 | API を2つ起動 |
+| CloudFront・ALB | 振り分け役の nginx（`lb/nginx.conf`、8080）。新しい接続を2台に交互に送り、WebSocket もそのまま通す。無通信で切る時間は ALB と同じ60秒 |
+| ECS 2台 | API を2つ起動（`api1`・`api2`。同じイメージ `backend/Dockerfile`。外にはポートを出さない） |
 | RDS・ElastiCache | PostgreSQL + pg_bigm・Valkey（どちらも1台） |
-| S3 | LocalStack |
+| S3 | LocalStack（4566） |
 | SSM | `.env` |
 
-手元では、2台での配信・片方を止めたときのつなぎ直し・Redis の停止までを確かめる。待機系への切替は AWS でだけ確かめる。
+手元では、2台での配信・片方を止めたときのつなぎ直し・Redis の停止までを確かめる。待機系への切替は AWS でだけ確かめる。起動の手順は README の「アプリの起動」、構成は `compose.yaml`。
 
 ### 8.1 サーバーに渡す設定
 
@@ -238,5 +239,6 @@ flowchart TD
 | `APP_ORIGIN` | WebSocket につないでよい接続元（画面の URL）。**渡し忘れると、画面からの WebSocket がすべて 403 になる** | `http://localhost:5173` | CloudFront の URL（`https://….cloudfront.net`） |
 | `DB_HOST`・`POSTGRES_PORT`・`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD` | DB の接続先 | `localhost`・`5432`・`chat`・`chat`・`chat` | RDS。パスワードは SSM |
 | `REDIS_HOST`・`REDIS_PORT`・`REDIS_PASSWORD`・`REDIS_SSL` | Valkey の接続先 | `localhost`・`6379`・なし・`false` | ElastiCache の主系の接続先。認証の値は SSM、`REDIS_SSL` は `true` |
+| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | ログの形。`ecs` で JSON にする（5章） | なし（1行の文字。`bootRun` とテスト）。手元の2台構成は `ecs` | `ecs` |
 
 設定を足す PR では、この表も直す。

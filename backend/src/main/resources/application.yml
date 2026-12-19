@@ -6,6 +6,9 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:chat}
     username: ${POSTGRES_USER:chat}
     password: ${POSTGRES_PASSWORD:chat}
+    hikari:
+      # 接続を借りる待ち時間（ミリ秒。既定は30秒）。DB が止まったときに、処理が詰まらないようにする（Redis の命令の待ち時間と同じ2秒）
+      connection-timeout: 2000
   jooq:
     sql-dialect: postgres
   # Redis（Valkey）。本番（ElastiCache）は TLS と認証を使う（docs/redis.md 8章）
@@ -50,5 +53,8 @@ app:
     heartbeat: 10s
     idle-timeout: 25s
     idle-check-interval: 5s
+  # DB・Redis につながるかを確かめる間隔。つながらなければ、確かめるたびに dependency_down のログを出す（docs/infrastructure.md 5章）
+  dependency-probe:
+    interval: 10s
   # GET /api/health が返す版の番号（コミットの短い番号。docs/api.md 2.1）。イメージを作るときに環境変数で渡す
   version: ${APP_VERSION:dev}
