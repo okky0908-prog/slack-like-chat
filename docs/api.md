@@ -77,6 +77,7 @@
 | ログイン | `{"username", "password"}`（ユーザーID の大文字・小文字は問わない） | 200 と自分の情報。違えば 401 `BAD_CREDENTIALS`（どちらが違うか、登録があるかは教えない）。止めていれば 429 `LOGIN_LOCKED` と `Retry-After`（[Redis の設計 4章](redis.md#4-ログイン試行の制限f-05)）。失敗の回数を数えられなければ 503 `UNAVAILABLE` |
 | ログアウト | なし | 204 |
 | 自分の情報 | なし | `{"id", "username", "displayName", "statusText"}`。アバターは段階1 の5本目で足す |
+| プロフィールの変更 | `{"displayName", "statusText"}`。送った項目だけを変える | 200 と自分の情報。決まりの外なら 400（項目ごとの理由）で、どちらも変えない |
 
 CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持っていなければ受け取れる。画面は、最初に開いたときの `GET /api/me` で受け取ってから、登録・ログインを送る。
 

@@ -1,6 +1,8 @@
 package com.okimoto.chat.auth.controller;
 
 import com.okimoto.chat.auth.service.AuthService;
+import com.okimoto.chat.profile.controller.MeResponse;
+import com.okimoto.chat.profile.service.ProfileService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -16,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
   private final AuthService auth;
+  private final ProfileService profiles;
 
-  public AuthController(AuthService auth) {
+  public AuthController(AuthService auth, ProfileService profiles) {
     this.auth = auth;
+    this.profiles = profiles;
   }
 
   /** 登録して、ログインした状態にする（公開） */
@@ -27,8 +31,7 @@ public class AuthController {
       @RequestBody Credentials credentials, HttpServletRequest request) {
     long userId = auth.signup(credentials.username(), credentials.password());
     LoginSessions.start(request, userId);
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(MeResponse.of(auth.me(userId).orElseThrow()));
+    return ResponseEntity.status(HttpStatus.CREATED).body(me(userId));
   }
 
   /** ログイン（公開） */
@@ -36,7 +39,12 @@ public class AuthController {
   MeResponse login(@RequestBody Credentials credentials, HttpServletRequest request) {
     long userId = auth.login(credentials.username(), credentials.password());
     LoginSessions.start(request, userId);
-    return MeResponse.of(auth.me(userId).orElseThrow());
+    return me(userId);
+  }
+
+  /** 登録・ログインしたばかりの人なので、必ずある */
+  private MeResponse me(long userId) {
+    return MeResponse.of(profiles.profile(userId).orElseThrow());
   }
 
   /** このブラウザだけログアウトする */
