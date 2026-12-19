@@ -125,7 +125,7 @@ docker compose --profile servers up -d --wait --build      # 加えて、サー�
 (cd frontend && npm run dev)
 ```
 
-- 振り分け役は、新しい接続を2台に交互に送る。どちらが答えたかは、応答のヘッダー `X-Upstream` で分かる（`curl -si localhost:8080/api/health | grep X-Upstream`）
+- 振り分け役は、リクエストごとに（WebSocket はつなぎ始めごとに）2台へ交互に送る。どちらが答えたかは、応答のヘッダー `X-Upstream` で分かる（`curl -si localhost:8080/api/health | grep X-Upstream`）
 - サーバーのログは JSON で出る。DB・Redis につながらないあいだは、10秒ごとに `dependency_down` が出る（`docker compose logs api1 | grep dependency_down`）
 - 片方を止める：`docker compose stop api1`。止めるとき：`docker compose --profile servers stop`。DB を作り直すとき：`docker compose down -v`（データがすべて消える）
 
