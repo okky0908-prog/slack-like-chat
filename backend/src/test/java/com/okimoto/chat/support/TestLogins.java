@@ -8,10 +8,10 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 
 /**
- * テスト用のログインの状態を、Valkey に直接作る。ログインの API（段階1）ができるまで、WebSocket などのテストで使う。
+ * テスト用のログインの状態を、Valkey に直接作る。人の表に行を作らずに済むので、WebSocket などのログインの API のほかを確かめるテストで使う。
  *
- * <p>入れる中身は、ログインの API が入れるものと同じにする（人の ID と、人ごとに探すための名前。docs/redis.md 3章）。使うテストは
- * {@code @Import(TestLogins.class)} を付ける
+ * <p>入れる中身は、ログインの API（auth.controller.LoginSessions）が入れるものと同じにする（人の ID と、人ごとに探すための名前。docs/redis.md
+ * 3章）。使うテストは {@code @Import(TestLogins.class)} を付ける
  */
 public class TestLogins {
 
