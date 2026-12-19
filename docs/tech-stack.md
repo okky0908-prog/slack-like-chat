@@ -186,7 +186,7 @@ sequenceDiagram
 |---|---|---|
 | サーバー | Java ／ Spring Boot | 25 ／ 4.2.0 |
 | 画面 | React ／ TypeScript ／ Vite | 19 ／ 7 ／ 8 |
-| 画面 | React Router ／ TanStack Query | 8 ／ 5 |
+| 画面 | React Router ／ TanStack Query | 8.5.3 ／ 5.108.6（前回の lock と同じ） |
 | 画面 | React Hook Form ／ Zod | 7 ／ 4 |
 | 実行環境 | Node.js | 24 |
 | DB | PostgreSQL ／ pg_bigm | 17 ／ 1.2-20250903 |

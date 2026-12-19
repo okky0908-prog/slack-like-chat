@@ -1,12 +1,30 @@
-/* 全体の文字と並べ方。色・余白の変数は、モックアップの決まり（docs/mockup-plan.md 3章）から段階1 で写す */
+/* 全体の見た目。色・余白はモックアップの決まり（docs/mockup-plan.md 3章、mockup/style.css）から写した。
+   色のコントラストは WCAG 2.1 AA（文字は 4.5:1 以上）を満たす値（N-61） */
 :root {
+  --text: #1d1c1d;
+  --muted: #5e5d60;
+  --bg: #ffffff;
+  --bg-soft: #f4f5f7;
+  --line: #dddde1;
+  --link: #1d4ed8;
+  --primary: #1d4ed8;
+  --danger: #9b1c1c;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius: 6px;
   font-family:
     system-ui,
     -apple-system,
     'Hiragino Sans',
     'Noto Sans JP',
     sans-serif;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
 }
 
 *,
@@ -17,4 +35,82 @@
 
 body {
   margin: 0;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input {
+  border: 1px solid #8a8a8e;
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  background: var(--bg);
+  /* 幅 320px でもはみ出さないように */
+  min-width: 0;
+  width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.button {
+  display: inline-block;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.button:hover {
+  background: var(--bg-soft);
+}
+
+.button-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.button-primary:hover {
+  background: #1e40af;
+}
+
+.button-wide {
+  width: 100%;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--link);
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
 }

@@ -1,0 +1,155 @@
+/*
+ * サーバーの API の呼び出し（docs/api.md 1章）
+ * - ログインの状態は Cookie（HttpOnly）で、ブラウザが自動で送る。画面は持たない
+ * - 変更する操作（GET のほか）では、Cookie `XSRF-TOKEN` の値をヘッダー `X-XSRF-TOKEN` に入れる（CSRF 対策）。
+ *   まだ Cookie がなければ、先に `GET /api/health` を開いて受け取る
+ * - 失敗は ApiError にする。画面は status ではなく code で見分ける（文言は lib/messages.ts）
+ */
+
+/** 項目ごとの入力の違反（docs/api.md 1.1 の errors） */
+export interface FieldError {
+  field: string
+  code: string
+}
+
+/** 自分の情報（docs/api.md 2.1） */
+export interface Me {
+  id: number
+  username: string
+  displayName: string
+  statusText: string
+}
+
+export interface Credentials {
+  username: string
+  password: string
+}
+
+/**
+ * API がエラーを返した・通信に失敗したときに投げる。code は API の code に、画面だけで使うものを足す
+ * - NETWORK_ERROR：通信そのものに失敗した（オフライン・サーバーが止まっている など）。status は 0
+ * - UNKNOWN：API の形でないエラーが返った（途中の振り分け役のエラーページ など）
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly fieldErrors: FieldError[]
+  /** 応答の Retry-After（秒）。ログインを止めているときに、あとどのくらいで試せるか */
+  readonly retryAfterSeconds: number | null
+
+  constructor(
+    status: number,
+    code: string,
+    fieldErrors: FieldError[] = [],
+    retryAfterSeconds: number | null = null,
+  ) {
+    super(code)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.fieldErrors = fieldErrors
+    this.retryAfterSeconds = retryAfterSeconds
+  }
+}
+
+// 使っている途中でログインが切れたとき（401 UNAUTHENTICATED）の処理。lib/auth.ts が、ログアウトの状態にする処理を登録する
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
+
+function csrfToken(): string | null {
+  for (const cookie of document.cookie.split(';')) {
+    const [name, ...value] = cookie.trim().split('=')
+    if (name === 'XSRF-TOKEN') {
+      return decodeURIComponent(value.join('='))
+    }
+  }
+  return null
+}
+
+async function ensureCsrfToken(): Promise<string> {
+  if (csrfToken() === null) {
+    await send('/api/health', { method: 'GET' })
+  }
+  return csrfToken() ?? ''
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, { credentials: 'same-origin', ...init })
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR')
+  }
+}
+
+async function toError(response: Response): Promise<ApiError> {
+  let body: unknown = null
+  try {
+    body = await response.json()
+  } catch {
+    // JSON でない応答（振り分け役のエラーページ など）
+  }
+  const problem = (body ?? {}) as { code?: unknown; errors?: unknown }
+  const code = typeof problem.code === 'string' ? problem.code : 'UNKNOWN'
+  const errors = Array.isArray(problem.errors) ? (problem.errors as FieldError[]) : []
+  // Retry-After は秒数のときだけ使う（日時の形や壊れた値なら、残りの時間は出さない）
+  const retryAfter = Number(response.headers.get('Retry-After') ?? Number.NaN)
+  return new ApiError(
+    response.status,
+    code,
+    errors,
+    Number.isFinite(retryAfter) ? retryAfter : null,
+  )
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** JSON にして送る値 */
+  body?: unknown
+}
+
+/** API を呼ぶ。成功なら本文（204 なら undefined）、失敗なら ApiError を投げる */
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET'
+  const headers: Record<string, string> = {}
+  if (method !== 'GET') {
+    headers['X-XSRF-TOKEN'] = await ensureCsrfToken()
+  }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+  const response = await send(path, {
+    method,
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
+  if (!response.ok) {
+    const error = await toError(response)
+    if (error.code === 'UNAUTHENTICATED') {
+      unauthorizedHandler?.()
+    }
+    throw error
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export function getMe(): Promise<Me> {
+  return request<Me>('/api/me')
+}
+
+export function signup(input: Credentials): Promise<Me> {
+  return request<Me>('/api/auth/signup', { method: 'POST', body: input })
+}
+
+export function login(input: Credentials): Promise<Me> {
+  return request<Me>('/api/auth/login', { method: 'POST', body: input })
+}
+
+export function logout(): Promise<void> {
+  return request<void>('/api/auth/logout', { method: 'POST' })
+}

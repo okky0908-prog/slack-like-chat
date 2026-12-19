@@ -1,0 +1,24 @@
+import { Route, Routes } from 'react-router'
+import { GuestOnly, RequireAuth } from '../components/MeGate'
+import { useSignOutOnUnauthorized } from '../lib/auth'
+import { HomePage } from './HomePage'
+import { LoginPage } from './LoginPage'
+import { NotFoundPage } from './NotFoundPage'
+import { SignupPage } from './SignupPage'
+
+/** 画面の一覧と URL（docs/screens.md 2章） */
+export function AppRoutes() {
+  useSignOutOnUnauthorized()
+  return (
+    <Routes>
+      <Route element={<GuestOnly />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+      </Route>
+      <Route element={<RequireAuth />}>
+        <Route path="/" element={<HomePage />} />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  )
+}
