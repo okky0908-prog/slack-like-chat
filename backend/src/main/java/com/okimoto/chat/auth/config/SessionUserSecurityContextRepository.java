@@ -15,7 +15,8 @@ import org.springframework.security.web.context.SecurityContextRepository;
  * ログインの状態（Spring Session）に入れた人の ID から、本人を決める（docs/redis.md 3章）。
  *
  * <p>ログインの状態には、人の ID とログインした時刻だけを入れ、Spring Security の認証の情報そのもの（{@code SecurityContext}）は入れない。 JSON
- * で保存するので、クラスの形に頼るものを入れると、デプロイ中に新旧の版が混ざったときに読めなくなるため。 人の ID を入れるのはログインの API（段階1）
+ * で保存するので、クラスの形に頼るものを入れると、デプロイ中に新旧の版が混ざったときに読めなくなるため。 人の ID を入れるのはログインの API（{@code
+ * auth.controller.LoginSessions}）
  */
 public final class SessionUserSecurityContextRepository implements SecurityContextRepository {
 
@@ -52,7 +53,7 @@ public final class SessionUserSecurityContextRepository implements SecurityConte
   @Override
   public void saveContext(
       SecurityContext context, HttpServletRequest request, HttpServletResponse response) {
-    // ログインの API が、ログインの状態に人の ID を入れる。ここでは何も保存しない
+    // ログインの API（auth.controller.LoginSessions）が、ログインの状態に人の ID を入れる。ここでは何も保存しない
   }
 
   @Override

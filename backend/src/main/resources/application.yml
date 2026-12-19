@@ -36,6 +36,15 @@ spring:
       # 仮想スレッドを使う（前回と同じ）
       enabled: true
 
+server:
+  servlet:
+    session:
+      cookie:
+        # ログインの Cookie（SESSION）の期限。期限がないと、ブラウザを閉じたときに消える（AC-F02-1）。
+        # Spring Session は、ログインの状態を作ったときにしか Cookie を書かないので、14日にすると使い続けていてもログインから14日で消える。
+        # そこでブラウザが認める最長の400日にし、「最後に使ってから14日」はサーバーの側（spring.session.timeout）で切る
+        max-age: 400d
+
 logging:
   level:
     # DB の版の確認の警告を止める（build.gradle.kts の generateJooq と同じ理由）

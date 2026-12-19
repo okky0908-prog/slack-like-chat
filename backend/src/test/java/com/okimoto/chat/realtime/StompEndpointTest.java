@@ -127,7 +127,7 @@ class StompEndpointTest {
 
   @Test
   void ログインの状態が消えると_4401で閉じる() throws Exception {
-    // ログアウト・パスワードの変更・退会は、ログインの状態を消す（docs/api.md 4.4。AC-F02-3 は段階2 で確かめる）
+    // ログアウト・パスワードの変更・退会は、ログインの状態を消す（docs/api.md 4.4。ログアウトの API からは auth.AuthApiTest で確かめる）
     Login login = logins.login(newUserId());
     try (var client = StompTestClient.connect(Connect.loggedIn(port, login.cookie()))) {
       client.subscribeEvents().awaitMessage("ready");

@@ -1,0 +1,26 @@
+package com.okimoto.chat.common.controller;
+
+import com.okimoto.chat.common.service.ApiException;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Controller から出た失敗を、エラーの形（docs/api.md 1.1）にする */
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+  @ExceptionHandler(ApiException.class)
+  ResponseEntity<ProblemDetail> handle(ApiException e) {
+    return Problems.response(e.status(), e.code(), e.errors());
+  }
+
+  /** 本文がない、JSON として読めない */
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException e) {
+    return Problems.response(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", List.of());
+  }
+}

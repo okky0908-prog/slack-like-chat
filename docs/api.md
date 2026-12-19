@@ -15,7 +15,7 @@
 |---|---|
 | 形式 | JSON。キーはキャメルケース。アバターの送信だけ `multipart/form-data` |
 | 日時 | ISO 8601 の UTC（`2026-12-18T01:02:03Z`）。表示の時間帯は画面で変える |
-| ログイン | Cookie（HttpOnly・Secure・SameSite=Lax）。14日使わないと切れる |
+| ログイン | Cookie（HttpOnly・Secure・SameSite=Lax）。14日使わないと切れる（サーバーの側で数える。Cookie の期限は、ブラウザを閉じても消えないよう、ブラウザが認める最長の400日にする）。Secure は https で届いたリクエストに付く。AWS では振り分け役の後ろで http になるので、段階5 で転送ヘッダー（`X-Forwarded-Proto`）を読む設定にして、付くことを確かめる |
 | CSRF 対策 | 変更する操作では、Cookie `XSRF-TOKEN` の値をヘッダー `X-XSRF-TOKEN` に入れる |
 | ログインの要否 | 「公開」と書いたもののほかは、すべて必要 |
 | 権限 | 見られる会話（[DB 設計 4章](database.md#4-見られる会話)）の条件を必ず通す |
@@ -28,6 +28,10 @@
 ```json
 { "status": 400, "code": "VALIDATION_ERROR", "errors": [{ "field": "name", "code": "TOO_LONG" }], "requestId": "…" }
 ```
+
+- `errors` は項目ごとに1件。理由の `code` は `REQUIRED`（入っていない）・`TOO_SHORT`・`TOO_LONG`（文字数）・`TOO_MANY_BYTES`（パスワードの72バイト）・`INVALID_FORMAT`（使えない文字）。本文が JSON として読めないときは、`errors` のない `VALIDATION_ERROR`
+- `requestId` はリクエストごとの ID。サーバーのログ（JSON の `requestId`）にも同じ値が出るので、画面で起きた失敗をログから探せる
+- Controller に届く前に断るとき（ログインなしの 401、CSRF の 403）も、同じ形で返す
 
 | 状態 | code | 場合 |
 |---|---|---|
@@ -65,7 +69,16 @@
 | `POST /api/me/withdrawal` | 退会（今のパスワードを送る） | F-04, F-05 |
 | `GET /api/users/{u}/avatar` | アバターの画像へ転送する（同じワークスペースの人だけ） | F-03 |
 
-ログインしたら、セッションの ID を作り直す（ほかの人が用意した ID を使わせる攻撃を防ぐため）。
+ログインしたら、セッションの ID を作り直す（ほかの人が用意した ID を使わせる攻撃を防ぐため）。前のログインの状態が残っていれば、ID を付け替えずに消してから新しく作る。付け替えだと、前のログインでつないだ WebSocket が古い ID のまま残り、あとでログアウトしても閉じられないため（前のログインの WebSocket は `4401` で閉じる）。
+
+| 操作 | 送るもの | 返すもの |
+|---|---|---|
+| 登録 | `{"username", "password"}` | 201 と自分の情報。入力が決まりの外なら 400、使われているユーザーID なら 409 `USERNAME_TAKEN` |
+| ログイン | `{"username", "password"}`（ユーザーID の大文字・小文字は問わない） | 200 と自分の情報。違えば 401 `BAD_CREDENTIALS`（どちらが違うか、登録があるかは教えない） |
+| ログアウト | なし | 204 |
+| 自分の情報 | なし | `{"id", "username", "displayName", "statusText"}`。アバターは段階1 の5本目で足す |
+
+CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持っていなければ受け取れる。画面は、最初に開いたときの `GET /api/me` で受け取ってから、登録・ログインを送る。
 
 運用のための API：`GET /api/health`（公開）は、動いていれば 200 と版の番号（`{"version": "<コミットの短い番号>"}`）を返す。DB と Redis の状態は含めない。リポジトリが公開なので、版の番号は見えてもよい。
 
