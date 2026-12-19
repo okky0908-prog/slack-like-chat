@@ -1,7 +1,9 @@
 package com.okimoto.chat.health.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -21,7 +23,7 @@ class DependencyProbeTest {
 
   private final AtomicBoolean redisUp = new AtomicBoolean(true);
   private final AtomicBoolean dbUp = new AtomicBoolean(true);
-  private final DependencyProbe probe = new DependencyProbe(checks());
+  private final DependencyProbe probe = new DependencyProbe(checks(), Duration.ofMillis(50));
 
   private Map<String, DependencyProbe.Check> checks() {
     var checks = new LinkedHashMap<String, DependencyProbe.Check>();
@@ -75,6 +77,34 @@ class DependencyProbeTest {
     probe.probe();
 
     assertThat(count(output, "dependency_up dependency=db")).isEqualTo(1);
+  }
+
+  @Test
+  void 動かし始めると_決まった間隔で確かめ続け_止めると止まる(CapturedOutput output) {
+    redisUp.set(false);
+
+    probe.start();
+    try {
+      assertThat(probe.isRunning()).isTrue();
+      await()
+          .atMost(Duration.ofSeconds(5))
+          .until(() -> count(output, "dependency_down dependency=redis") >= 3);
+    } finally {
+      probe.stop();
+    }
+
+    assertThat(probe.isRunning()).isFalse();
+  }
+
+  @Test
+  void 動かし始めるのと止めるのを2回続けても_壊れない() {
+    probe.start();
+    probe.start();
+    assertThat(probe.isRunning()).isTrue();
+
+    probe.stop();
+    probe.stop();
+    assertThat(probe.isRunning()).isFalse();
   }
 
   private static int count(CapturedOutput output, String text) {

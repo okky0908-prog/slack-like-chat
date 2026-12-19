@@ -4,8 +4,10 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /**
@@ -15,9 +17,10 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
  *   <li>つながらないあいだは、確かめるたびに {@code dependency_down} を出す。AWS では、1分に出た回数で警告を出す
  *   <li>戻ったときに1回だけ {@code dependency_up} を出す
  *   <li>相手の名前は、文の中と、JSON のログの項目 {@code dependency} の両方に入れる
+ *   <li>Spring が、起動の最後（部品をすべて作ったあと）に動かし始め、終わるときに止める
  * </ul>
  */
-public class DependencyProbe {
+public class DependencyProbe implements SmartLifecycle {
 
   private static final Logger log = LoggerFactory.getLogger(DependencyProbe.class);
 
@@ -29,13 +32,16 @@ public class DependencyProbe {
 
   private final Map<String, Check> checks;
   private final Set<String> down = new HashSet<>();
-  private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+  private final Duration interval;
+  private @Nullable ThreadPoolTaskScheduler scheduler;
 
   /**
-   * @param checks 相手の名前（{@code db}・{@code redis}）と、確かめ方。この順に確かめる
+   * @param checks 相手の名前（{@code db}・{@code redis}）と、確かめ方
+   * @param interval 確かめ終えてから、次に確かめるまでの間隔
    */
-  public DependencyProbe(Map<String, Check> checks) {
+  public DependencyProbe(Map<String, Check> checks, Duration interval) {
     this.checks = Map.copyOf(checks);
+    this.interval = interval;
   }
 
   /** すべての相手を1回ずつ確かめる。1つがつながらなくても、ほかも確かめる */
@@ -58,13 +64,26 @@ public class DependencyProbe {
   }
 
   /** 決まった間隔で確かめ始める。相手を待つあいだ、ほかの処理を止めないように、専用のスレッドで行う */
-  public void start(Duration interval) {
-    scheduler.setThreadNamePrefix("dependency-probe-");
-    scheduler.initialize();
-    scheduler.scheduleWithFixedDelay(this::probe, interval);
+  @Override
+  public synchronized void start() {
+    if (scheduler == null) {
+      scheduler = new ThreadPoolTaskScheduler();
+      scheduler.setThreadNamePrefix("dependency-probe-");
+      scheduler.initialize();
+      scheduler.scheduleWithFixedDelay(this::probe, interval);
+    }
   }
 
-  public void stop() {
-    scheduler.shutdown();
+  @Override
+  public synchronized boolean isRunning() {
+    return scheduler != null;
+  }
+
+  @Override
+  public synchronized void stop() {
+    if (scheduler != null) {
+      scheduler.shutdown();
+      scheduler = null;
+    }
   }
 }
