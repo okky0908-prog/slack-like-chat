@@ -135,6 +135,13 @@ jobs:
       - name: E2E
         run: npm run test:e2e
 
+      # 起動に失敗したときは、Playwright の「待ちが切れた」だけでは原因が分からないので、サーバー・振り分け役のログを残す
+      # （Playwright が止めたあとも、コンテナは消えていないのでログを読める）
+      - name: 2台構成のログを保存（失敗したときの確認用）
+        if: failure()
+        working-directory: .
+        run: mkdir -p frontend/test-results && docker compose --profile servers logs --no-color > frontend/test-results/compose.log 2>&1 || true
+
       - name: E2E のレポートを保存（失敗したときの確認用）
         if: failure()
         uses: actions/upload-artifact@v7

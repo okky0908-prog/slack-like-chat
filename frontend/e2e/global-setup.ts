@@ -11,12 +11,15 @@ export default async function globalSetup() {
     const upstream = response.headers.get('x-upstream')
     if (!response.ok || upstream === null) {
       throw new Error(
-        '8080 が振り分け役ではありません。bootRun を止めて、手元の2台構成で流してください（README の「アプリの起動」）',
+        '8080 が振り分け役ではありません。bootRun の1台が動いていれば止めてから流してください（README の「アプリの起動」）',
       )
     }
     upstreams.add(upstream)
   }
   if (upstreams.size !== 2) {
-    throw new Error(`振り分け役の後ろに2台いません（答えたサーバー：${[...upstreams].join('、')}）`)
+    throw new Error(
+      `振り分け役の後ろに2台いません（答えたサーバー：${[...upstreams].join('、')}）。` +
+        '2台構成の一部だけが動いているときは、docker compose --profile servers stop で止めてから流してください（Playwright が起動し直す）',
+    )
   }
 }
