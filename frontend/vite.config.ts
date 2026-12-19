@@ -5,11 +5,16 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // 開発のときは、/api を Spring Boot（8080）に中継する（CLAUDE.md のポート）。/ws は段階0 の5本目で足す
+    // 開発のときは、/api と /ws（WebSocket）を Spring Boot（8080）に中継する（CLAUDE.md のポート）。
+    // 接続元（Origin）は画面の http://localhost:5173 のまま届くので、サーバーの app.websocket.allowed-origins と合う（docs/api.md 4.1）
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+      },
+      '/ws': {
+        target: 'ws://localhost:8080',
+        ws: true,
       },
     },
   },
