@@ -1,13 +1,19 @@
 package com.okimoto.chat.auth.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.okimoto.chat.auth.redis.LoginAttempts;
+import com.okimoto.chat.auth.redis.LoginAttempts.Attempt;
 import com.okimoto.chat.auth.repository.UserRepository;
+import com.okimoto.chat.auth.repository.UserRepository.Credentials;
 import com.okimoto.chat.common.service.ApiException;
+import java.time.Duration;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.security.crypto.password.NoOpPasswordEncoder;
@@ -25,7 +31,19 @@ class AuthServiceTest {
 
     assertThatThrownBy(() -> service.login("alice", "password"))
         .isInstanceOfSatisfying(
-            ApiException.class,
-            e -> org.assertj.core.api.Assertions.assertThat(e.code()).isEqualTo("UNAVAILABLE"));
+            ApiException.class, e -> assertThat(e.code()).isEqualTo("UNAVAILABLE"));
+  }
+
+  @Test
+  void 正しいパスワードのあとに回数を消せなくても_ログインは通す() {
+    // パスワードは正しいので、本人を断らない。失敗の記録が残るだけ（次の試しで数えられる）
+    UserRepository users = mock(UserRepository.class);
+    when(users.findCredentials("alice")).thenReturn(Optional.of(new Credentials(7, "password")));
+    LoginAttempts attempts = mock(LoginAttempts.class);
+    when(attempts.begin("alice")).thenReturn(new Attempt(true, Duration.ZERO, 1));
+    doThrow(new RedisConnectionFailureException("down")).when(attempts).succeeded("alice");
+    var service = new AuthService(users, NoOpPasswordEncoder.getInstance(), attempts);
+
+    assertThat(service.login("alice", "password")).isEqualTo(7);
   }
 }

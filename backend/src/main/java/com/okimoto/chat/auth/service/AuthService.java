@@ -81,7 +81,12 @@ public class AuthService {
       recordFailure(normalized, attempt);
       throw badCredentials();
     }
-    attempts.succeeded(normalized);
+    try {
+      attempts.succeeded(normalized);
+    } catch (DataAccessException e) {
+      // パスワードは正しいので、本人を断らない。失敗の記録が残るだけ（次の試しで数えられる）
+      log.warn("ログインの失敗の記録を消せなかった", e);
+    }
     return found.get().id();
   }
 
