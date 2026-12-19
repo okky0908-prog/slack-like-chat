@@ -32,7 +32,10 @@ export function setMe(queryClient: QueryClient, me: Me | null) {
 
 /** 使っている途中でログインが切れて、ログアウトの状態になったか（自分でログアウトしたときは false） */
 export function useLoginExpired(): boolean {
-  return useQueryClient().getQueryData<boolean>(EXPIRED_KEY) === true
+  // 値の変化を見張る。消さない・取り直さない設定は useSignOutOnUnauthorized が付ける
+  // （見張る人のいないキャッシュは既定の5分で消され、案内も消えてしまうため）
+  const expired = useQuery({ queryKey: EXPIRED_KEY, queryFn: () => false, initialData: false })
+  return expired.data
 }
 
 /**
@@ -43,6 +46,8 @@ export function useLoginExpired(): boolean {
 export function useSignOutOnUnauthorized() {
   const queryClient = useQueryClient()
   useEffect(() => {
+    // 案内の状態は、作った時点から消さない（S-01 が開いて見張り始めるより前に消されないように）
+    queryClient.setQueryDefaults(EXPIRED_KEY, { gcTime: Infinity, staleTime: Infinity })
     setUnauthorizedHandler(() => {
       // 初めて開いたときの GET /api/me の 401 は、切れたのではなく、まだログインしていないだけ
       if (queryClient.getQueryData(ME_KEY)) {

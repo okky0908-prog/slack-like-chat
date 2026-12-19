@@ -11,9 +11,15 @@ function LocationProbe() {
 }
 
 /** アプリの道（ルート）をまるごと、決めた URL から描く。サーバーは fakeApi で置き換えておく */
-export function renderApp(path: string) {
+export function renderApp(path: string, options: { gcTime?: number } = {}) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: {
+        retry: false,
+        ...(options.gcTime === undefined ? {} : { gcTime: options.gcTime }),
+      },
+      mutations: { retry: false },
+    },
   })
   const user = userEvent.setup()
   const view = render(

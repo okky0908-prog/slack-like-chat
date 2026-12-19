@@ -77,6 +77,30 @@ describe('ログインが要る画面の守り', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/?tab=b')
   })
 
+  test('ログインが切れた案内は_見張る人のいないキャッシュが消されたあとに描き直しても消えない', async () => {
+    // 見張る人のいないキャッシュは、決まった時間（既定は5分）で消される。待たずに確かめるため、その時間を0にする
+    let loggedIn = true
+    fakeApi()
+      .on('GET /api/me', () =>
+        loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
+      )
+      .on('GET /api/something', problem(401, 'UNAUTHENTICATED'))
+    const { user } = renderApp('/', { gcTime: 0 })
+    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    loggedIn = false
+    await request('/api/something').catch(() => {})
+    expect(
+      await screen.findByText('ログインが切れました。もう一度ログインしてください'),
+    ).toBeInTheDocument()
+
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await user.type(screen.getByLabelText('ユーザーID'), 'a')
+
+    expect(
+      screen.getByText('ログインが切れました。もう一度ログインしてください'),
+    ).toBeInTheDocument()
+  })
+
   test('ログイン済みでS-01とS-02を開いたら_トップへ移る', async () => {
     fakeApi().on('GET /api/me', { status: 200, body: ME })
     renderApp('/signup')
