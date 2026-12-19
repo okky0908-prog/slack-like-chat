@@ -37,4 +37,23 @@ class AuthTwoServersTest {
     browser.useServer(servers.first().port());
     assertThat(browser.get("/api/me").status()).isEqualTo(401);
   }
+
+  @Test
+  void AC_F05_3_2台のサーバーに分けて失敗しても_合わせて5回で止まる() {
+    String username = "two" + Long.toString(System.nanoTime(), 36);
+    new TestBrowser(servers.first().port())
+        .post("/api/auth/signup", Map.of("username", username, "password", "correct horse"));
+    var wrong = Map.of("username", username, "password", "wrong password");
+
+    for (int i = 0; i < 5; i++) {
+      int port = i % 2 == 0 ? servers.first().port() : servers.second().port();
+      assertThat(new TestBrowser(port).post("/api/auth/login", wrong).status()).isEqualTo(401);
+    }
+
+    var right = Map.of("username", username, "password", "correct horse");
+    assertThat(new TestBrowser(servers.first().port()).post("/api/auth/login", right).status())
+        .isEqualTo(429);
+    assertThat(new TestBrowser(servers.second().port()).post("/api/auth/login", right).status())
+        .isEqualTo(429);
+  }
 }

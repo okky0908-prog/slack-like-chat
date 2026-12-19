@@ -19,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 /** 登録・ログイン・ログアウト（docs/api.md 2.1、docs/features.md F-01・F-02） */
@@ -32,6 +33,7 @@ class AuthApiTest {
 
   @LocalServerPort private int port;
   @Autowired private DSLContext db;
+  @Autowired private StringRedisTemplate redis;
 
   /** テストごとに重ならないユーザーID（4〜20文字の小文字・数字） */
   private static String newUsername() {
@@ -197,6 +199,66 @@ class AuthApiTest {
             .findFirst()
             .orElseThrow();
     assertThat(cookie).contains("Max-Age=34560000").contains("HttpOnly").contains("SameSite=Lax");
+  }
+
+  private void failLogins(String username, int times) {
+    for (int i = 0; i < times; i++) {
+      assertThat(login(browser(), username, "wrong password").status())
+          .as("%d回目", i + 1)
+          .isEqualTo(401);
+    }
+  }
+
+  @Test
+  void AC_F05_1_4回失敗しても_5回目に正しければログインでき_回数は0に戻る() {
+    String username = newUsername();
+    signup(browser(), username, PASSWORD);
+    failLogins(username, 4);
+
+    assertThat(login(browser(), username, PASSWORD).status()).isEqualTo(200);
+
+    failLogins(username, 4);
+    assertThat(login(browser(), username, PASSWORD).status()).isEqualTo(200);
+  }
+
+  @Test
+  void AC_F05_2_5回失敗すると_正しいパスワードでも429で断り_残りの秒数を返す() {
+    String username = newUsername();
+    signup(browser(), username, PASSWORD);
+    failLogins(username, 5);
+
+    Response locked = login(browser(), username.toUpperCase(), PASSWORD);
+
+    assertThat(locked.status()).isEqualTo(429);
+    assertThat(locked.json().get("code").asString()).isEqualTo("LOGIN_LOCKED");
+    assertThat(Long.parseLong(locked.header("Retry-After"))).isBetween(1L, 900L);
+  }
+
+  @Test
+  void AC_F05_2_登録のないユーザーIDも_同じように数えて止める() {
+    String username = newUsername();
+    failLogins(username, 5);
+
+    assertThat(login(browser(), username, PASSWORD).status()).isEqualTo(429);
+  }
+
+  @Test
+  void 形が決まりの外のユーザーIDは_数えずに断る() {
+    // むだなキーを増やさないため（docs/redis.md 4章）
+    String username = "ab-" + newUsername();
+    failLogins(username, 6);
+
+    assertThat(redis.keys("chat:login:*" + username.toLowerCase() + "*")).isEmpty();
+  }
+
+  @Test
+  void AC_F05_4_止まっている間も_すでにログインしているブラウザは使い続けられる() {
+    String username = newUsername();
+    TestBrowser browser = browser();
+    signup(browser, username, PASSWORD);
+    failLogins(username, 5);
+
+    assertThat(browser.get("/api/me").status()).isEqualTo(200);
   }
 
   private String withdrawnUser() {

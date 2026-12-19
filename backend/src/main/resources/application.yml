@@ -67,5 +67,9 @@ app:
   # DB・Redis につながるかを確かめる間隔。つながらなければ、確かめるたびに dependency_down のログを出す（docs/infrastructure.md 5章）
   dependency-probe:
     interval: 10s
+  # ログイン試行の制限（docs/features.md F-05）。同じユーザーID で、window のあいだに max-failures 回失敗したら、window のあいだ止める
+  login-limit:
+    max-failures: 5
+    window: 15m
   # GET /api/health が返す版の番号（コミットの短い番号。docs/api.md 2.1）。イメージを作るときに環境変数で渡す
   version: ${APP_VERSION:dev}
