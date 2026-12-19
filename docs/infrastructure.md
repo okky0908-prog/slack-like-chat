@@ -174,7 +174,7 @@ flowchart TD
 | WebSocket の接続数、配信にかかった時間 | 記録だけ（N-52） |
 
 - 警告は SNS からメールで受け取る。ログは JSON で出し、14日残す
-- **Redis・DB につながらないこと**は、各サーバーが10秒ごとに確かめて（DB は接続を借りて使えるか、Redis は `PING`）、つながらないあいだは確かめるたびに `dependency_down` のログを出す。項目 `dependency` に `db` か `redis` が入る。戻ったら `dependency_up` を1回出す。CloudWatch Logs のメトリクスフィルター（`{ $.message = "dependency_down*" }` を `dependency` ごとに数える）で、1分に5回以上が続いたら警告にする（段階5）。1回の確かめは2秒で打ち切る（DB の接続を借りる待ち時間も2秒にした。既定の30秒だと、DB が止まったときに処理が詰まり、確かめる間隔も延びるため）
+- **Redis・DB につながらないこと**は、各サーバーが10秒ごとに確かめて（DB は接続を借りて使えるか、Redis は `PING`）、つながらないあいだは確かめるたびに `dependency_down` のログを出す。項目 `dependency` に `db` か `redis` が入る。戻ったら `dependency_up` を1回出す。確かめる間隔は10秒に打ち切りまでの2秒が足されて約12秒になるので、つながらないあいだは1分に4〜5回出る。CloudWatch Logs のメトリクスフィルター（`{ $.message = "dependency_down*" }` を `dependency` ごとに数える）で、1分に4回以上なら警告にする（段階5）。1回の確かめは2秒で打ち切る（DB の接続を借りる待ち時間も2秒にした。既定の30秒だと、DB が止まったときに処理が詰まり、確かめる間隔も延びるため）
 - 配信にかかった時間は、保存した時刻から、各サーバーが WebSocket に書いた時刻までを測る
 
 ## 6. 障害の試し方（段階5）
@@ -221,7 +221,7 @@ flowchart TD
 
 | AWS | 手元（Docker） |
 |---|---|
-| CloudFront・ALB | 振り分け役の nginx（`lb/nginx.conf`、8080）。新しい接続を2台に交互に送り、WebSocket もそのまま通す。無通信で切る時間は ALB と同じ60秒 |
+| CloudFront・ALB | 振り分け役の nginx（`lb/nginx.conf`、8080）。新しい接続を2台に交互に送り、WebSocket もそのまま通す。無通信で切る時間は ALB と同じ60秒。止めたサーバーは外し、戻したら振り分け先に入れ直す（8.2） |
 | ECS 2台 | API を2つ起動（`api1`・`api2`。同じイメージ `backend/Dockerfile`。外にはポートを出さない） |
 | RDS・ElastiCache | PostgreSQL + pg_bigm・Valkey（どちらも1台） |
 | S3 | LocalStack（4566） |
@@ -242,3 +242,15 @@ flowchart TD
 | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | ログの形。`ecs` で JSON にする（5章） | なし（1行の文字。`bootRun` とテスト）。手元の2台構成は `ecs` | `ecs` |
 
 設定を足す PR では、この表も直す。
+
+### 8.2 手元の2台構成で確かめた結果
+
+2026-12-19 に、`docker compose --profile servers up` で確かめた。
+
+| 確かめたこと | 結果 |
+|---|---|
+| 振り分け役を通すと、2台に交互につながる | `GET /api/health` も、WebSocket のつなぎ始め（101）も、1台ずつ交互になる。nginx の処理のプロセスが複数あると、プロセスごとに順番を数えるので交互にならない（1つにした） |
+| 振り分け役を通して、STOMP がつながる | 2台とも、CONNECT・購読・`ready` まで届く |
+| 片方のサーバーを止める | 止めた直後の1回は、つなげずに、すぐもう片方へ送られて成功する。そのあとは、もう片方だけが答える。戻すと、また交互になる。既定のままでは、止めたサーバーへの接続を60秒待ってしまい、起動し直してアドレスが変わると古いアドレスに送り続けるおそれがあるので、名前を5秒ごとに引き直し（`resolve`）、つなぐのを待つ時間を2秒にした |
+| Redis・DB を25秒止める | 2台とも、約12秒ごとに `dependency_down` を出し（JSON の項目 `dependency` に `redis`・`db`）、戻すと `dependency_up` を1回出す |
+
