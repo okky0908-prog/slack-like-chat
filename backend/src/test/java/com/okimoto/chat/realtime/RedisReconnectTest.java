@@ -1,5 +1,7 @@
 package com.okimoto.chat.realtime;
 
+import static org.awaitility.Awaitility.await;
+
 import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
@@ -14,7 +16,10 @@ import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.DockerClientFactory;
@@ -27,6 +32,7 @@ import org.testcontainers.containers.GenericContainer;
  * <p>ほかのテストと共有の Valkey は止められないので、このテスト専用の Valkey とアプリを起動する。Valkey
  * は、止めて戻してもポートが変わらないように、空いているポートに固定する。 自分あての確認の間隔と、戻ってこないとみなす時間は、テストでは縮める（本番は10秒・30秒）
  */
+@ExtendWith(OutputCaptureExtension.class)
 class RedisReconnectTest {
 
   private static final int VALKEY_HOST_PORT = freePort();
@@ -79,14 +85,17 @@ class RedisReconnectTest {
   }
 
   @Test
-  void Redisが応えなくなってから戻ると_購読をつなぎ直してresyncが届く() throws Exception {
+  void Redisが応えなくなってから戻ると_購読をつなぎ直してresyncが届く(CapturedOutput output) throws Exception {
     try (StompTestClient client = connect()) {
       var docker = DockerClientFactory.instance().client();
 
-      // 一時停止すると、つながりは切れずに応えなくなる（待機系への切替で、古い主系への接続が残ったときと同じ）
+      // 一時停止すると、つながりは切れずに応えなくなる（待機系への切替で、古い主系への接続が残ったときと同じ）。
+      // 見張りが「戻ってこない」と判断してつなぎ直すまで待ってから、戻す
       docker.pauseContainerCmd(VALKEY.getContainerId()).exec();
       try {
-        Thread.sleep(Duration.ofSeconds(3));
+        await()
+            .atMost(Duration.ofSeconds(20))
+            .until(() -> output.getAll().contains("chat:events の購読をつなぎ直す"));
       } finally {
         docker.unpauseContainerCmd(VALKEY.getContainerId()).exec();
       }
