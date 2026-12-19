@@ -93,7 +93,35 @@ npm run format                                                                  
 
 カバレッジのレポートは、サーバーが `backend/build/reports/jacoco/test/html/index.html`、画面が `frontend/coverage/index.html` にできる。
 
-アプリを起動する手順（docker-compose とポート）は、段階0 の7本目で足す。
+## アプリの起動
+
+Docker・Java 25・Node.js 24 が要る。前回までの課題とポートが同じなので、先にそちらのコンテナとサーバーを止める（例：`cd ../筋トレ・運動記録アプリ（上級課題） && docker compose stop`）。
+
+| ポート | 中身 |
+|---|---|
+| 5173 | 画面（Vite の開発サーバー）。`/api` と `/ws` を 8080 へ中継する |
+| 8080 | サーバー1台（`bootRun`）か、2台の前に置く振り分け役（nginx）。同時には使えない |
+| 5432・6379・4566 | PostgreSQL（pg_bigm 入り）・Valkey・LocalStack（S3 の代わり） |
+
+### サーバー1台で開発する
+
+```bash
+docker compose up -d --wait                 # DB・Valkey・LocalStack（初回は DB のイメージを作るので数分かかる）
+(cd backend && ./gradlew bootRun)           # サーバー（http://localhost:8080。起動のときに Flyway でテーブルを作る）
+(cd frontend && npm run dev)                # 画面（http://localhost:5173）
+```
+
+### サーバー2台で動かす（AWS と同じ形。docs/infrastructure.md 8章）
+
+```bash
+(cd backend && ./gradlew bootJar)                          # jar を作る（イメージに入れる。コンテナの中ではビルドしない）
+docker compose --profile servers up -d --wait --build      # 加えて、サーバー2台（api1・api2）と振り分け役（lb、8080）
+(cd frontend && npm run dev)
+```
+
+- 振り分け役は、新しい接続を2台に交互に送る。どちらが答えたかは、応答のヘッダー `X-Upstream` で分かる（`curl -si localhost:8080/api/health | grep X-Upstream`）
+- サーバーのログは JSON で出る。DB・Redis につながらないあいだは、10秒ごとに `dependency_down` が出る（`docker compose logs api1 | grep dependency_down`）
+- 片方を止める：`docker compose stop api1`。止めるとき：`docker compose --profile servers stop`。DB を作り直すとき：`docker compose down -v`（データがすべて消える）
 
 ## 開発の状況
 
@@ -104,7 +132,7 @@ npm run format                                                                  
 | 1 | 要件定義・運用ルール | 済み | 0.5日 | 1日 | 2日 |
 | 2 | 設計 | 済み（PR 11本） | 4日 | 6日 | 3日 |
 | 3 | モックアップ（PR 4本） | 済み | 2日 | 3日 | 1日 |
-| 4 | 段階0：土台（PR 8本） | 進行中（2026-12-19〜。PR の順番は[テスト計画 10.3](docs/test-plan.md#103-段階0土台)） | 3.5日 | 5.5日 | |
+| 4 | 段階0：土台（PR 9本） | 進行中（2026-12-19〜。PR の順番は[テスト計画 10.3](docs/test-plan.md#103-段階0土台)） | 3.5日 | 5.5日 | |
 | 5 | 段階1：認証・ワークスペース・チャンネル（PR 17本） | 未着手 | 6日 | 9日 | |
 | 6 | 段階2：リアルタイム配信・DM（PR 13本） | 未着手 | 5.5日 | 8.5日 | |
 | 7 | 段階3：スレッド・添付・検索など（PR 12本） | 未着手 | 4日 | 6日 | |
