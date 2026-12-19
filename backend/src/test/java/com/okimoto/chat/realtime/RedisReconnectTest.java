@@ -6,6 +6,7 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 import com.okimoto.chat.ChatApplication;
+import com.okimoto.chat.realtime.service.ChannelWatchdog;
 import com.okimoto.chat.support.StompTestClient;
 import com.okimoto.chat.support.TestLogins;
 import com.okimoto.chat.support.TestcontainersConfiguration;
@@ -95,7 +96,7 @@ class RedisReconnectTest {
       try {
         await()
             .atMost(Duration.ofSeconds(20))
-            .until(() -> output.getAll().contains("chat:events の購読をつなぎ直す"));
+            .until(() -> output.getAll().contains(ChannelWatchdog.RESUBSCRIBING));
       } finally {
         docker.unpauseContainerCmd(VALKEY.getContainerId()).exec();
       }

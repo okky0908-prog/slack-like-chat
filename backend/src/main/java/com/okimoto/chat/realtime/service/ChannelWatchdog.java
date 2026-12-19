@@ -26,6 +26,9 @@ public class ChannelWatchdog implements SmartLifecycle {
   /** 確認の知らせの種類。宛先の人はいない（画面には届かない） */
   static final String PING = "server.ping";
 
+  /** つなぎ直すときのログの文言（テストは、この文言が出るのを待つ） */
+  public static final String RESUBSCRIBING = "chat:events の購読をつなぎ直す";
+
   private static final Logger log = LoggerFactory.getLogger(ChannelWatchdog.class);
 
   private final String serverId;
@@ -86,7 +89,7 @@ public class ChannelWatchdog implements SmartLifecycle {
     }
     Instant now = clock.instant();
     if (Duration.between(lastSeen, now).compareTo(timeout) > 0) {
-      log.warn("確認の知らせが {} 戻ってこないので、chat:events の購読をつなぎ直す", timeout);
+      log.warn("確認の知らせが {} 戻ってこないので、{}", timeout, RESUBSCRIBING);
       lastSeen = now;
       resubscribe.run();
     }
