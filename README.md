@@ -89,7 +89,13 @@ scripts/ac_coverage.py                      # テストのない AC の一覧（
 npm ci
 npm run format:check && npm run lint && npm run build && npm run test:coverage   # 整形・Lint・型とビルド・テスト（src/lib は分岐 90%）
 npm run format                                                                    # 整形をかける
+npm run test:e2e                                                                  # E2E（本物のブラウザ。下の説明）
 ```
+
+E2E（Playwright）は、jar を作って手元の2台構成と画面の開発サーバーを起動し、終わったら止める（[frontend/playwright.config.ts](frontend/playwright.config.ts)）。2台構成がすでに動いていれば、それを使う。初回は `npx playwright install chromium` でブラウザを入れる。
+
+- 8080 で `bootRun` の1台が動いていると、流す前の確かめで止まる（「別のサーバーにつながっていても届く」を確かめられないため）。止めてから流す
+- 各画面のテストは、axe の違反がないことと、幅 320px で横スクロールが出ないことを、共通の関数（`frontend/e2e/support/checks.ts`）で確かめる
 
 カバレッジのレポートは、サーバーが `backend/build/reports/jacoco/test/html/index.html`、画面が `frontend/coverage/index.html` にできる。
 

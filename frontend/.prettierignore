@@ -3,3 +3,6 @@ node_modules
 dist
 coverage
 package-lock.json
+# Playwright が作る結果とレポート（E2E）
+test-results
+playwright-report
