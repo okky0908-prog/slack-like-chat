@@ -64,6 +64,27 @@ class AcCoverageTest(unittest.TestCase):
 
         self.assertEqual(set(found), {"AC-C-1", "AC-F01-1", "AC-F01-2", "AC-F02-1"})
 
+    def test_コメントの中のIDは数えない(self):
+        # 「AC-F02-3 は段階2 で確かめる」のような覚え書きを、テストのある AC に数えないため
+        self.write(
+            "backend/src/test/java/a/StompTest.java",
+            "/** AC_C_2 の一部 */\n"
+            "/*\n * AC_F01_2 は段階2 で確かめる\n */\n"
+            "void AC_C_1_x() {} // AC-F02-1 は段階2\n"
+            "  // AC-F01-1 はあとで\n",
+        )
+        # 文字列の中の `//` と `/*` は、コメントの始まりではない
+        self.write(
+            "frontend/e2e/a.spec.ts",
+            "const files = glob('/src/*.ts')\n"
+            "test('AC-F02-1 http://localhost/ を開く', () => {})\n",
+        )
+
+        found = ac_coverage.find_test_ids(self.root)
+
+        self.assertEqual(found, {"AC-C-1": ["backend/src/test/java/a/StompTest.java:5"],
+                                 "AC-F02-1": ["frontend/e2e/a.spec.ts:2"]})
+
     def test_テストのファイルでないものと_node_modulesは数えない(self):
         self.write("backend/src/main/java/a/Main.java", "// AC_C_1\n")
         self.write("frontend/src/login.tsx", "// AC-C-1\n")

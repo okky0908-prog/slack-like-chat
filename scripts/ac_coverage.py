@@ -7,6 +7,7 @@ docs/features.md の表にある AC の ID と、テストのファイルに書�
 - テストの名前には ID を入れる。Java は `-` を使えないので `AC_F01_1`、TypeScript は `AC-F01-1` と書く。両方を数える
 - テストのない AC があっても落とさない（作っている途中の AC があるため）
 - features.md にない ID がテストにあれば、書き間違いなので落とす（終了コード 1）
+- コメント（`//` と `/* */`）の中の ID は数えない。「段階2 で確かめる」のような覚え書きを、テストのある AC に数えないため
 
 使い方：
     scripts/ac_coverage.py            # すべての AC
@@ -26,6 +27,50 @@ TEST_ID = re.compile(r"(?<![A-Za-z0-9])AC[-_](C|F\d+)[-_](\d+)(?![0-9])")
 
 TEST_DIRS = ["backend/src/test", "frontend/src", "frontend/e2e", "e2e"]
 TEST_FILE = re.compile(r"(Test\.java|\.(test|spec)\.(ts|tsx))$")
+QUOTES = "'\"`"
+
+
+def strip_comments(lines: list[str]) -> list[str]:
+    """コメント（`//` と `/* */`）を除いた行。行の数は変えない
+
+    文字列（'・"・`）の中の `//` と `/*` は、コメントの始まりとみなさない（`'https://…'`・`'src/*.ts'`）。
+    テストの名前は文字列なので、その中の ID は残る
+    """
+    result = []
+    in_block = False
+    for line in lines:
+        code = []
+        quote = None
+        i = 0
+        while i < len(line):
+            pair = line[i : i + 2]
+            if in_block:
+                if pair == "*/":
+                    in_block = False
+                    i += 2
+                else:
+                    i += 1
+            elif quote:
+                code.append(line[i])
+                if line[i] == "\\":
+                    code.append(line[i + 1 : i + 2])
+                    i += 2
+                    continue
+                if line[i] == quote:
+                    quote = None
+                i += 1
+            elif pair == "//":
+                break
+            elif pair == "/*":
+                in_block = True
+                i += 2
+            else:
+                if line[i] in QUOTES:
+                    quote = line[i]
+                code.append(line[i])
+                i += 1
+        result.append("".join(code))
+    return result
 
 
 def read_ac_ids(features: Path) -> list[str]:
@@ -48,7 +93,7 @@ def find_test_ids(root: Path) -> dict[str, list[str]]:
             if "node_modules" in file.parts or not file.is_file() or not TEST_FILE.search(file.name):
                 continue
             text = file.read_text(encoding="utf-8")
-            for number, line in enumerate(text.splitlines(), start=1):
+            for number, line in enumerate(strip_comments(text.splitlines()), start=1):
                 for match in TEST_ID.finditer(line):
                     ac_id = f"AC-{match.group(1)}-{match.group(2)}"
                     found[ac_id].append(f"{file.relative_to(root)}:{number}")
