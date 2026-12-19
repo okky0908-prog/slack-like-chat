@@ -6,7 +6,8 @@ import { ApiError, getMe, setUnauthorizedHandler, type Me } from './api/client'
 export const ME_KEY = ['me'] as const
 
 /** 使っている途中でログインが切れたか。S-01 で「もう一度ログインしてください」を出すために覚えておく */
-const EXPIRED_KEY = ['me', 'expired'] as const
+// ['me'] の下に置くと、['me'] を取り直すときに巻き込まれて false に戻るので、別の名前にする
+const EXPIRED_KEY = ['loginExpired'] as const
 
 /** 自分の情報。ログインしていない（401）なら null。それ以外の失敗は、そのまま失敗にする */
 async function fetchMe(): Promise<Me | null> {

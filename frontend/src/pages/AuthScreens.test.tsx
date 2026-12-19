@@ -85,7 +85,7 @@ describe('ログインが要る画面の守り', () => {
         loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
       )
       .on('GET /api/something', problem(401, 'UNAUTHENTICATED'))
-    const { user } = renderApp('/', { gcTime: 0 })
+    const { user, queryClient } = renderApp('/', { gcTime: 0 })
     expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
     loggedIn = false
     await request('/api/something').catch(() => {})
@@ -93,7 +93,12 @@ describe('ログインが要る画面の守り', () => {
       await screen.findByText('ログインが切れました。もう一度ログインしてください'),
     ).toBeInTheDocument()
 
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    // 見張る人のいない目印を案内のあとに置き、消されるのを待つ。消す処理は置いた順に動くので、
+    // 目印が消えた時点で、案内の状態が消されるなら、もう消えている
+    queryClient.setQueryData(['sentinel'], true)
+    await waitFor(() =>
+      expect(queryClient.getQueryCache().find({ queryKey: ['sentinel'] })).toBeUndefined(),
+    )
     await user.type(screen.getByLabelText('ユーザーID'), 'a')
 
     expect(
