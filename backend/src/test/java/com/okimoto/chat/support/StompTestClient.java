@@ -183,8 +183,13 @@ public final class StompTestClient implements AutoCloseable {
 
   /** 本文にこの文字を含む知らせが届くまで待つ */
   public void awaitMessage(String containing) {
+    awaitMessage(containing, WAIT);
+  }
+
+  /** 本文にこの文字を含む知らせが届くまで、決めた時間まで待つ */
+  public void awaitMessage(String containing, Duration atMost) {
     await()
-        .atMost(WAIT)
+        .atMost(atMost)
         .until(() -> messages.stream().anyMatch(message -> message.contains(containing)));
   }
 

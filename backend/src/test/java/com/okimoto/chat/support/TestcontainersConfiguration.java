@@ -3,6 +3,7 @@ package com.okimoto.chat.support;
 import java.nio.file.Path;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
@@ -22,6 +23,7 @@ import org.testcontainers.utility.DockerImageName;
  * </ul>
  */
 @TestConfiguration(proxyBeanMethods = false)
+@Import({TestcontainersConfiguration.Postgres.class, TestcontainersConfiguration.Valkey.class})
 public class TestcontainersConfiguration {
 
   /**
@@ -36,7 +38,7 @@ public class TestcontainersConfiguration {
   /** Valkey の版。ElastiCache が対応している版にそろえる（docs/redis.md 10章） */
   private static final String VALKEY_IMAGE = "valkey/valkey:9.1.4";
 
-  private static final int VALKEY_PORT = 6379;
+  public static final int VALKEY_PORT = 6379;
 
   /**
    * テスト用の Valkey。設定は本番（ElastiCache のパラメータグループ）と同じにする（docs/redis.md 8章）。
@@ -64,15 +66,37 @@ public class TestcontainersConfiguration {
     return DockerImageName.parse(image).asCompatibleSubstituteFor("postgres");
   }
 
-  /** application-test.yml の接続先（つながらない宛先）を、コンテナの接続先で上書きする */
-  @Bean
-  DynamicPropertyRegistrar containerProperties() {
-    return registry -> {
-      registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-      registry.add("spring.datasource.username", POSTGRES::getUsername);
-      registry.add("spring.datasource.password", POSTGRES::getPassword);
-      registry.add("spring.data.redis.host", VALKEY::getHost);
-      registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(VALKEY_PORT));
-    };
+  /** Valkey のコンテナ（起動していないもの）を作る。設定は共有のものと同じ。止めて戻すテスト（共有のものは止められない）が、専用のものを作るときにも使う */
+  public static GenericContainer<?> newValkey() {
+    return valkey();
+  }
+
+  /**
+   * DB の接続先だけを、コンテナの接続先で上書きする。専用の Valkey を使うテストは、これだけを読み込む
+   *
+   * <p>application-test.yml の接続先（つながらない宛先）を上書きする
+   */
+  @TestConfiguration(proxyBeanMethods = false)
+  public static class Postgres {
+    @Bean
+    DynamicPropertyRegistrar postgresProperties() {
+      return registry -> {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+      };
+    }
+  }
+
+  /** Valkey の接続先を、共有のコンテナの接続先で上書きする */
+  @TestConfiguration(proxyBeanMethods = false)
+  public static class Valkey {
+    @Bean
+    DynamicPropertyRegistrar valkeyProperties() {
+      return registry -> {
+        registry.add("spring.data.redis.host", VALKEY::getHost);
+        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(VALKEY_PORT));
+      };
+    }
   }
 }
