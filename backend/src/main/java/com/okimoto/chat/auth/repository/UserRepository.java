@@ -40,16 +40,5 @@ public class UserRepository {
         .fetchOptional(record -> new Credentials(record.value1(), record.value2()));
   }
 
-  /** 自分の情報。退会した人は返さない */
-  public Optional<Me> findMe(long id) {
-    return db.select(USERS.ID, USERS.USERNAME, USERS.DISPLAY_NAME, USERS.STATUS_TEXT)
-        .from(USERS)
-        .where(USERS.ID.eq(id).and(USERS.DELETED_AT.isNull()))
-        .fetchOptional(
-            record -> new Me(record.value1(), record.value2(), record.value3(), record.value4()));
-  }
-
   public record Credentials(long id, @Nullable String passwordHash) {}
-
-  public record Me(long id, String username, String displayName, String statusText) {}
 }

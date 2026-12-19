@@ -5,7 +5,6 @@ import com.okimoto.chat.auth.redis.LoginAttempts;
 import com.okimoto.chat.auth.redis.LoginAttempts.Attempt;
 import com.okimoto.chat.auth.repository.UserRepository;
 import com.okimoto.chat.auth.repository.UserRepository.Credentials;
-import com.okimoto.chat.auth.repository.UserRepository.Me;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import java.util.List;
@@ -116,10 +115,5 @@ public class AuthService {
 
   private static ApiException badCredentials() {
     return new ApiException(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS");
-  }
-
-  /** 自分の情報。ログインの状態が残っていても、退会していれば空 */
-  public Optional<Me> me(long userId) {
-    return users.findMe(userId);
   }
 }

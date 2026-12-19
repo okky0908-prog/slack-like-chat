@@ -52,16 +52,31 @@ public final class TestBrowser {
 
   /** JSON を送る。CSRF の値をヘッダーに入れる */
   public Response post(String path, @Nullable Map<String, ?> body) {
-    if (cookie("XSRF-TOKEN") == null) {
-      get("/api/health");
-    }
-    String token = cookie("XSRF-TOKEN");
-    return send(withBody(request(path), body).header("X-XSRF-TOKEN", token == null ? "" : token));
+    return sendWithCsrf("POST", path, body);
+  }
+
+  /** JSON を PATCH で送る。CSRF の値をヘッダーに入れる */
+  public Response patch(String path, @Nullable Map<String, ?> body) {
+    return sendWithCsrf("PATCH", path, body);
   }
 
   /** CSRF の値を入れずに送る（ほかのサイトから送らされた操作と同じ） */
   public Response postWithoutCsrf(String path, @Nullable Map<String, ?> body) {
-    return send(withBody(request(path), body));
+    return send(withBody(request(path), "POST", body));
+  }
+
+  /** CSRF の値を入れずに PATCH で送る */
+  public Response patchWithoutCsrf(String path, @Nullable Map<String, ?> body) {
+    return send(withBody(request(path), "PATCH", body));
+  }
+
+  private Response sendWithCsrf(String method, String path, @Nullable Map<String, ?> body) {
+    if (cookie("XSRF-TOKEN") == null) {
+      get("/api/health");
+    }
+    String token = cookie("XSRF-TOKEN");
+    return send(
+        withBody(request(path), method, body).header("X-XSRF-TOKEN", token == null ? "" : token));
   }
 
   /** 覚えている Cookie の値。なければ null */
@@ -86,9 +101,11 @@ public final class TestBrowser {
   }
 
   private static HttpRequest.Builder withBody(
-      HttpRequest.Builder request, @Nullable Map<String, ?> body) {
+      HttpRequest.Builder request, String method, @Nullable Map<String, ?> body) {
     String text = body == null ? "" : JSON.writeValueAsString(body);
-    return request.header("Content-Type", "application/json").POST(BodyPublishers.ofString(text));
+    return request
+        .header("Content-Type", "application/json")
+        .method(method, BodyPublishers.ofString(text));
   }
 
   private Response send(HttpRequest.Builder request) {
