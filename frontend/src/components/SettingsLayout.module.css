@@ -1,0 +1,28 @@
+/* 設定の画面（モックアップの .settings-page・.settings-card） */
+.page {
+  min-height: 100vh;
+  background: var(--bg-soft);
+  padding: var(--space-4);
+}
+
+.card {
+  max-width: 640px;
+  margin: 0 auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: var(--space-5);
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* 幅 320px では、余白を詰めて入力欄の幅を取る */
+@media (max-width: 480px) {
+  .page {
+    padding: var(--space-2);
+  }
+
+  .card {
+    padding: var(--space-4);
+  }
+}

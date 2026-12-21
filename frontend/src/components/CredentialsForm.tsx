@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Credentials, type Me } from '../lib/api/client'
 import { setMe } from '../lib/auth'
-import { errorMessage, fieldErrorMessage } from '../lib/messages'
+import { errorMessage, fieldErrorMessages } from '../lib/messages'
 import styles from './AuthLayout.module.css'
 import { TextField } from './TextField'
 
@@ -24,12 +24,7 @@ function fieldErrors(error: unknown): Record<string, string> {
   if (error.code === 'USERNAME_TAKEN') {
     return { username: 'このユーザーID は使われています' }
   }
-  if (error.code !== 'VALIDATION_ERROR') {
-    return {}
-  }
-  return Object.fromEntries(
-    error.fieldErrors.map((e) => [e.field, fieldErrorMessage(e.field, e.code)]),
-  )
+  return fieldErrorMessages(error)
 }
 
 /**

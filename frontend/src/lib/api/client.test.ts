@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { clearCookies, fakeApi, problem } from '../../test/fakeApi'
-import { ApiError, login, logout, request, setUnauthorizedHandler } from './client'
+import {
+  ApiError,
+  login,
+  logout,
+  removeAvatar,
+  request,
+  setUnauthorizedHandler,
+  updateProfile,
+  uploadAvatar,
+} from './client'
 
 beforeEach(() => {
   clearCookies()
@@ -48,6 +57,36 @@ describe('送るとき', () => {
 
     expect(api.calls).toHaveLength(1)
     expect(api.calls[0].headers.get('X-XSRF-TOKEN')).toBeNull()
+  })
+
+  test('ファイルは_CSRFの値を入れ_Content-Typeを決めずにフォームの形で送る', async () => {
+    document.cookie = 'XSRF-TOKEN=token-3; path=/'
+    const api = fakeApi().on('PUT /api/me/avatar', { status: 200, body: { id: 1 } })
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+
+    await uploadAvatar(file)
+
+    const call = api.calls[0]
+    expect(call.headers.get('X-XSRF-TOKEN')).toBe('token-3')
+    // 区切りの文字列つきの multipart/form-data は、ブラウザが付ける
+    expect(call.headers.get('Content-Type')).toBeNull()
+    expect((call.body as FormData).get('file')).toBe(file)
+  })
+
+  test('プロフィールの変更とアバターを外す操作は_それぞれの道に送る', async () => {
+    document.cookie = 'XSRF-TOKEN=t; path=/'
+    const api = fakeApi()
+      .on('PATCH /api/me', { status: 200, body: { id: 1 } })
+      .on('DELETE /api/me/avatar', { status: 200, body: { id: 1 } })
+
+    await updateProfile({ displayName: 'ボブ' })
+    await removeAvatar()
+
+    expect(api.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'PATCH /api/me',
+      'DELETE /api/me/avatar',
+    ])
+    expect(api.calls[0].body).toEqual({ displayName: 'ボブ' })
   })
 
   test('204は中身なしで返す', async () => {

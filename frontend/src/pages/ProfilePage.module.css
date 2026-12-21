@@ -1,0 +1,19 @@
+/* アバターの編集（モックアップの .avatar-edit） */
+.avatarEdit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.avatarEdit > p {
+  grid-column: 1 / -1;
+}
+
+.buttons,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
