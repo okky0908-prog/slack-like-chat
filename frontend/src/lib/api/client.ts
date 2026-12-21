@@ -18,6 +18,14 @@ export interface Me {
   username: string
   displayName: string
   statusText: string
+  /** アバターの URL（`/api/users/{u}/avatar?v=<版>`）。なければ null */
+  avatarUrl: string | null
+}
+
+/** プロフィールの変更（docs/api.md 2.1）。送った項目だけを変える */
+export interface ProfileChange {
+  displayName?: string
+  statusText?: string
 }
 
 export interface Credentials {
@@ -108,6 +116,8 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** JSON にして送る値 */
   body?: unknown
+  /** フォームの形（multipart/form-data）で送る値。ファイルを送るときに使う */
+  form?: FormData
 }
 
 /** API を呼ぶ。成功なら本文（204 なら undefined）、失敗なら ApiError を投げる */
@@ -117,13 +127,14 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (method !== 'GET') {
     headers['X-XSRF-TOKEN'] = await ensureCsrfToken()
   }
+  // フォームの形のときは、区切りの文字列つきの Content-Type をブラウザが付けるので、自分では決めない
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
   const response = await send(path, {
     method,
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
   })
   if (!response.ok) {
     const error = await toError(response)
@@ -152,4 +163,19 @@ export function login(input: Credentials): Promise<Me> {
 
 export function logout(): Promise<void> {
   return request<void>('/api/auth/logout', { method: 'POST' })
+}
+
+export function updateProfile(change: ProfileChange): Promise<Me> {
+  return request<Me>('/api/me', { method: 'PATCH', body: change })
+}
+
+/** アバターを送る。項目の名前は file（docs/api.md 2.1） */
+export function uploadAvatar(file: File): Promise<Me> {
+  const form = new FormData()
+  form.append('file', file)
+  return request<Me>('/api/me/avatar', { method: 'PUT', form })
+}
+
+export function removeAvatar(): Promise<Me> {
+  return request<Me>('/api/me/avatar', { method: 'DELETE' })
 }

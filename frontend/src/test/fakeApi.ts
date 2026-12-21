@@ -37,7 +37,8 @@ export function fakeApi() {
   const fetchMock = vi.fn<typeof fetch>(async (input, init = {}) => {
     const method = (init.method ?? 'GET').toUpperCase()
     const path = String(input)
-    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+    // JSON はほどいて残し、フォームの形（ファイルを送るとき）はそのまま残す
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : (init.body ?? undefined)
     const call = { method, path, headers: new Headers(init.headers), body }
     calls.push(call)
     const handler = handlers.get(`${method} ${path}`)

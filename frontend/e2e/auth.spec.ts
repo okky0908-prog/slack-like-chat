@@ -1,12 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { newUsername, PASSWORD } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
-
-/** テストごとに重ならないユーザーID（4〜20文字の小文字・数字） */
-function newUsername() {
-  return `e2e${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`
-}
-
-const PASSWORD = 'correct horse'
 
 async function submit(page: Page, username: string, password: string, button: string) {
   await page.getByLabel('ユーザーID').fill(username)

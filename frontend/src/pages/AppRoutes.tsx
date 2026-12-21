@@ -4,6 +4,7 @@ import { useSignOutOnUnauthorized } from '../lib/auth'
 import { HomePage } from './HomePage'
 import { LoginPage } from './LoginPage'
 import { NotFoundPage } from './NotFoundPage'
+import { ProfilePage } from './ProfilePage'
 import { SignupPage } from './SignupPage'
 
 /** 画面の一覧と URL（docs/screens.md 2章） */
@@ -17,6 +18,7 @@ export function AppRoutes() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/settings/profile" element={<ProfilePage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

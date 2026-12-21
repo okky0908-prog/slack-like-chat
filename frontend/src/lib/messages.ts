@@ -17,11 +17,35 @@ const FIELD_MESSAGES: Record<string, Record<string, string>> = {
     TOO_LONG: 'パスワードは72文字以内にしてください',
     TOO_MANY_BYTES: 'パスワードが長すぎます。全角の文字は1文字を3文字分として、72文字分までです',
   },
+  displayName: {
+    REQUIRED: '表示名を入れてください',
+    TOO_LONG: '表示名は30文字以内にしてください',
+    INVALID_FORMAT: '表示名に改行や、文字の向きを変える記号は使えません',
+  },
+  statusText: {
+    TOO_LONG: 'ステータスは100文字以内にしてください',
+    INVALID_FORMAT: 'ステータスに改行や、文字の向きを変える記号は使えません',
+  },
+  file: {
+    REQUIRED: '画像のファイルを選んでください',
+    TOO_LARGE: 'アバターは5MB までにしてください',
+    UNSUPPORTED_TYPE: 'アバターにできるのは JPEG・PNG・WebP の画像だけです',
+  },
 }
 
 /** 項目ごとの入力の違反の文言。知らない理由（サーバーが先に足した、など）でも、何か出す */
 export function fieldErrorMessage(field: string, code: string): string {
   return FIELD_MESSAGES[field]?.[code] ?? '入力を確かめてください'
+}
+
+/** 入力の違反（400 VALIDATION_ERROR）を、項目ごとの文言にする。ほかの失敗なら空 */
+export function fieldErrorMessages(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== 'VALIDATION_ERROR') {
+    return {}
+  }
+  return Object.fromEntries(
+    error.fieldErrors.map((e) => [e.field, fieldErrorMessage(e.field, e.code)]),
+  )
 }
 
 export const NETWORK_ERROR_MESSAGE = '通信に失敗しました。もう一度お試しください'
