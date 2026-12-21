@@ -27,7 +27,9 @@ class AuthServiceTest {
     LoginAttempts attempts = mock(LoginAttempts.class);
     when(attempts.begin(anyString())).thenThrow(new RedisConnectionFailureException("down"));
     var service =
-        new AuthService(mock(UserRepository.class), NoOpPasswordEncoder.getInstance(), attempts);
+        new AuthService(
+            mock(UserRepository.class),
+            new PasswordGate(NoOpPasswordEncoder.getInstance(), attempts));
 
     assertThatThrownBy(() -> service.login("alice", "password"))
         .isInstanceOfSatisfying(
@@ -42,7 +44,8 @@ class AuthServiceTest {
     LoginAttempts attempts = mock(LoginAttempts.class);
     when(attempts.begin("alice")).thenReturn(new Attempt(true, Duration.ZERO, 1));
     doThrow(new RedisConnectionFailureException("down")).when(attempts).succeeded("alice");
-    var service = new AuthService(users, NoOpPasswordEncoder.getInstance(), attempts);
+    var service =
+        new AuthService(users, new PasswordGate(NoOpPasswordEncoder.getInstance(), attempts));
 
     assertThat(service.login("alice", "password")).isEqualTo(7);
   }

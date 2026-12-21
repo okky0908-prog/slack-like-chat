@@ -1,7 +1,9 @@
 package com.okimoto.chat.auth.repository;
 
 import static com.okimoto.chat.jooq.Tables.USERS;
+import static org.jooq.impl.DSL.currentOffsetDateTime;
 
+import com.okimoto.chat.common.repository.FileDeletionRepository;
 import java.util.Optional;
 import org.jooq.DSLContext;
 import org.jspecify.annotations.Nullable;
@@ -40,5 +42,63 @@ public class UserRepository {
         .fetchOptional(record -> new Credentials(record.value1(), record.value2()));
   }
 
+  /** パスワードの変更・退会の確かめに使う、ユーザーID とパスワードのハッシュ。退会した人・いない人は空 */
+  public Optional<Account> findAccount(long id) {
+    return db.select(USERS.USERNAME, USERS.PASSWORD_HASH)
+        .from(USERS)
+        .where(USERS.ID.eq(id).and(USERS.DELETED_AT.isNull()))
+        .fetchOptional(record -> new Account(record.value1(), record.value2()));
+  }
+
+  /**
+   * パスワードを変える
+   *
+   * @return 変えたか。退会した人・いない人なら false
+   */
+  public boolean updatePassword(long id, String passwordHash) {
+    return db.update(USERS)
+            .set(USERS.PASSWORD_HASH, passwordHash)
+            .where(USERS.ID.eq(id).and(USERS.DELETED_AT.isNull()))
+            .execute()
+        == 1;
+  }
+
+  /**
+   * 退会する（docs/database.md 3章）。行は残し、パスワードとプロフィールを消す。表示名は空にできない（1文字以上）ので、初めの値（ユーザーID）に戻す。
+   * アバターのファイルは、同じトランザクションで S3 から消す予定表に入れる
+   *
+   * @return 退会させたか。すでに退会した人・いない人なら false
+   */
+  public boolean withdraw(long id) {
+    return db.transactionResult(configuration -> {
+      DSLContext tx = configuration.dsl();
+      var current =
+          tx.select(USERS.AVATAR_KEY)
+              .from(USERS)
+              .where(USERS.ID.eq(id).and(USERS.DELETED_AT.isNull()))
+              .forUpdate()
+              .fetchOptional();
+      if (current.isEmpty()) {
+        return false;
+      }
+      String avatarKey = current.get().value1();
+      if (avatarKey != null) {
+        FileDeletionRepository.add(tx, avatarKey);
+      }
+      tx.update(USERS)
+          .set(USERS.PASSWORD_HASH, (String) null)
+          .set(USERS.DELETED_AT, currentOffsetDateTime())
+          .set(USERS.DISPLAY_NAME, USERS.USERNAME)
+          .set(USERS.STATUS_TEXT, "")
+          .set(USERS.AVATAR_KEY, (String) null)
+          .where(USERS.ID.eq(id))
+          .execute();
+      return true;
+    });
+  }
+
   public record Credentials(long id, @Nullable String passwordHash) {}
+
+  /** 退会していない人のハッシュは、必ずある（表の CHECK） */
+  public record Account(String username, String passwordHash) {}
 }

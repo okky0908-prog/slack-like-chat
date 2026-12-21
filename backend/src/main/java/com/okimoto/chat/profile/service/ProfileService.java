@@ -91,6 +91,11 @@ public class ProfileService {
     }
   }
 
+  /** DB の今の値で、キャッシュを上書きする。プロフィールの API の外で人の表を変えたとき（退会）に、確定のあとに呼ぶ */
+  public void refresh(long id) {
+    profiles.findAll(List.of(id)).forEach(this::remember);
+  }
+
   private Map<Long, Profile> readCache(Collection<Long> ids) {
     try {
       return cache.getAll(ids);
