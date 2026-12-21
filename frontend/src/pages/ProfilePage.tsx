@@ -128,6 +128,9 @@ function ProfileForm({ me }: { me: Me }) {
   })
   const fields = fieldErrorMessages(save.error)
   const formError = save.isError && Object.keys(fields).length === 0 ? errorMessage(save.error) : ''
+  // 保存したあとに書き換えたら、保存していない変更があるので、知らせを消す
+  const saved =
+    save.isSuccess && displayName === save.data.displayName && statusText === save.data.statusText
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -169,7 +172,7 @@ function ProfileForm({ me }: { me: Me }) {
           {save.isPending ? '保存中…' : '保存'}
         </button>
         {/* 保存は見て分からないので、知らせる（docs/screens.md 3.4） */}
-        {save.isSuccess && <output>保存しました</output>}
+        {saved && <output>保存しました</output>}
       </div>
     </form>
   )

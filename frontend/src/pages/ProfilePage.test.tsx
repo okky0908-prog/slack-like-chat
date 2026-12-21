@@ -74,6 +74,20 @@ describe('S-30 プロフィールの設定', () => {
     })
   })
 
+  test('保存したあとに入力を書き換えたら_保存しましたの知らせを消す', async () => {
+    const { api, user } = await openProfile()
+    api.on('PATCH /api/me', (call) => ({
+      status: 200,
+      body: { ...ME, ...(call.body as object) },
+    }))
+
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('保存しました')
+    await user.type(screen.getByLabelText('ステータス'), '！')
+
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   test('AC-F03-2 決まりの外なら_理由を項目の下に出し_入力は消さず_最初の違反の欄にフォーカスを移す', async () => {
     const { api, user } = await openProfile()
     api.on(
