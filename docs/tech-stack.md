@@ -191,7 +191,7 @@ sequenceDiagram
 | 実行環境 | Node.js | 24 |
 | DB | PostgreSQL ／ pg_bigm | 17 ／ 1.2-20250903 |
 | テスト | Vitest ／ Playwright ／ @axe-core/playwright | 5 ／ 1.65.2 ／ 4.14.1（前回の lock と同じ。axe の部品が頼る `playwright-core` は版の幅が広く、最新が入るので、`overrides` で Playwright と同じ 1.65.2 にそろえる。そろわないと、型が合わない） |
-| 手元の S3 | LocalStack | 4.14.0 |
+| S3 | AWS SDK for Java ／ 手元とテストは LocalStack | 2.61.4 ／ 4.14.0（テストは Testcontainers の LocalStack の部品。版は Spring Boot が管理する） |
 | 手元の振り分け役 | nginx | 1.30.8（安定版。2026-12-09 公開の 1.30.9 は、まだ2週間たっていない。1.30.9 は安全上の修正を含むが、手元だけで使い外に公開しないので、2週間たつのを待つ。段階0 のあとで上げる） |
 | サーバーのイメージの土台 | Amazon Corretto | 25（`amazoncorretto:25-al2023-headless`。前回と同じ） |
 | Redis | Valkey ／ Spring Session | 9.1.4（ElastiCache が対応している 9.1 の、公開から2週間たった修正版） ／ 4.2.0（Spring Boot が版を管理する） |

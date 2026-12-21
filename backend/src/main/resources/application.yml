@@ -31,12 +31,21 @@ spring:
         # 期限切れの通知（notify-keyspace-events）を、アプリから CONFIG で設定しない。
         # ElastiCache では CONFIG を使えないので、パラメータグループで Egx にする（手元とテストは、コンテナの起動の引数で渡す）
         configure-action: none
+  # アバターの送信（docs/api.md 2.1）。上限を超えたときは、項目の理由 TOO_LARGE の 400 を返す（common.controller.ApiExceptionHandler）。
+  # ファイルは 5MB ちょうどまで受け付け、本文の全体は、項目の区切りの分だけ大きくする
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   threads:
     virtual:
       # 仮想スレッドを使う（前回と同じ）
       enabled: true
 
 server:
+  tomcat:
+    # 上限を超えた本文も読み捨ててから応答する（既定の 2MB を超えると、400 を返す前に接続を切ってしまい、画面に理由を出せない）
+    max-swallow-size: 10MB
   servlet:
     session:
       cookie:
@@ -71,5 +80,17 @@ app:
   login-limit:
     max-failures: 5
     window: 15m
+  # ファイルの置き場（S3。docs/infrastructure.md 8.1）。手元は LocalStack（compose.yaml がバケットを作る）。
+  # S3_ENDPOINT は既定で空（SDK の既定の宛先と、ECS のタスクの権限を使う）。AWS で渡し忘れても LocalStack を向かないように、
+  # 手元の宛先は bootRun（build.gradle.kts）と手元の2台構成（compose.yaml）で渡す
+  storage:
+    bucket: ${S3_BUCKET:chat-local}
+    region: ${AWS_REGION:ap-northeast-1}
+    endpoint: ${S3_ENDPOINT:}
+    public-endpoint: ${S3_PUBLIC_ENDPOINT:}
+    # 署名付き URL の期限（docs/non-functional.md N-43）
+    link-ttl: 15m
+    # S3 から消す予定表（file_deletions）を片付ける間隔
+    deletion-interval: 1m
   # GET /api/health が返す版の番号（コミットの短い番号。docs/api.md 2.1）。イメージを作るときに環境変数で渡す
   version: ${APP_VERSION:dev}

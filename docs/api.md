@@ -29,7 +29,7 @@
 { "status": 400, "code": "VALIDATION_ERROR", "errors": [{ "field": "name", "code": "TOO_LONG" }], "requestId": "…" }
 ```
 
-- `errors` は項目ごとに1件。理由の `code` は `REQUIRED`（入っていない）・`TOO_SHORT`・`TOO_LONG`（文字数）・`TOO_MANY_BYTES`（パスワードの72バイト）・`INVALID_FORMAT`（使えない文字）。本文が JSON として読めないときは、`errors` のない `VALIDATION_ERROR`
+- `errors` は項目ごとに1件。理由の `code` は `REQUIRED`（入っていない）・`TOO_SHORT`・`TOO_LONG`（文字数）・`TOO_MANY_BYTES`（パスワードの72バイト）・`INVALID_FORMAT`（使えない文字）・`TOO_LARGE`（ファイルの大きさ）・`UNSUPPORTED_TYPE`（ファイルの形式）。本文が JSON として読めないときは、`errors` のない `VALIDATION_ERROR`
 - `requestId` はリクエストごとの ID。サーバーのログ（JSON の `requestId`）にも同じ値が出るので、画面で起きた失敗をログから探せる
 - Controller に届く前に断るとき（ログインなしの 401、CSRF の 403）も、同じ形で返す
 
@@ -67,7 +67,7 @@
 | `PUT /api/me/password` | パスワードの変更。ほかのブラウザをログアウトする | F-04, F-05 |
 | `GET /api/me/withdrawal` | 退会できるか。オーナーのワークスペースと、消えるチャンネルを返す | F-04 |
 | `POST /api/me/withdrawal` | 退会（今のパスワードを送る） | F-04, F-05 |
-| `GET /api/users/{u}/avatar` | アバターの画像へ転送する（同じワークスペースの人だけ） | F-03 |
+| `GET /api/users/{u}/avatar` | アバターの画像へ転送する（同じワークスペースの人だけ。ワークスペースができる段階1 の7本目までは、本人だけ） | F-03 |
 
 ログインしたら、セッションの ID を作り直す（ほかの人が用意した ID を使わせる攻撃を防ぐため）。前のログインの状態が残っていれば、ID を付け替えずに消してから新しく作る。付け替えだと、前のログインでつないだ WebSocket が古い ID のまま残り、あとでログアウトしても閉じられないため（前のログインの WebSocket は `4401` で閉じる）。
 
@@ -76,8 +76,13 @@
 | 登録 | `{"username", "password"}` | 201 と自分の情報。入力が決まりの外なら 400、使われているユーザーID なら 409 `USERNAME_TAKEN` |
 | ログイン | `{"username", "password"}`（ユーザーID の大文字・小文字は問わない） | 200 と自分の情報。違えば 401 `BAD_CREDENTIALS`（どちらが違うか、登録があるかは教えない）。止めていれば 429 `LOGIN_LOCKED` と `Retry-After`（[Redis の設計 4章](redis.md#4-ログイン試行の制限f-05)）。失敗の回数を数えられなければ 503 `UNAVAILABLE` |
 | ログアウト | なし | 204 |
-| 自分の情報 | なし | `{"id", "username", "displayName", "statusText"}`。アバターは段階1 の5本目で足す |
+| 自分の情報 | なし | `{"id", "username", "displayName", "statusText", "avatarUrl"}`。`avatarUrl` はアバターの URL（`/api/users/{u}/avatar?v=<版>`）で、なければ `null` |
 | プロフィールの変更 | `{"displayName", "statusText"}`。送った項目だけを変える | 200 と自分の情報。決まりの外なら 400（項目ごとの理由）で、どちらも変えない |
+| アバターを送る | `multipart/form-data` の項目 `file`（5MB まで） | 200 と自分の情報。中身で形式を確かめ、だめなら 400（項目 `file` の理由は `REQUIRED`・`TOO_LARGE`・`UNSUPPORTED_TYPE`）で変えない。S3 に置けなければ 503 `UNAVAILABLE` |
+| アバターを外す | なし | 200 と自分の情報 |
+| アバターを見る | なし | 302 で、15分だけ有効な S3 の URL へ転送する。`Cache-Control: private, max-age=600` で、ブラウザは転送先を10分使い回す。見られない人・ない人は 404 `NOT_FOUND` |
+
+アバターは、差し替えるたびに置き場所（`avatars/{u}/<乱数>`）を変え、その乱数を版として URL に入れる。同じ URL のままだと、ブラウザが古い画像を使い続けるため。前のファイルは、DB を変えるのと同じトランザクションで S3 から消す予定表（[DB 設計 3章](database.md) `file_deletions`）に入れ、1分ごとの片付けで消す。
 
 CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持っていなければ受け取れる。画面は、最初に開いたときの `GET /api/me` で受け取ってから、登録・ログインを送る。
 

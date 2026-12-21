@@ -77,13 +77,18 @@ public class ProfileService {
         profiles
             .update(id, displayName, statusText)
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+    remember(updated);
+    return updated;
+  }
+
+  /** DB で変えたあとの値で、キャッシュを上書きする。DB の確定のあとに呼ぶ（docs/redis.md 6.2） */
+  public void remember(Profile changed) {
     try {
-      cache.put(updated);
+      cache.put(changed);
     } catch (DataAccessException e) {
       // DB は変わっている。キャッシュの古い値は、期限の10分で消える
       log.warn("変えたプロフィールをキャッシュに書けなかった", e);
     }
-    return updated;
   }
 
   private Map<Long, Profile> readCache(Collection<Long> ids) {

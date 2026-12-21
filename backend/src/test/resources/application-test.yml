@@ -18,3 +18,8 @@ app:
   websocket:
     # テストの STOMP の画面（support/StompTestClient）が送る接続元
     allowed-origins: http://localhost:5173
+  storage:
+    # S3 は Testcontainers の LocalStack を使う（support/TestcontainersConfiguration が上書きする）
+    endpoint: http://testcontainers-not-imported.invalid:4566
+    # 片付けの定期処理は、テストでは動かさない（テストが直接 FileDeletions.runOnce を呼ぶ。途中で行が消えて結果が揺れないように）
+    deletion-interval: 1d

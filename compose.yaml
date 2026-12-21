@@ -13,6 +13,9 @@ x-api: &api
   environment:
     DB_HOST: postgres
     REDIS_HOST: valkey
+    # サーバーからは localstack、ブラウザ（署名付き URL）からは localhost の名前で見える
+    S3_ENDPOINT: http://localstack:4566
+    S3_PUBLIC_ENDPOINT: http://localhost:4566
     APP_VERSION: local
     # ログを JSON で出す（AWS と同じ。docs/infrastructure.md 5章）
     LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
@@ -20,6 +23,8 @@ x-api: &api
     postgres:
       condition: service_healthy
     valkey:
+      condition: service_healthy
+    localstack:
       condition: service_healthy
   healthcheck:
     test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/health"]
@@ -59,15 +64,18 @@ services:
       retries: 10
 
   # S3 の代わり（アバター・添付の置き場）。2026.03.0 以降は起動に LocalStack のアカウントが要るので、
-  # 要らない最後の版 4.14.0 に固定する（前回と同じ。docs/tech-stack.md 9章）。バケットは、使い始める段階1 で作る
+  # 要らない最後の版 4.14.0 に固定する（前回と同じ。docs/tech-stack.md 9章）。
+  # 止めると中身が消えるので、起動のたびにバケットを作る（localstack/ready.d）。バケットができてから準備ができたとみなす
   localstack:
     image: localstack/localstack:4.14.0
     environment:
       SERVICES: s3
     ports:
       - "4566:4566"
+    volumes:
+      - ./localstack/ready.d:/etc/localstack/init/ready.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health"]
+      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket chat-local"]
       interval: 5s
       timeout: 5s
       retries: 20
