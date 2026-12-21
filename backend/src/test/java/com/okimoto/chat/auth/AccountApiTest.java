@@ -264,6 +264,17 @@ class AccountApiTest {
   }
 
   @Test
+  void AC_F04_5_ログインが残りキャッシュが古いままでも_退会した人の自分の情報は401() {
+    // 退会でログインもキャッシュも直せなかった（Valkey に書けなかった）ときと同じ状態を作る
+    User user = signedUp();
+    long id = userId(user.browser());
+    profiles.profile(id);
+    db.execute("update users set deleted_at = now(), password_hash = null where id = ?", id);
+
+    assertThat(user.browser().get("/api/me").status()).isEqualTo(401);
+  }
+
+  @Test
   void AC_F04_3_パスワードが違うと_400で断り_退会しない() {
     User user = signedUp();
 

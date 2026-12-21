@@ -79,7 +79,7 @@ public class AccountService {
   /**
    * 退会する。プロフィールのキャッシュを退会した人として上書きし、すべてのログインを消す（AC-F04-5）
    *
-   * <p>ログインを消せなくても、退会は DB で確定しているので成功にする。残ったログインでは、自分の情報が 401 になり使えない
+   * <p>ログインやキャッシュを直せなくても、退会は DB で確定しているので成功にする。残ったログインでは、自分の情報が 401 になり使えない （自分の情報は、退会したかを DB で見る）
    *
    * @throws ApiException 入力が決まりの外（400）。パスワードが違う（400 {@code WRONG_PASSWORD}）。止めている（429 {@code
    *     LOGIN_LOCKED}）。失敗の回数を数えられない（503 {@code UNAVAILABLE}）。すでに退会した（401）
@@ -93,11 +93,17 @@ public class AccountService {
     if (!users.withdraw(userId)) {
       throw unauthenticated();
     }
-    profiles.refresh(userId);
+    // ログインを先に消す（使えなくすることが先。キャッシュは表示のためのもの）
     try {
       sessions.deleteAll(userId);
     } catch (DataAccessException e) {
       log.error("退会したが、ログインを消せなかった", e);
+    }
+    try {
+      profiles.refresh(userId);
+    } catch (DataAccessException e) {
+      // 退会は確定している。ほかの人の画面の名前は、キャッシュの期限（10分）まで退会前のまま出る
+      log.warn("退会したが、プロフィールのキャッシュを直せなかった", e);
     }
   }
 

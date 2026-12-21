@@ -19,6 +19,7 @@ import com.okimoto.chat.profile.service.ProfileService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 
 /** パスワードの変更と退会のうち、本物の DB・Valkey では起こしにくい場合（Valkey が途中で使えない、同時に退会した） */
@@ -86,6 +87,14 @@ class AccountServiceTest {
 
     assertThatCode(() -> service.withdraw(7, "correct horse")).doesNotThrowAnyException();
     verify(profiles).refresh(7);
+  }
+
+  @Test
+  void 退会したあとに_キャッシュを直せなくても_ログインを消して成功にする() {
+    doThrow(new DataAccessResourceFailureException("db down")).when(profiles).refresh(7);
+
+    assertThatCode(() -> service.withdraw(7, "correct horse")).doesNotThrowAnyException();
+    verify(sessions).deleteAll(7);
   }
 
   @Test

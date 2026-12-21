@@ -23,8 +23,9 @@ public class MeController {
 
   @GetMapping("/api/me")
   MeResponse me(Authentication authentication) {
+    // 退会したかは DB で見る（キャッシュが古いままでも、退会した人を通さない）。画面を開くたびの1回なので、DB で足りる
     return profiles
-        .profile(userId(authentication))
+        .current(userId(authentication))
         .filter(profile -> !profile.deleted())
         .map(MeResponse::of)
         .orElseThrow(MeController::unauthenticated);

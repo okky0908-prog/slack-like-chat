@@ -62,6 +62,13 @@ public class ProfileService {
   }
 
   /**
+   * キャッシュを通さずに、DB の今の値を読む。退会したかを確かめるとき（自分の情報）に使う。 退会でキャッシュを直せなかった（Valkey に書けなかった）ときも、退会した人を通さないため
+   */
+  public Optional<Profile> current(long id) {
+    return profiles.findAll(List.of(id)).stream().findFirst();
+  }
+
+  /**
    * 送った項目（null でないもの）だけを変える
    *
    * @throws ApiException 入力が決まりの外（400）。いない人・退会した人（401 {@code UNAUTHENTICATED}）
