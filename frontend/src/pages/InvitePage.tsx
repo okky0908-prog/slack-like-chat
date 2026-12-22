@@ -56,12 +56,14 @@ export function InvitePage() {
   if (isNotFound(invite.error) || isNotFound(join.error)) {
     return <Unusable />
   }
-  if (invite.isError) {
+  // 自分の情報か招待を読めなかった（401 のほか）。自分の情報を読めないままでは、参加する・ログインして参加のどちらを出すか決められない
+  const failed = me.isError ? me : invite.isError ? invite : null
+  if (failed) {
     return (
       <AuthLayout title={TITLE}>
-        <p role="alert">{errorMessage(invite.error)}</p>
+        <p role="alert">{errorMessage(failed.error)}</p>
         <div>
-          <button type="button" className="button" onClick={() => void invite.refetch()}>
+          <button type="button" className="button" onClick={() => void failed.refetch()}>
             もう一度試す
           </button>
         </div>

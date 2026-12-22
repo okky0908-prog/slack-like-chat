@@ -409,6 +409,10 @@ describe('S-31 退会', () => {
       await withdrawalSection().findByRole('button', { name: 'もう一度試す' }),
     ).toBeInTheDocument()
     expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeDisabled()
+    // 一覧を出せないので、断られた理由をボタンの上に出す
+    expect(withdrawalSection().getByRole('alert')).toHaveTextContent(
+      'オーナーのワークスペースがあるため、退会できませんでした',
+    )
   })
 
   test('退会の前の確認を読めなければ_理由ともう一度試すを出し_それまで退会のボタンを押せない', async () => {

@@ -89,6 +89,21 @@ describe('S-03 招待', () => {
     expect(screen.queryByRole('link', { name: 'ログインして参加' })).toBeNull()
   })
 
+  test('自分の情報を読めなければ_理由ともう一度試すを出し_ログインして参加は出さない', async () => {
+    let fail = true
+    fakeApi()
+      .on('GET /api/me', () => (fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: ALICE }))
+      .on('GET /api/invites/abc', { status: 200, body: { ...PREVIEW, joined: false } })
+    const { user } = renderApp('/invite/abc')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('しばらくしてからやり直してください')
+    expect(screen.queryByRole('link', { name: 'ログインして参加' })).toBeNull()
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'もう一度試す' }))
+
+    expect(await screen.findByRole('button', { name: '参加する' })).toBeInTheDocument()
+  })
+
   test('参加したあとにアプリの中で同じリンクを開き直しても_古い参加するを出さない', async () => {
     let joined = false
     fakeApi()

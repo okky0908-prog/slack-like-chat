@@ -211,9 +211,13 @@ function WithdrawalForm() {
     },
   })
   const fields = confirmFieldErrors(leave.error, 'password')
-  // オーナーのままで断られたときの理由は、読み直した確認の一覧と一緒に出す
+  // オーナーのままで断られたときの理由は、読み直した確認の一覧と一緒に出す。一覧を出せない（読み直しに失敗した）ときだけ、ボタンの上に出す
   const ownerRefused = leave.error instanceof ApiError && leave.error.code === 'OWNER_MUST_TRANSFER'
-  const formError = ownerRefused ? '' : formErrorOf(leave.error, 'password')
+  const formError = ownerRefused
+    ? check.isError
+      ? 'オーナーのワークスペースがあるため、退会できませんでした'
+      : ''
+    : formErrorOf(leave.error, 'password')
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
