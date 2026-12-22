@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { signUp } from './support/accounts.ts'
+import { openFromMeMenu, signUp } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
 
 /** 1×1 の PNG。後ろに付けた余りは、ブラウザが読み飛ばす */
@@ -21,9 +21,7 @@ test('S-30 プロフィールの設定の画面は_axeの違反がなく_幅320p
   page,
 }) => {
   await signUp(page)
-  await page.getByRole('link', { name: 'プロフィールの設定' }).click()
-
-  await expect(page.getByRole('heading', { level: 1, name: 'プロフィールの設定' })).toBeVisible()
+  await openFromMeMenu(page, 'プロフィールの設定')
   await expectAccessibleScreen(page)
 })
 

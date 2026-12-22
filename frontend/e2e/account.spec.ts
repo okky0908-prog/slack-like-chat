@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PASSWORD, signUp } from './support/accounts.ts'
+import { expectNoWorkspace, openFromMeMenu, PASSWORD, signUp } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
 
 const NEW_PASSWORD = 'battery staple'
 
 async function openAccount(page: Page) {
-  await page.getByRole('link', { name: 'アカウントの設定' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'アカウントの設定' })).toBeVisible()
+  await openFromMeMenu(page, 'アカウントの設定')
 }
 
 function section(page: Page, name: string) {
@@ -44,7 +43,7 @@ test('AC-F04-1 AC-F04-2 AC-F04-3 パスワードを変えると_ほかのブラ�
   const other = await browser.newContext()
   const otherPage = await other.newPage()
   await logIn(otherPage, username, PASSWORD)
-  await expect(otherPage.getByText(`${username} さんでログインしています`)).toBeVisible()
+  await expectNoWorkspace(otherPage)
 
   await openAccount(page)
   const form = section(page, 'パスワードの変更')
@@ -69,7 +68,7 @@ test('AC-F04-1 AC-F04-2 AC-F04-3 パスワードを変えると_ほかのブラ�
   await logIn(otherPage, username, PASSWORD)
   await expect(otherPage.getByRole('alert')).toHaveText('ユーザーID かパスワードが違います')
   await logIn(otherPage, username, NEW_PASSWORD)
-  await expect(otherPage.getByText(`${username} さんでログインしています`)).toBeVisible()
+  await expectNoWorkspace(otherPage)
   await other.close()
 })
 

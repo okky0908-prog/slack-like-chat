@@ -31,14 +31,26 @@ export function useMe() {
   return useQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: Infinity })
 }
 
+/**
+ * 人ごとの情報（ワークスペースの一覧など）のキャッシュを消す。同じブラウザで別の人がログインしたときに、前の人のものを見せないため。
+ * 自分の情報と、ログアウトの理由は残す（呼ぶ側が入れ替える）
+ */
+function forgetUserData(queryClient: QueryClient) {
+  queryClient.removeQueries({
+    predicate: (query) => query.queryKey[0] !== ME_KEY[0] && query.queryKey[0] !== SIGN_OUT_KEY[0],
+  })
+}
+
 /** ログイン・登録したときに、自分の情報を入れ替える */
 export function setMe(queryClient: QueryClient, me: Me) {
+  forgetUserData(queryClient)
   queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, null)
   queryClient.setQueryData(ME_KEY, me)
 }
 
 /** ログアウトの状態にする。理由は、S-01 の案内と戻り先に使う */
 export function signOut(queryClient: QueryClient, reason: SignOutReason) {
+  forgetUserData(queryClient)
   queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, reason)
   queryClient.setQueryData(ME_KEY, null)
 }

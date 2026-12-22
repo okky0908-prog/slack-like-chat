@@ -1,0 +1,10 @@
+.meButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}

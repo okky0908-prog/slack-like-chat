@@ -33,6 +33,15 @@ export interface PasswordChange {
   newPassword: string
 }
 
+/** 参加しているワークスペース（docs/api.md 2.2） */
+export interface Workspace {
+  id: number
+  name: string
+  role: 'owner' | 'member'
+  /** `#general` の会話の ID。開いたことのないワークスペースでは、ここを開く */
+  generalChannelId: number
+}
+
 export interface Credentials {
   username: string
   password: string
@@ -193,4 +202,14 @@ export function changePassword(change: PasswordChange): Promise<void> {
 /** 退会する。このブラウザのログインも消える */
 export function withdraw(password: string): Promise<void> {
   return request<void>('/api/me/withdrawal', { method: 'POST', body: { password } })
+}
+
+/** 参加しているワークスペース。参加した順 */
+export function listWorkspaces(): Promise<Workspace[]> {
+  return request<Workspace[]>('/api/workspaces')
+}
+
+/** ワークスペースを作る。作った人がオーナーになり、`#general` に入る */
+export function createWorkspace(name: string): Promise<Workspace> {
+  return request<Workspace>('/api/workspaces', { method: 'POST', body: { name } })
 }

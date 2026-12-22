@@ -276,12 +276,15 @@ describe('S-30 アバター', () => {
   })
 })
 
-describe('仮のトップから', () => {
-  test('プロフィールの設定へ移れる', async () => {
-    fakeApi().on('GET /api/me', { status: 200, body: ME })
+describe('S-10 から', () => {
+  test('自分のメニューからプロフィールの設定へ移れる', async () => {
+    fakeApi()
+      .on('GET /api/me', { status: 200, body: ME })
+      .on('GET /api/workspaces', { status: 200, body: [] })
     const { user } = renderApp('/')
 
-    await user.click(await screen.findByRole('link', { name: 'プロフィールの設定' }))
+    await user.click(await screen.findByRole('button', { name: /自分のメニュー/ }))
+    await user.click(screen.getByRole('link', { name: 'プロフィールの設定' }))
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'プロフィールの設定' }),

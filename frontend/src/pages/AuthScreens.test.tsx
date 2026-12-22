@@ -15,6 +15,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** 偽のサーバー。ログインのあとに開く S-10 のため、参加しているワークスペースを空にしておく */
+function api() {
+  return fakeApi().on('GET /api/workspaces', { status: 200, body: [] })
+}
+
+function findNoWorkspace() {
+  return screen.findByRole('heading', { level: 1, name: 'ワークスペースがありません' })
+}
+
 async function fillLogin(user: ReturnType<typeof renderApp>['user'], password = 'secret123') {
   await user.type(await screen.findByLabelText('ユーザーID'), 'alice')
   await user.type(screen.getByLabelText('パスワード'), password)
@@ -23,7 +32,7 @@ async function fillLogin(user: ReturnType<typeof renderApp>['user'], password = 
 
 describe('ログインが要る画面の守り', () => {
   test('読み込み中は_そのことを示す', () => {
-    fakeApi().on('GET /api/me', () => new Promise<never>(() => {}))
+    api().on('GET /api/me', () => new Promise<never>(() => {}))
     renderApp('/')
 
     expect(screen.getByRole('status')).toHaveTextContent('読み込み中')
@@ -31,7 +40,7 @@ describe('ログインが要る画面の守り', () => {
 
   test('ログインしていなければS-01へ移り_ログインすると元の画面に戻る', async () => {
     let loggedIn = false
-    fakeApi()
+    api()
       .on('GET /api/me', () =>
         loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
       )
@@ -46,13 +55,13 @@ describe('ログインが要る画面の守り', () => {
     expect(screen.queryByText('ログインが切れました。もう一度ログインしてください')).toBeNull()
     await fillLogin(user)
 
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/?tab=a')
   })
 
   test('AC-F02-4 途中でログインが切れたらS-01へ移り_ログインすると元の画面に戻る', async () => {
     let loggedIn = true
-    fakeApi()
+    api()
       .on('GET /api/me', () =>
         loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
       )
@@ -62,7 +71,7 @@ describe('ログインが要る画面の守り', () => {
         return { status: 200, body: ME }
       })
     const { user } = renderApp('/?tab=b')
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
 
     // 別のブラウザでパスワードを変えた・期限が切れた、などで、使っている途中の API が 401 になる
     loggedIn = false
@@ -73,20 +82,20 @@ describe('ログインが要る画面の守り', () => {
       screen.getByText('ログインが切れました。もう一度ログインしてください'),
     ).toBeInTheDocument()
     await fillLogin(user)
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/?tab=b')
   })
 
   test('ログインが切れた案内は_見張る人のいないキャッシュが消されたあとに描き直しても消えない', async () => {
     // 見張る人のいないキャッシュは、決まった時間（既定は5分）で消される。待たずに確かめるため、その時間を0にする
     let loggedIn = true
-    fakeApi()
+    api()
       .on('GET /api/me', () =>
         loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
       )
       .on('GET /api/something', problem(401, 'UNAUTHENTICATED'))
     const { user, queryClient } = renderApp('/', { gcTime: 0 })
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
     loggedIn = false
     await request('/api/something').catch(() => {})
     expect(
@@ -106,30 +115,28 @@ describe('ログインが要る画面の守り', () => {
     ).toBeInTheDocument()
   })
 
-  test('ログイン済みでS-01とS-02を開いたら_トップへ移る', async () => {
-    fakeApi().on('GET /api/me', { status: 200, body: ME })
+  test('ログイン済みでS-01とS-02を開いたら_トップ（参加しているものがなければS-10）へ移る', async () => {
+    api().on('GET /api/me', { status: 200, body: ME })
     renderApp('/signup')
 
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
   })
 
   test('自分の情報を読めなければ_もう一度試せる', async () => {
     let fail = true
-    fakeApi().on('GET /api/me', () =>
-      fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: ME },
-    )
+    api().on('GET /api/me', () => (fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: ME }))
     const { user } = renderApp('/')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('しばらくしてからやり直してください')
     fail = false
     await user.click(screen.getByRole('button', { name: 'もう一度試す' }))
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
   })
 })
 
 describe('S-01 ログイン', () => {
   test('AC-F02-2 違えば_どちらが違うかを教えずに知らせる', async () => {
-    fakeApi()
+    api()
       .on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
       .on('POST /api/auth/login', problem(401, 'BAD_CREDENTIALS'))
     const { user } = renderApp('/login')
@@ -143,7 +150,7 @@ describe('S-01 ログイン', () => {
   })
 
   test('AC-F05-2 止まっていれば_あとどのくらいで試せるかを出す', async () => {
-    fakeApi()
+    api()
       .on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
       .on('POST /api/auth/login', {
         ...problem(429, 'LOGIN_LOCKED'),
@@ -157,7 +164,7 @@ describe('S-01 ログイン', () => {
   })
 
   test('送っている間は_ボタンを押せない', async () => {
-    fakeApi()
+    api()
       .on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
       .on('POST /api/auth/login', () => new Promise<never>(() => {}))
     const { user } = renderApp('/login')
@@ -168,7 +175,7 @@ describe('S-01 ログイン', () => {
   })
 
   test('パスワードの表示と非表示を切り替えられる', async () => {
-    fakeApi().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
+    api().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
     const { user } = renderApp('/login')
     const password = await screen.findByLabelText('パスワード')
     expect(password).toHaveAttribute('type', 'password')
@@ -183,7 +190,7 @@ describe('S-01 ログイン', () => {
   })
 
   test('S-02との行き来で_戻り先を覚えておく', async () => {
-    fakeApi().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
+    api().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
     const { user } = renderApp('/login?next=%2Fw%2F1')
 
     await user.click(await screen.findByRole('link', { name: '新規登録' }))
@@ -196,7 +203,7 @@ describe('S-01 ログイン', () => {
 
   test('外のサイトの戻り先は使わず_トップへ移る', async () => {
     let loggedIn = false
-    fakeApi()
+    api()
       .on('GET /api/me', () =>
         loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
       )
@@ -208,14 +215,14 @@ describe('S-01 ログイン', () => {
 
     await fillLogin(user)
 
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
+    expect(await findNoWorkspace()).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
   })
 })
 
 describe('S-02 新規登録', () => {
   test('AC-F01-2 決まりの外なら_項目ごとに理由を出す', async () => {
-    fakeApi()
+    api()
       .on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
       .on(
         'POST /api/auth/signup',
@@ -244,7 +251,7 @@ describe('S-02 新規登録', () => {
   })
 
   test('AC-F01-3 使われているユーザーIDなら_そのことを出す', async () => {
-    fakeApi()
+    api()
       .on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
       .on('POST /api/auth/signup', problem(409, 'USERNAME_TAKEN'))
     const { user } = renderApp('/signup')
@@ -258,7 +265,7 @@ describe('S-02 新規登録', () => {
 
   test('AC-F01-1 登録すると_ログインした状態でトップへ移る', async () => {
     let loggedIn = false
-    const api = fakeApi()
+    const server = api()
       .on('GET /api/me', () =>
         loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
       )
@@ -272,15 +279,15 @@ describe('S-02 新規登録', () => {
     await user.type(screen.getByLabelText('パスワード'), 'secret123')
     await user.click(screen.getByRole('button', { name: '登録' }))
 
-    expect(await screen.findByText('アリス さんでログインしています')).toBeInTheDocument()
-    expect(api.calls.find((c) => c.path === '/api/auth/signup')?.body).toEqual({
+    expect(await findNoWorkspace()).toBeInTheDocument()
+    expect(server.calls.find((c) => c.path === '/api/auth/signup')?.body).toEqual({
       username: 'alice',
       password: 'secret123',
     })
   })
 
   test('あとから変えられないことと_忘れても再設定できないことを示す', async () => {
-    fakeApi().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
+    api().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
     renderApp('/signup')
 
     expect(await screen.findByLabelText('ユーザーID')).toHaveAccessibleDescription(
@@ -292,7 +299,7 @@ describe('S-02 新規登録', () => {
   })
 
   test('通信に失敗したら_そのことを出す', async () => {
-    fakeApi().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
+    api().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
     const { user } = renderApp('/signup')
     await screen.findByLabelText('ユーザーID')
     vi.stubGlobal(
@@ -308,24 +315,8 @@ describe('S-02 新規登録', () => {
   })
 })
 
-describe('トップ（仮）', () => {
-  test('プロフィールとアカウントの設定へのリンクを出す', async () => {
-    fakeApi().on('GET /api/me', { status: 200, body: ME })
-    renderApp('/')
-
-    expect(await screen.findByRole('link', { name: 'プロフィールの設定' })).toHaveAttribute(
-      'href',
-      '/settings/profile',
-    )
-    expect(screen.getByRole('link', { name: 'アカウントの設定' })).toHaveAttribute(
-      'href',
-      '/settings/account',
-    )
-  })
-})
-
 test('S-90 知らないURLは_見つからないことと_トップへのリンクを出す', async () => {
-  fakeApi().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
+  api().on('GET /api/me', problem(401, 'UNAUTHENTICATED'))
   renderApp('/no/such/page')
 
   expect(

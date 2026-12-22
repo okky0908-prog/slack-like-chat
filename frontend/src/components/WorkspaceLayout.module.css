@@ -1,0 +1,108 @@
+/* ワークスペースの枠（モックアップの .ws・.sidebar。色はサイドバーの決まりから写した。文字は 4.5:1 以上） */
+.frame {
+  --side-bg: #1f2a44;
+  --side-hover: #2a3755;
+  --side-text: #c9d0de;
+  --side-strong: #ffffff;
+  --side-active: #2b5ce6;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.sidebar {
+  background: var(--side-bg);
+  color: var(--side-text);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  padding: var(--space-3);
+  border-bottom: 1px solid #34405c;
+}
+
+.switcher,
+.meButton {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--side-strong);
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.switcher {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.switcher:hover,
+.meButton:hover {
+  background: var(--side-hover);
+}
+
+.nav {
+  flex: 1;
+  padding: var(--space-2) 0;
+}
+
+.sectionTitle {
+  font-size: 13px;
+  font-weight: 600;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-2);
+}
+
+.item {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  color: var(--side-text);
+  text-decoration: none;
+}
+
+.item:hover {
+  background: var(--side-hover);
+}
+
+.item[aria-current='page'] {
+  background: var(--side-active);
+  color: #fff;
+}
+
+.foot {
+  border-top: 1px solid #34405c;
+  padding: var(--space-2);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 640px 未満は、サイドバーを本体の上に並べる（開け閉めする形は15本目） */
+@media (width < 640px) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .nav {
+    flex: none;
+  }
+}
