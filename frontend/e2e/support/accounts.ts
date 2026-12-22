@@ -14,6 +14,20 @@ export async function signUp(page: Page): Promise<string> {
   await page.getByLabel('ユーザーID').fill(username)
   await page.getByLabel('パスワード', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: '登録', exact: true }).click()
-  await expect(page.getByText(`${username} さんでログインしています`)).toBeVisible()
+  await expectNoWorkspace(page)
   return username
+}
+
+/** ログインしたあとの S-10（参加しているワークスペースがない人のトップ）が出るまで待つ */
+export async function expectNoWorkspace(page: Page) {
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'ワークスペースがありません' }),
+  ).toBeVisible()
+}
+
+/** 自分のメニュー（S-10 とワークスペースの枠にある）を開き、設定の画面へのリンクを押す */
+export async function openFromMeMenu(page: Page, link: 'プロフィールの設定' | 'アカウントの設定') {
+  await page.getByRole('button', { name: /自分のメニュー/ }).click()
+  await page.getByRole('link', { name: link }).click()
+  await expect(page.getByRole('heading', { level: 1, name: link })).toBeVisible()
 }

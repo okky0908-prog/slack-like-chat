@@ -7,6 +7,7 @@ import { LoginPage } from './LoginPage'
 import { NotFoundPage } from './NotFoundPage'
 import { ProfilePage } from './ProfilePage'
 import { SignupPage } from './SignupPage'
+import { ChannelPage, WorkspaceIndexPage } from './WorkspacePages'
 
 /** 画面の一覧と URL（docs/screens.md 2章） */
 export function AppRoutes() {
@@ -19,6 +20,8 @@ export function AppRoutes() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/w/:workspaceId" element={<WorkspaceIndexPage />} />
+        <Route path="/w/:workspaceId/c/:channelId" element={<ChannelPage />} />
         <Route path="/settings/profile" element={<ProfilePage />} />
         <Route path="/settings/account" element={<AccountPage />} />
       </Route>

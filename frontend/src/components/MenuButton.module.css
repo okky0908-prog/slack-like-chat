@@ -1,0 +1,61 @@
+.root {
+  position: relative;
+}
+
+.list {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  top: calc(100% + var(--space-1));
+  min-width: 100%;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 2 * var(--space-2)));
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+
+.above {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
+
+.list a,
+.list button {
+  display: block;
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.list a:hover,
+.list button:hover {
+  background: var(--bg-soft);
+}
+
+.list [aria-current='page'] {
+  font-weight: 700;
+}
+
+.labelText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.error {
+  color: var(--danger);
+  padding: 0 var(--space-2);
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newUsername, PASSWORD } from './support/accounts.ts'
+import { expectNoWorkspace, newUsername, openFromMeMenu, PASSWORD } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
 
 async function submit(page: Page, username: string, password: string, button: string) {
@@ -37,21 +37,21 @@ test('AC-F01-1 AC-F02-1 AC-F02-3 登録してログアウトし_もう一度ロ�
   // 画面が切り替わる前に入力すると、ログインの画面の同じ名前の欄に入ってしまう
   await expect(page.getByRole('heading', { level: 1, name: '新規登録' })).toBeVisible()
   await submit(page, username, PASSWORD, '登録')
-  await expect(page.getByText(`${username} さんでログインしています`)).toBeVisible()
+  await expectNoWorkspace(page)
   await expect(page).toHaveURL(/\/\?from=e2e$/)
 
-  await page.getByRole('link', { name: 'アカウントの設定' }).click()
+  await openFromMeMenu(page, 'アカウントの設定')
   await page.getByRole('button', { name: 'ログアウト' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'ログイン' })).toBeVisible()
 
   await submit(page, username, 'wrong password', 'ログイン')
   await expect(page.getByRole('alert')).toHaveText('ユーザーID かパスワードが違います')
   await submit(page, username.toUpperCase(), PASSWORD, 'ログイン')
-  await expect(page.getByText(`${username} さんでログインしています`)).toBeVisible()
+  await expectNoWorkspace(page)
 
   // ブラウザを開き直しても続く（Cookie が残る）
   await page.reload()
-  await expect(page.getByText(`${username} さんでログインしています`)).toBeVisible()
+  await expectNoWorkspace(page)
 })
 
 test('S-90 知らないURLは_見つからない画面になる', async ({ page }) => {
