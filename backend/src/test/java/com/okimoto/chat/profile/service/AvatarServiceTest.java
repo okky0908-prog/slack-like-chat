@@ -63,6 +63,12 @@ class AvatarServiceTest {
   }
 
   @Test
+  void ファイルがなければ_S3にもDBにも行かずに400() {
+    assertCode(() -> service.upload(7, null), "VALIDATION_ERROR");
+    verify(storage, never()).put(anyString(), any(), anyString());
+  }
+
+  @Test
   void S3に置けなければ_503で断り_DBは変えない() {
     doThrow(SdkClientException.create("down")).when(storage).put(anyString(), any(), anyString());
 
@@ -107,21 +113,19 @@ class AvatarServiceTest {
   }
 
   @Test
-  void 本人のアバターは_署名付きURLを返す() {
-    when(profiles.profile(7)).thenReturn(Optional.of(WITH_AVATAR));
+  void 見られるアバターは_署名付きURLを返す() {
+    when(repository.visibleAvatarKey(8, 7)).thenReturn(Optional.of(KEY));
     when(storage.link(KEY)).thenReturn(URI.create("http://s3.example/avatars/7/abc?sig"));
 
-    assertThat(service.link(7, 7)).isEqualTo(URI.create("http://s3.example/avatars/7/abc?sig"));
+    assertThat(service.link(8, 7)).isEqualTo(URI.create("http://s3.example/avatars/7/abc?sig"));
   }
 
   @Test
-  void ほかの人_アバターのない人_退会した人は_404() {
+  void 見られない人_アバターのない人_退会した人は_404() {
+    // どれも、DB が置き場所を返さない（ProfileRepository.visibleAvatarKey）
+    when(repository.visibleAvatarKey(8, 7)).thenReturn(Optional.empty());
+
     assertCode(() -> service.link(8, 7), "NOT_FOUND");
-
-    when(profiles.profile(9)).thenReturn(Optional.of(new Profile(9, "b", "B", "", null, false)));
-    assertCode(() -> service.link(9, 9), "NOT_FOUND");
-
-    when(profiles.profile(10)).thenReturn(Optional.of(new Profile(10, "c", "C", "", KEY, true)));
-    assertCode(() -> service.link(10, 10), "NOT_FOUND");
+    verify(storage, never()).link(anyString());
   }
 }

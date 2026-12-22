@@ -10,6 +10,7 @@ import com.okimoto.chat.support.StompTestClient.Connect;
 import com.okimoto.chat.support.TestBrowser;
 import com.okimoto.chat.support.TestBrowser.FilePart;
 import com.okimoto.chat.support.TestBrowser.Response;
+import com.okimoto.chat.support.TestWorkspaces;
 import com.okimoto.chat.support.TestcontainersConfiguration;
 import java.time.Duration;
 import java.util.Arrays;
@@ -75,6 +76,12 @@ class AccountApiTest {
 
   private static Response withdraw(TestBrowser browser, String password) {
     return browser.post("/api/me/withdrawal", Map.of("password", password));
+  }
+
+  private static long createWorkspace(TestBrowser browser, String name) {
+    Response response = browser.post("/api/workspaces", Map.of("name", name));
+    assertThat(response.status()).isEqualTo(201);
+    return response.json().get("id").asLong();
   }
 
   private static long userId(TestBrowser browser) {
@@ -272,6 +279,55 @@ class AccountApiTest {
     db.execute("update users set deleted_at = now(), password_hash = null where id = ?", id);
 
     assertThat(user.browser().get("/api/me").status()).isEqualTo(401);
+  }
+
+  @Test
+  void AC_F04_4_オーナーのワークスペースがあると_退会の前の確認に出て_退会は409で断り_退会しない() {
+    User user = signedUp();
+    long owned = createWorkspace(user.browser(), "開発");
+    createWorkspace(signedUp().browser(), "ほかの人の");
+
+    Response check = user.browser().get("/api/me/withdrawal");
+    Response response = withdraw(user.browser(), PASSWORD);
+
+    assertThat(check.status()).isEqualTo(200);
+    assertThat(check.json().get("ownedWorkspaces").toString())
+        .isEqualTo("[{\"id\":" + owned + ",\"name\":\"開発\"}]");
+    assertCode(response, 409, "OWNER_MUST_TRANSFER");
+    assertThat(user.browser().get("/api/me").status()).isEqualTo(200);
+    assertThat(login(user.username(), PASSWORD).status()).isEqualTo(200);
+  }
+
+  @Test
+  void オーナーのワークスペースがなければ_退会の前の確認は空() {
+    User user = signedUp();
+
+    Response check = user.browser().get("/api/me/withdrawal");
+
+    assertThat(check.status()).isEqualTo(200);
+    assertThat(check.json().get("ownedWorkspaces").toString()).isEqualTo("[]");
+  }
+
+  @Test
+  void AC_F04_5_退会すると_メンバーとして参加しているワークスペースとチャンネルから抜ける() {
+    User owner = signedUp();
+    User member = signedUp();
+    long workspace = createWorkspace(owner.browser(), "開発");
+    long memberId = userId(member.browser());
+    TestWorkspaces.join(db, workspace, memberId);
+
+    assertThat(withdraw(member.browser(), PASSWORD).status()).isEqualTo(204);
+
+    assertThat(db.fetchValue("SELECT count(*) FROM workspace_members WHERE user_id = ?", memberId))
+        .isEqualTo(0L);
+    assertThat(
+            db.fetchValue("SELECT count(*) FROM conversation_members WHERE user_id = ?", memberId))
+        .isEqualTo(0L);
+    // オーナーは残る
+    assertThat(
+            db.fetchValue(
+                "SELECT count(*) FROM workspace_members WHERE workspace_id = ?", workspace))
+        .isEqualTo(1L);
   }
 
   @Test

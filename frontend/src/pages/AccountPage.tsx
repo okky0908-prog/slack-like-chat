@@ -135,7 +135,7 @@ function LogoutButton() {
 
 /**
  * 退会。残るものと消えるものを示し、今のパスワードを入れて行う（docs/screens.md S-31）。
- * 退会の前の確認（オーナーのワークスペース・消えるチャンネル）は、ワークスペースができる段階1 の7本目で足す
+ * 退会の前の確認（オーナーのワークスペース・消えるチャンネル）の表示は、ワークスペースの画面を作る段階1 の9本目で足す（API は7本目）
  */
 function WithdrawalForm() {
   const queryClient = useQueryClient()

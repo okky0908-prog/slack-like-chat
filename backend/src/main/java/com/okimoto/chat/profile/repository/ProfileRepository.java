@@ -1,10 +1,14 @@
 package com.okimoto.chat.profile.repository;
 
 import static com.okimoto.chat.jooq.Tables.USERS;
+import static com.okimoto.chat.jooq.Tables.WORKSPACE_MEMBERS;
 import static org.jooq.impl.DSL.coalesce;
+import static org.jooq.impl.DSL.exists;
+import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
 
 import com.okimoto.chat.common.repository.FileDeletionRepository;
+import com.okimoto.chat.jooq.tables.WorkspaceMembers;
 import com.okimoto.chat.profile.calc.Profile;
 import java.util.Collection;
 import java.util.List;
@@ -94,5 +98,29 @@ public class ProfileRepository {
         record.get(USERS.STATUS_TEXT),
         record.get(USERS.AVATAR_KEY),
         record.get(USERS.DELETED_AT) != null);
+  }
+
+  /**
+   * アバターの置き場所。見る人が本人か、同じワークスペースのメンバーのときだけ返す。退会した人のものは返さない
+   *
+   * <p>キャッシュではなく DB で見る。退会でキャッシュを直せなかったときも、見せないため（退会では、同じトランザクションでワークスペースからも抜ける）
+   */
+  public Optional<String> visibleAvatarKey(long viewerId, long userId) {
+    WorkspaceMembers mine = WORKSPACE_MEMBERS.as("mine");
+    WorkspaceMembers theirs = WORKSPACE_MEMBERS.as("theirs");
+    var sharesWorkspace =
+        exists(
+            selectOne()
+                .from(mine)
+                .join(theirs)
+                .on(theirs.WORKSPACE_ID.eq(mine.WORKSPACE_ID))
+                .where(mine.USER_ID.eq(viewerId).and(theirs.USER_ID.eq(userId))));
+    return db.select(USERS.AVATAR_KEY)
+        .from(USERS)
+        .where(USERS.ID.eq(userId))
+        .and(USERS.DELETED_AT.isNull())
+        .and(USERS.AVATAR_KEY.isNotNull())
+        .and(USERS.ID.eq(viewerId).or(sharesWorkspace))
+        .fetchOptional(USERS.AVATAR_KEY);
   }
 }
