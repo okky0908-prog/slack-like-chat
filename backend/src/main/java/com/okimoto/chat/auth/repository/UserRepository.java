@@ -4,6 +4,7 @@ import static com.okimoto.chat.jooq.Tables.USERS;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 import com.okimoto.chat.common.repository.FileDeletionRepository;
+import com.okimoto.chat.workspace.repository.WorkspaceRepository;
 import java.util.Optional;
 import org.jooq.DSLContext;
 import org.jspecify.annotations.Nullable;
@@ -63,13 +64,23 @@ public class UserRepository {
         == 1;
   }
 
+  /** 退会の結果 */
+  public enum Withdrawal {
+    WITHDRAWN,
+    /** すでに退会した人・いない人 */
+    NOT_FOUND,
+    /** オーナーのワークスペースがある。何も変えない（AC-F04-4） */
+    OWNER_OF_WORKSPACE
+  }
+
   /**
    * 退会する（docs/database.md 3章）。行は残し、パスワードとプロフィールを消す。表示名は空にできない（1文字以上）ので、初めの値（ユーザーID）に戻す。
-   * アバターのファイルは、同じトランザクションで S3 から消す予定表に入れる
+   * アバターのファイルは、同じトランザクションで S3 から消す予定表に入れる。すべてのワークスペースとチャンネルから抜ける（AC-F04-5）
    *
-   * @return 退会させたか。すでに退会した人・いない人なら false
+   * <p>人の行を {@code FOR UPDATE} で押さえてから、オーナーのワークスペースを確かめる。同時のワークスペースの作成は、同じ行を {@code FOR SHARE}
+   * で押さえるので、どちらかが先に確定する。同時の譲渡（段階1 の11本目）は、オーナーがメンバーであることの外部キーで、後から確定したほうが失敗する
    */
-  public boolean withdraw(long id) {
+  public Withdrawal withdraw(long id) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
       var current =
@@ -79,12 +90,16 @@ public class UserRepository {
               .forUpdate()
               .fetchOptional();
       if (current.isEmpty()) {
-        return false;
+        return Withdrawal.NOT_FOUND;
+      }
+      if (!WorkspaceRepository.ownedBy(tx, id).isEmpty()) {
+        return Withdrawal.OWNER_OF_WORKSPACE;
       }
       String avatarKey = current.get().value1();
       if (avatarKey != null) {
         FileDeletionRepository.add(tx, avatarKey);
       }
+      WorkspaceRepository.leaveAll(tx, id);
       tx.update(USERS)
           .set(USERS.PASSWORD_HASH, (String) null)
           .set(USERS.DELETED_AT, currentOffsetDateTime())
@@ -93,7 +108,7 @@ public class UserRepository {
           .set(USERS.AVATAR_KEY, (String) null)
           .where(USERS.ID.eq(id))
           .execute();
-      return true;
+      return Withdrawal.WITHDRAWN;
     });
   }
 

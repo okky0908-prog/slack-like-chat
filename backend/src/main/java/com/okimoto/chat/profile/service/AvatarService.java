@@ -52,7 +52,8 @@ public class AvatarService {
    */
   public Profile upload(long userId, byte @Nullable [] content) {
     List<FieldError> errors = AvatarRules.check(content);
-    if (!errors.isEmpty() || content == null) {
+    // ファイルがなければ、決まりの確かめが REQUIRED を返している
+    if (content == null || !errors.isEmpty()) {
       throw ApiException.validation(errors);
     }
     ImageType type = Objects.requireNonNull(AvatarRules.detect(content));
@@ -90,22 +91,12 @@ public class AvatarService {
   }
 
   /**
-   * アバターの画像を読める、期限つきの URL
-   *
-   * <p>見られるのは、今は本人だけ。同じワークスペースの人に見せるのは、ワークスペースができる段階1 の7本目で足す（docs/api.md 2.1）
+   * アバターの画像を読める、期限つきの URL。見られるのは、本人と、同じワークスペースのメンバー（docs/api.md 2.1）
    *
    * @throws ApiException 見られない人、アバターのない人、退会した人（404 {@code NOT_FOUND}。見られないのか、ないのかは教えない）
    */
   public URI link(long viewerId, long userId) {
-    if (viewerId != userId) {
-      throw notFound();
-    }
-    String key =
-        profiles
-            .profile(userId)
-            .filter(profile -> !profile.deleted())
-            .map(Profile::avatarKey)
-            .orElseThrow(AvatarService::notFound);
+    String key = repository.visibleAvatarKey(viewerId, userId).orElseThrow(AvatarService::notFound);
     return storage.link(key);
   }
 

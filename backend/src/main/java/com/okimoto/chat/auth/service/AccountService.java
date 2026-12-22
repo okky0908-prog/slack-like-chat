@@ -7,6 +7,8 @@ import com.okimoto.chat.auth.repository.UserRepository.Account;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.workspace.calc.OwnedWorkspace;
+import com.okimoto.chat.workspace.repository.WorkspaceRepository;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -19,7 +21,7 @@ import org.springframework.stereotype.Service;
 /**
  * パスワードの変更と退会（docs/features.md F-04）。どちらも今のパスワードを、ログインと同じく失敗の回数を数えてから確かめる（AC-F05-5）。
  *
- * <p>オーナーのワークスペースがあると退会できない決まり（AC-F04-4）は、ワークスペースの表を作る段階1 の7本目で足す
+ * <p>オーナーのワークスペースがあると、退会できない（AC-F04-4）。先に譲渡するか、削除してもらう
  */
 @Service
 public class AccountService {
@@ -30,14 +32,28 @@ public class AccountService {
   private final PasswordGate gate;
   private final UserSessions sessions;
   private final ProfileService profiles;
+  private final WorkspaceRepository workspaces;
 
   public AccountService(
-      UserRepository users, PasswordGate gate, UserSessions sessions, ProfileService profiles) {
+      UserRepository users,
+      PasswordGate gate,
+      UserSessions sessions,
+      ProfileService profiles,
+      WorkspaceRepository workspaces) {
     this.users = users;
     this.gate = gate;
     this.sessions = sessions;
     this.profiles = profiles;
+    this.workspaces = workspaces;
   }
+
+  /** 退会の前の確認。オーナーのワークスペースがあれば、退会できない（AC-F04-4）。消えるチャンネルは、段階1 の13本目で足す */
+  public WithdrawalCheck withdrawalCheck(long userId) {
+    return new WithdrawalCheck(workspaces.ownedBy(userId));
+  }
+
+  /** 退会の前の確認（docs/api.md 2.1 の GET /api/me/withdrawal） */
+  public record WithdrawalCheck(List<OwnedWorkspace> ownedWorkspaces) {}
 
   /**
    * パスワードを変え、変えたブラウザのほかのログインをすべて消す（AC-F04-2）
@@ -84,7 +100,8 @@ public class AccountService {
    * <p>ログインやキャッシュを直せなくても、退会は DB で確定しているので成功にする。残ったログインでは、自分の情報が 401 になり使えない （自分の情報は、退会したかを DB で見る）
    *
    * @throws ApiException 入力が決まりの外（400）。パスワードが違う（400 {@code WRONG_PASSWORD}）。止めている（429 {@code
-   *     LOGIN_LOCKED}）。失敗の回数を数えられない（503 {@code UNAVAILABLE}）。すでに退会した（401）
+   *     LOGIN_LOCKED}）。オーナーのワークスペースがある（409 {@code OWNER_MUST_TRANSFER}）。失敗の回数を数えられない（503 {@code
+   *     UNAVAILABLE}）。すでに退会した（401）
    */
   public void withdraw(long userId, @Nullable String password) {
     List<FieldError> errors = currentPasswordErrors("password", password);
@@ -92,8 +109,12 @@ public class AccountService {
       throw ApiException.validation(errors);
     }
     confirm(userId, password);
-    if (!users.withdraw(userId)) {
-      throw unauthenticated();
+    switch (users.withdraw(userId)) {
+      case NOT_FOUND -> throw unauthenticated();
+      case OWNER_OF_WORKSPACE ->
+          // 先に譲渡するか、削除してもらう。どのワークスペースかは、退会の前の確認で返す
+          throw new ApiException(HttpStatus.CONFLICT, "OWNER_MUST_TRANSFER");
+      case WITHDRAWN -> {}
     }
     // ログインを先に消す（使えなくすることが先。キャッシュは表示のためのもの）
     try {

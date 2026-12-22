@@ -8,6 +8,7 @@ import com.okimoto.chat.common.service.FileDeletions;
 import com.okimoto.chat.support.TestBrowser;
 import com.okimoto.chat.support.TestBrowser.FilePart;
 import com.okimoto.chat.support.TestBrowser.Response;
+import com.okimoto.chat.support.TestWorkspaces;
 import com.okimoto.chat.support.TestcontainersConfiguration;
 import java.io.IOException;
 import java.net.URI;
@@ -171,12 +172,28 @@ class AvatarApiTest {
   }
 
   @Test
-  void ほかの人のアバターは_今は見られない() {
-    // 同じワークスペースの人に見せるのは、ワークスペースができる段階1 の7本目で足す
+  void 同じワークスペースの人はアバターを見られ_同じワークスペースにいない人は見られない() {
+    TestBrowser owner = signedUp();
+    TestBrowser colleague = signedUp();
+    TestBrowser stranger = signedUp();
+    String avatarUrl = upload(owner, png(100)).json().get("avatarUrl").asString();
+    long workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json().get("id").asLong();
+    TestWorkspaces.join(db, workspace, userId(colleague));
+
+    assertThat(colleague.get(avatarUrl).status()).isEqualTo(302);
+    assertThat(stranger.get(avatarUrl).status()).isEqualTo(404);
+  }
+
+  @Test
+  void 退会した人のアバターは_キャッシュが古いままでも_本人にも見られない() {
+    // 退会でキャッシュもログインも直せなかったときと同じ状態を作る。退会したかは DB で見る
     TestBrowser owner = signedUp();
     String avatarUrl = upload(owner, png(100)).json().get("avatarUrl").asString();
+    long id = userId(owner);
+    assertThat(owner.get(avatarUrl).status()).isEqualTo(302);
+    db.execute("update users set deleted_at = now(), password_hash = null where id = ?", id);
 
-    assertThat(signedUp().get(avatarUrl).status()).isEqualTo(404);
+    assertThat(owner.get(avatarUrl).status()).isEqualTo(404);
   }
 
   @Test

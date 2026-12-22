@@ -14,8 +14,10 @@ import static org.mockito.Mockito.when;
 import com.okimoto.chat.auth.redis.UserSessions;
 import com.okimoto.chat.auth.repository.UserRepository;
 import com.okimoto.chat.auth.repository.UserRepository.Account;
+import com.okimoto.chat.auth.repository.UserRepository.Withdrawal;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.workspace.repository.WorkspaceRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +31,8 @@ class AccountServiceTest {
   private final PasswordGate gate = mock(PasswordGate.class);
   private final UserSessions sessions = mock(UserSessions.class);
   private final ProfileService profiles = mock(ProfileService.class);
-  private final AccountService service = new AccountService(users, gate, sessions, profiles);
+  private final AccountService service =
+      new AccountService(users, gate, sessions, profiles, mock(WorkspaceRepository.class));
 
   @BeforeEach
   void 正しいパスワードの人() {
@@ -37,7 +40,7 @@ class AccountServiceTest {
     when(gate.verify("alice", "correct horse", "hash")).thenReturn(true);
     when(gate.encode(anyString())).thenReturn("new hash");
     when(users.updatePassword(7, "new hash")).thenReturn(true);
-    when(users.withdraw(7)).thenReturn(true);
+    when(users.withdraw(7)).thenReturn(Withdrawal.WITHDRAWN);
   }
 
   private static String code(Throwable e) {
@@ -75,8 +78,21 @@ class AccountServiceTest {
   }
 
   @Test
+  void AC_F04_4_オーナーのワークスペースがあれば_409で断り_ログインもキャッシュも変えない() {
+    when(users.withdraw(7)).thenReturn(Withdrawal.OWNER_OF_WORKSPACE);
+
+    assertThatThrownBy(() -> service.withdraw(7, "correct horse"))
+        .satisfies(e -> {
+          assertThat(code(e)).isEqualTo("OWNER_MUST_TRANSFER");
+          assertThat(((ApiException) e).status().value()).isEqualTo(409);
+        });
+    verify(sessions, never()).deleteAll(anyLong());
+    verify(profiles, never()).refresh(anyLong());
+  }
+
+  @Test
   void 確かめたあとに同時に退会していたら_401() {
-    when(users.withdraw(7)).thenReturn(false);
+    when(users.withdraw(7)).thenReturn(Withdrawal.NOT_FOUND);
 
     assertThatThrownBy(() -> service.withdraw(7, "correct horse"))
         .satisfies(e -> assertThat(code(e)).isEqualTo("UNAUTHENTICATED"));
