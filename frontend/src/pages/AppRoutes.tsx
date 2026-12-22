@@ -3,6 +3,7 @@ import { GuestOnly, RequireAuth } from '../components/MeGate'
 import { useSignOutOnUnauthorized } from '../lib/auth'
 import { AccountPage } from './AccountPage'
 import { HomePage } from './HomePage'
+import { InvitePage } from './InvitePage'
 import { LoginPage } from './LoginPage'
 import { NotFoundPage } from './NotFoundPage'
 import { ProfilePage } from './ProfilePage'
@@ -25,6 +26,8 @@ export function AppRoutes() {
         <Route path="/settings/profile" element={<ProfilePage />} />
         <Route path="/settings/account" element={<AccountPage />} />
       </Route>
+      {/* ログインしていなくても開ける（S-03） */}
+      <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
