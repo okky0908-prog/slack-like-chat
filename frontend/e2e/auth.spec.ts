@@ -40,6 +40,7 @@ test('AC-F01-1 AC-F02-1 AC-F02-3 登録してログアウトし_もう一度ロ�
   await expect(page.getByText(`${username} さんでログインしています`)).toBeVisible()
   await expect(page).toHaveURL(/\/\?from=e2e$/)
 
+  await page.getByRole('link', { name: 'アカウントの設定' }).click()
   await page.getByRole('button', { name: 'ログアウト' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'ログイン' })).toBeVisible()
 

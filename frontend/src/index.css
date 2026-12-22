@@ -97,6 +97,17 @@ input {
   background: #1e40af;
 }
 
+/* 元に戻せない操作（退会・削除） */
+.button-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.button-danger:hover {
+  background: #7f1d1d;
+}
+
 .button-wide {
   width: 100%;
 }

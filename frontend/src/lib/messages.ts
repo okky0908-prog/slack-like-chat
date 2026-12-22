@@ -17,6 +17,16 @@ const FIELD_MESSAGES: Record<string, Record<string, string>> = {
     TOO_LONG: 'パスワードは72文字以内にしてください',
     TOO_MANY_BYTES: 'パスワードが長すぎます。全角の文字は1文字を3文字分として、72文字分までです',
   },
+  currentPassword: {
+    REQUIRED: '今のパスワードを入れてください',
+  },
+  newPassword: {
+    REQUIRED: '新しいパスワードを入れてください',
+    TOO_SHORT: '新しいパスワードは8文字以上にしてください',
+    TOO_LONG: '新しいパスワードは72文字以内にしてください',
+    TOO_MANY_BYTES:
+      '新しいパスワードが長すぎます。全角の文字は1文字を3文字分として、72文字分までです',
+  },
   displayName: {
     REQUIRED: '表示名を入れてください',
     TOO_LONG: '表示名は30文字以内にしてください',
@@ -59,15 +69,61 @@ export function errorMessage(error: unknown): string {
     case 'BAD_CREDENTIALS':
       // どちらが違うかは教えない（AC-F02-2）
       return 'ユーザーID かパスワードが違います'
-    case 'LOGIN_LOCKED': {
-      const prefix = 'パスワードを何度も間違えたため、このユーザーID のログインを止めています。'
-      return error.retryAfterSeconds === null
-        ? `${prefix}しばらくしてから試してください`
-        : `${prefix}あと${Math.ceil(error.retryAfterSeconds / 60)}分で試せます`
-    }
+    case 'LOGIN_LOCKED':
+      return lockedMessage('このユーザーID のログイン', error)
     case 'UNAVAILABLE':
       return 'しばらくしてからやり直してください'
     default:
       return NETWORK_ERROR_MESSAGE
   }
+}
+
+/** 止めていること（AC-F05-2）と、あとどのくらいで試せるか */
+function lockedMessage(what: string, error: ApiError): string {
+  const prefix = `パスワードを何度も間違えたため、${what}を止めています。`
+  return error.retryAfterSeconds === null
+    ? `${prefix}しばらくしてから試してください`
+    : `${prefix}あと${Math.ceil(error.retryAfterSeconds / 60)}分で試せます`
+}
+
+/** 今のパスワードを確かめる操作（パスワードの変更・退会）の、欄ごとの理由 */
+export interface ConfirmFieldErrors {
+  current?: string
+  next?: string
+}
+
+/**
+ * パスワードの変更・退会の失敗のうち、欄に出すもの。今のパスワードの項目の名前は、変更では currentPassword、退会では password
+ */
+export function confirmFieldErrors(
+  error: unknown,
+  currentField: 'currentPassword' | 'password',
+): ConfirmFieldErrors {
+  if (!(error instanceof ApiError)) {
+    return {}
+  }
+  if (error.code === 'WRONG_PASSWORD') {
+    return { current: '今のパスワードが違います' }
+  }
+  const fields: ConfirmFieldErrors = {}
+  for (const e of error.code === 'VALIDATION_ERROR' ? error.fieldErrors : []) {
+    if (e.field === currentField) {
+      fields.current = fieldErrorMessage('currentPassword', e.code)
+    } else if (e.field === 'newPassword') {
+      fields.next = fieldErrorMessage('newPassword', e.code)
+    }
+  }
+  return fields
+}
+
+/** パスワードの変更・退会の失敗のうち、欄に出さないもの。止めているときは、ログインも止まっていることを伝える（AC-F05-5） */
+export function confirmErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.code === 'LOGIN_LOCKED') {
+    return lockedMessage('ログインと、パスワードの変更・退会', error)
+  }
+  if (error instanceof ApiError && error.code === 'OTHER_SESSIONS_REMAIN') {
+    // 変わったことを伝える。古いパスワードで送り直すと、失敗に数えられるため
+    return 'パスワードは変わりましたが、ほかのブラウザをログアウトできませんでした。しばらくしてから、新しいパスワードを「今のパスワード」に入れて、もう一度変えてください'
+  }
+  return errorMessage(error)
 }
