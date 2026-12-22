@@ -37,6 +37,19 @@ class MemberRulesTest {
   }
 
   @Test
+  void AC_F14_1_大文字と小文字や_ひらがなとカタカナだけが違う表示名は同じとみなし_IDの順() {
+    List<Member> sorted =
+        MemberRules.sorted(
+            List.of(
+                member(1, "Alpha", false),
+                member(2, "alpha", false),
+                member(3, "ア", false),
+                member(4, "あ", false)));
+
+    assertThat(ids(sorted)).containsExactly(1L, 2L, 3L, 4L);
+  }
+
+  @Test
   void AC_F14_1_表示名が同じなら_IDの順() {
     List<Member> sorted =
         MemberRules.sorted(
