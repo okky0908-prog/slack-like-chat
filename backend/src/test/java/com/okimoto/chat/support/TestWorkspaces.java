@@ -1,26 +1,18 @@
 package com.okimoto.chat.support;
 
-import org.jooq.DSLContext;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * テストで、ワークスペースに人を入れる。招待の承諾の API（段階1 の8本目）ができるまでは、DB に直接入れる。 承諾と同じく、ワークスペースのメンバーと {@code #general}
- * の参加者の両方にする
- */
+import com.okimoto.chat.support.TestBrowser.Response;
+
+/** テストで、ワークスペースに人を入れる。画面と同じく、オーナーが招待リンクを発行し、入る人が承諾する（docs/api.md 2.2） */
 public final class TestWorkspaces {
 
   private TestWorkspaces() {}
 
-  public static void join(DSLContext db, long workspaceId, long userId) {
-    db.execute(
-        "INSERT INTO workspace_members (workspace_id, user_id) VALUES (?, ?)", workspaceId, userId);
-    db.execute(
-        """
-        INSERT INTO conversation_members (conversation_id, user_id, joined_seq, read_seq, max_read_seq)
-        SELECT c.id, ?, c.last_seq, c.last_seq, c.last_seq
-        FROM conversations c JOIN channels ch ON ch.conversation_id = c.id
-        WHERE ch.workspace_id = ? AND ch.is_general
-        """,
-        userId,
-        workspaceId);
+  public static void join(TestBrowser owner, long workspaceId, TestBrowser joiner) {
+    Response issued = owner.post("/api/workspaces/" + workspaceId + "/invite");
+    assertThat(issued.status()).isEqualTo(200);
+    String token = issued.json().get("token").asString();
+    assertThat(joiner.post("/api/invites/" + token + "/acceptance").status()).isEqualTo(200);
   }
 }

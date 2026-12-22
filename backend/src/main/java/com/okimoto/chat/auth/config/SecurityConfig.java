@@ -21,8 +21,9 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
  *
  * <ul>
  *   <li>本人は、ログインの状態（Spring Session）に入れた人の ID から決める（{@link SessionUserSecurityContextRepository}）
- *   <li>公開は {@code GET /api/health} と、登録・ログイン（{@code POST /api/auth/signup}・{@code
- *       login}）だけ。ほかはログインが要り、ないときは 401 {@code UNAUTHENTICATED}（WebSocket の {@code /ws} も、つなぐ前に 401）
+ *   <li>公開は {@code GET /api/health}、登録・ログイン（{@code POST /api/auth/signup}・{@code
+ *       login}）、招待リンクの確認（{@code GET /api/invites/{token}}）だけ。ほかはログインが要り、ないときは 401 {@code
+ *       UNAUTHENTICATED}（WebSocket の {@code /ws} も、つなぐ前に 401）
  *   <li>断るときの本文は、Controller の失敗と同じエラーの形（docs/api.md 1.1）にする。CSRF の値が違えば 403 {@code CSRF}
  *   <li>CSRF：Cookie {@code XSRF-TOKEN} の値を、変更する操作のヘッダー {@code X-XSRF-TOKEN} と STOMP の {@code
  *       CONNECT} にそのまま入れる（画面が Cookie から読めるよう、HttpOnly にしない）
@@ -48,6 +49,9 @@ public class SecurityConfig {
         .logout(AbstractHttpConfigurer::disable)
         .authorizeHttpRequests(auth ->
             auth.requestMatchers(HttpMethod.GET, "/api/health")
+                .permitAll()
+                // 招待リンクの確認（docs/api.md 2.2）。ログインしていなくても、名前とメンバーの数を見せる
+                .requestMatchers(HttpMethod.GET, "/api/invites/*")
                 .permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login")
                 .permitAll()
