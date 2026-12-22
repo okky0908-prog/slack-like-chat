@@ -20,7 +20,8 @@ public record MeResponse(
         avatarUrl(profile));
   }
 
-  private static @Nullable String avatarUrl(Profile profile) {
+  /** アバターの URL。ほかの人の一覧（メンバー一覧など）でも同じ形にする */
+  public static @Nullable String avatarUrl(Profile profile) {
     String key = profile.avatarKey();
     if (key == null) {
       return null;
