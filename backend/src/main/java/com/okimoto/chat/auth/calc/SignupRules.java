@@ -60,7 +60,8 @@ public final class SignupRules {
     return USERNAME_CHARS.matcher(username).matches() ? null : "INVALID_FORMAT";
   }
 
-  private static @Nullable String passwordError(@Nullable String password) {
+  /** パスワードの違反の理由。なければ null。パスワードの変更の新しいパスワードにも使う（docs/features.md F-04） */
+  public static @Nullable String passwordError(@Nullable String password) {
     if (password == null || password.isEmpty()) {
       return "REQUIRED";
     }

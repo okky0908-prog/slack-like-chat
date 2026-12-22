@@ -60,6 +60,11 @@ public final class TestBrowser {
     return sendWithCsrf("PATCH", path, body);
   }
 
+  /** JSON を PUT で送る。CSRF の値をヘッダーに入れる */
+  public Response put(String path, @Nullable Map<String, ?> body) {
+    return sendWithCsrf("PUT", path, body);
+  }
+
   /** CSRF の値を入れずに送る（ほかのサイトから送らされた操作と同じ） */
   public Response postWithoutCsrf(String path, @Nullable Map<String, ?> body) {
     return send(withBody(request(path), "POST", body));
