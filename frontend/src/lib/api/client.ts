@@ -42,6 +42,20 @@ export interface Workspace {
   generalChannelId: number
 }
 
+/** 招待リンクを開いた人に見せるもの（docs/api.md 2.2） */
+export interface InvitePreview {
+  workspaceId: number
+  name: string
+  memberCount: number
+  /** 参加済みか。ログインしていなければ null */
+  joined: boolean | null
+}
+
+/** 退会の前の確認（docs/api.md 2.1）。オーナーのワークスペースがあれば、退会できない */
+export interface WithdrawalCheck {
+  ownedWorkspaces: { id: number; name: string }[]
+}
+
 export interface Credentials {
   username: string
   password: string
@@ -212,4 +226,21 @@ export function listWorkspaces(): Promise<Workspace[]> {
 /** ワークスペースを作る。作った人がオーナーになり、`#general` に入る */
 export function createWorkspace(name: string): Promise<Workspace> {
   return request<Workspace>('/api/workspaces', { method: 'POST', body: { name } })
+}
+
+/** 退会の前の確認 */
+export function getWithdrawalCheck(): Promise<WithdrawalCheck> {
+  return request<WithdrawalCheck>('/api/me/withdrawal')
+}
+
+/** 招待リンクを開く。ログインしていなくても使える。使えないリンクは 404 NOT_FOUND */
+export function getInvite(token: string): Promise<InvitePreview> {
+  return request<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`)
+}
+
+/** 招待リンクで参加する。参加済みなら、何もせずに同じものを返す */
+export function acceptInvite(token: string): Promise<Workspace> {
+  return request<Workspace>(`/api/invites/${encodeURIComponent(token)}/acceptance`, {
+    method: 'POST',
+  })
 }

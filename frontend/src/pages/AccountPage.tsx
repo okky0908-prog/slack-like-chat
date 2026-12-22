@@ -1,9 +1,17 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { SettingsLayout, SettingsSection } from '../components/SettingsLayout'
 import { TextField } from '../components/TextField'
-import { ApiError, changePassword, logout, withdraw, type Me } from '../lib/api/client'
+import {
+  ApiError,
+  changePassword,
+  getWithdrawalCheck,
+  logout,
+  withdraw,
+  type Me,
+} from '../lib/api/client'
 import { signOut, useMe } from '../lib/auth'
 import { confirmErrorMessage, confirmFieldErrors, errorMessage } from '../lib/messages'
 import styles from './AccountPage.module.css'
@@ -133,12 +141,58 @@ function LogoutButton() {
   )
 }
 
+const WITHDRAWAL_CHECK_KEY = ['withdrawalCheck'] as const
+
+/**
+ * 退会の前の確認（AC-F04-4）。オーナーのワークスペースがあれば、その一覧と S-26 へのリンクを出す。
+ * 自分だけのプライベートチャンネル（退会で消えるもの）は、チャンネルを作る段階1 の13本目で足す
+ */
+function OwnedWorkspaces({ check }: { check: ReturnType<typeof useWithdrawalCheck> }) {
+  if (check.isError) {
+    return (
+      <div className={styles.notice}>
+        <p className={formStyles.error}>{errorMessage(check.error)}</p>
+        <div>
+          <button type="button" className="button" onClick={() => void check.refetch()}>
+            もう一度試す
+          </button>
+        </div>
+      </div>
+    )
+  }
+  const owned = check.data?.ownedWorkspaces ?? []
+  if (owned.length === 0) {
+    return null
+  }
+  return (
+    <div className={styles.notice}>
+      <p>
+        オーナーのワークスペースがあるため、退会できません。先に、ワークスペースの設定でオーナーを譲渡するか、ワークスペースを削除してください
+      </p>
+      <ul>
+        {owned.map((w) => (
+          <li key={w.id}>
+            <Link to={`/w/${w.id}/settings`}>{w.name}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function useWithdrawalCheck() {
+  return useQuery({ queryKey: WITHDRAWAL_CHECK_KEY, queryFn: getWithdrawalCheck })
+}
+
 /**
  * 退会。残るものと消えるものを示し、今のパスワードを入れて行う（docs/screens.md S-31）。
- * 退会の前の確認（オーナーのワークスペース・消えるチャンネル）の表示は、ワークスペースの画面を作る段階1 の9本目で足す（API は7本目）
+ * 退会の前の確認を読み終え、オーナーのワークスペースがないときだけ、退会のボタンを押せる。
+ * 確かめたあとにオーナーになっていて断られた（409）ら、確認を読み直す（一覧を出し、ボタンを押せなくする）
  */
 function WithdrawalForm() {
   const queryClient = useQueryClient()
+  const check = useWithdrawalCheck()
+  const blocked = check.data === undefined || check.data.ownedWorkspaces.length > 0
   const formErrorId = useId()
   const passwordRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
@@ -149,10 +203,15 @@ function WithdrawalForm() {
       if (confirmFieldErrors(error, 'password').current) {
         passwordRef.current?.focus()
       }
+      if (error instanceof ApiError && error.code === 'OWNER_MUST_TRANSFER') {
+        void queryClient.invalidateQueries({ queryKey: WITHDRAWAL_CHECK_KEY })
+      }
     },
   })
   const fields = confirmFieldErrors(leave.error, 'password')
-  const formError = formErrorOf(leave.error, 'password')
+  // オーナーのままで断られたときの理由は、読み直した確認の一覧と一緒に出す
+  const ownerRefused = leave.error instanceof ApiError && leave.error.code === 'OWNER_MUST_TRANSFER'
+  const formError = ownerRefused ? '' : formErrorOf(leave.error, 'password')
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -164,6 +223,7 @@ function WithdrawalForm() {
       <p>
         投稿・添付・リアクションは残り、名前は「退会したユーザー」になります。プロフィール（表示名・ステータス・アバター）は消えます。元に戻せません。
       </p>
+      <OwnedWorkspaces check={check} />
       <TextField
         ref={passwordRef}
         label="今のパスワード"
@@ -180,7 +240,11 @@ function WithdrawalForm() {
         {formError}
       </p>
       <div>
-        <button type="submit" className="button button-danger" disabled={leave.isPending}>
+        <button
+          type="submit"
+          className="button button-danger"
+          disabled={leave.isPending || blocked}
+        >
           {leave.isPending ? '退会しています…' : '退会する'}
         </button>
       </div>

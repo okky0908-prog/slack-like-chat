@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 招待の URL（/invite/:token）が、リンク先のほかのサイトに伝わらないようにする（docs/screens.md 2.1）。AWS では CloudFront でも付ける -->
+    <meta name="referrer" content="same-origin" />
     <title>Slack風チャット</title>
   </head>
   <body>

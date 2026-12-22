@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { clearCookies, fakeApi, problem } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
@@ -25,16 +25,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** S-31 を開く。ログアウト・退会のあとは、自分の情報を 401 にする */
+/**
+ * S-31 を開く。ログアウト・退会のあとは、自分の情報を 401 にする。
+ * 退会の前の確認は、オーナーのワークスペースがない応答にし、読み終わって退会のボタンを押せるようになるまで待つ
+ */
 async function openAccount() {
   let loggedIn = true
-  const api = fakeApi().on('GET /api/me', () =>
-    loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
-  )
+  const api = fakeApi()
+    .on('GET /api/me', () =>
+      loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
+    )
+    .on('GET /api/me/withdrawal', { status: 200, body: { ownedWorkspaces: [] } })
   const view = renderApp('/settings/account')
   await screen.findByRole('heading', { level: 1, name: 'アカウントの設定' })
+  await waitFor(() =>
+    expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeEnabled(),
+  )
   return { api, signOut: () => (loggedIn = false), ...view }
 }
+
+const OWNER_MESSAGE =
+  'オーナーのワークスペースがあるため、退会できません。先に、ワークスペースの設定でオーナーを譲渡するか、ワークスペースを削除してください'
 
 function passwordSection() {
   return within(screen.getByRole('region', { name: 'パスワードの変更' }))
@@ -272,7 +283,7 @@ describe('S-31 退会', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'ログイン' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('退会しました')
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/)
-    const post = api.calls.find((c) => c.path === '/api/me/withdrawal')
+    const post = api.calls.find((c) => c.method === 'POST' && c.path === '/api/me/withdrawal')
     expect(post?.body).toEqual({ password: 'correct horse' })
     expect(post?.headers.get('X-XSRF-TOKEN')).toBe('t')
   })
@@ -343,5 +354,67 @@ describe('S-31 退会', () => {
     expect(
       await withdrawalSection().findByRole('button', { name: '退会しています…' }),
     ).toBeDisabled()
+  })
+
+  test('AC-F04-4 オーナーのワークスペースがあれば_その一覧とS-26へのリンクを出し_退会のボタンを押せない', async () => {
+    fakeApi()
+      .on('GET /api/me', { status: 200, body: ME })
+      .on('GET /api/me/withdrawal', {
+        status: 200,
+        body: {
+          ownedWorkspaces: [
+            { id: 7, name: '開発' },
+            { id: 8, name: '営業' },
+          ],
+        },
+      })
+    renderApp('/settings/account')
+
+    expect(await screen.findByText(OWNER_MESSAGE)).toBeInTheDocument()
+    const section = withdrawalSection()
+    expect(section.getByRole('link', { name: '開発' })).toHaveAttribute('href', '/w/7/settings')
+    expect(section.getByRole('link', { name: '営業' })).toHaveAttribute('href', '/w/8/settings')
+    expect(section.getByRole('button', { name: '退会する' })).toBeDisabled()
+  })
+
+  test('AC-F04-4 確かめたあとにオーナーになっていて断られたら_理由を出し_一覧を読み直して押せなくする', async () => {
+    const { api, user } = await openAccount()
+    api
+      .on('POST /api/me/withdrawal', problem(409, 'OWNER_MUST_TRANSFER'))
+      .on('GET /api/me/withdrawal', {
+        status: 200,
+        body: { ownedWorkspaces: [{ id: 7, name: '開発' }] },
+      })
+
+    await user.type(withdrawalSection().getByLabelText('今のパスワード'), 'correct horse')
+    await user.click(withdrawalSection().getByRole('button', { name: '退会する' }))
+
+    expect(await withdrawalSection().findByRole('link', { name: '開発' })).toBeInTheDocument()
+    expect(withdrawalSection().getByText(OWNER_MESSAGE)).toBeInTheDocument()
+    // 理由は一覧と一緒に1度だけ出し、ボタンの上には重ねて出さない
+    expect(withdrawalSection().getByRole('alert')).toBeEmptyDOMElement()
+    expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeDisabled()
+  })
+
+  test('退会の前の確認を読めなければ_理由ともう一度試すを出し_それまで退会のボタンを押せない', async () => {
+    let fail = true
+    fakeApi()
+      .on('GET /api/me', { status: 200, body: ME })
+      .on('GET /api/me/withdrawal', () =>
+        fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: { ownedWorkspaces: [] } },
+      )
+    const { user } = renderApp('/settings/account')
+    await screen.findByRole('heading', { level: 1, name: 'アカウントの設定' })
+
+    expect(
+      await withdrawalSection().findByText('しばらくしてからやり直してください'),
+    ).toBeInTheDocument()
+    expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeDisabled()
+    fail = false
+    await user.click(withdrawalSection().getByRole('button', { name: 'もう一度試す' }))
+
+    await waitFor(() =>
+      expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeEnabled(),
+    )
   })
 })
