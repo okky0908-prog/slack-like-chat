@@ -271,6 +271,40 @@ describe('ワークスペースの枠', () => {
     expect(switcherButton()).toHaveFocus()
   })
 
+  test('切替から開いたD-01をやめると_切替のボタンにフォーカスが戻る', async () => {
+    signedIn([DEV])
+    const { user } = renderApp('/w/7/c/70')
+    await findChannelHeading()
+
+    const menu = await openSwitcher(user)
+    await user.click(menu.getByRole('button', { name: 'ワークスペースを作る' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'ワークスペースを作る' }))
+    await user.click(dialog.getByRole('button', { name: 'やめる' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(switcherButton()).toHaveFocus()
+  })
+
+  test('一覧の読み直しに失敗しても_開いている画面と書きかけの入力はそのまま', async () => {
+    let fail = false
+    signedIn(() => (fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: [DEV] }))
+    const { user, queryClient } = renderApp('/w/7/c/70')
+    await findChannelHeading()
+    const menu = await openSwitcher(user)
+    await user.click(menu.getByRole('button', { name: 'ワークスペースを作る' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'ワークスペースを作る' }))
+    await user.type(dialog.getByLabelText('名前'), '書きかけ')
+
+    // ウィンドウに戻ったときなどの、裏での読み直しが失敗する
+    fail = true
+    await queryClient.refetchQueries({ queryKey: ['workspaces'] })
+    await waitFor(() => expect(queryClient.getQueryState(['workspaces'])?.status).toBe('error'))
+
+    expect(screen.getByRole('heading', { level: 1, name: '# general' })).toBeInTheDocument()
+    expect(dialog.getByLabelText('名前')).toHaveValue('書きかけ')
+    expect(screen.queryByRole('button', { name: 'もう一度試す' })).toBeNull()
+  })
+
   test('切替のメニューは_外を押すと閉じる', async () => {
     signedIn([DEV])
     const { user } = renderApp('/w/7/c/70')

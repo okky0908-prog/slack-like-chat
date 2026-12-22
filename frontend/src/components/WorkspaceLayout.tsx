@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Workspace } from '../lib/api/client'
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
@@ -25,6 +25,8 @@ export function WorkspaceLayout({
   children: ReactNode
 }) {
   const [creating, setCreating] = useState(false)
+  // 切替のメニューから開いた D-01 を閉じたら、切替のボタンへフォーカスを戻す（メニューの中のボタンは、開くと同時に消えるため）
+  const switcher = useRef<HTMLButtonElement>(null)
   return (
     <div className={styles.frame}>
       <div className={styles.sidebar}>
@@ -32,6 +34,7 @@ export function WorkspaceLayout({
           <MenuButton
             className={styles.switcher}
             listLabel="ワークスペース"
+            buttonRef={switcher}
             label={
               <>
                 <span className={menuStyles.labelText}>{workspace.name}</span>
@@ -88,7 +91,9 @@ export function WorkspaceLayout({
         </div>
       </div>
       <main className={styles.main}>{children}</main>
-      {creating && <CreateWorkspaceDialog onClose={() => setCreating(false)} />}
+      {creating && (
+        <CreateWorkspaceDialog onClose={() => setCreating(false)} returnFocus={switcher} />
+      )}
     </div>
   )
 }

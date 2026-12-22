@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, createWorkspace } from '../lib/api/client'
 import { errorMessage, fieldErrorMessage } from '../lib/messages'
@@ -22,15 +22,22 @@ function nameError(error: unknown): string | undefined {
  * D-01 ワークスペースを作る（docs/screens.md 2章、F-10）。作ると、そのワークスペースの `#general` を開く（AC-F10-1）。
  * 名前の決まり（1〜50文字など）はサーバーが確かめ、理由を欄の下に出す（AC-F10-2）。51文字も送れるように、欄に上限を付けない
  */
-export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
+export function CreateWorkspaceDialog({
+  onClose,
+  returnFocus,
+}: {
+  onClose: () => void
+  /** 閉じたときにフォーカスを戻す先。開いたボタンが、開くと同時に消えるとき（メニューの中など）に渡す */
+  returnFocus?: RefObject<HTMLElement | null>
+}) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const formErrorId = useId()
   const create = useMutation({
     mutationFn: createWorkspace,
-    onSuccess: (workspace) => {
-      addWorkspace(queryClient, workspace)
+    onSuccess: async (workspace) => {
+      await addWorkspace(queryClient, workspace)
       onClose()
       void navigate(`/w/${workspace.id}/c/${workspace.generalChannelId}`)
     },
@@ -44,7 +51,7 @@ export function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title="ワークスペースを作る" onClose={onClose}>
+    <Dialog title="ワークスペースを作る" onClose={onClose} returnFocus={returnFocus}>
       <form className={formStyles.form} onSubmit={submit} noValidate>
         <TextField
           label="名前"

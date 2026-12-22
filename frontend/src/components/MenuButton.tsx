@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import styles from './MenuButton.module.css'
 
 /**
@@ -10,6 +10,7 @@ export function MenuButton({
   className,
   listLabel,
   placement = 'below',
+  buttonRef,
   children,
 }: {
   /** ボタンの中身（見える文と、読み上げだけの説明） */
@@ -19,12 +20,15 @@ export function MenuButton({
   listLabel: string
   /** 一覧を出す向き。画面の下の端にあるボタンは above */
   placement?: 'below' | 'above'
+  /** ボタンの参照。メニューから開いたダイアログを閉じたときに、ここへフォーカスを戻すため */
+  buttonRef?: RefObject<HTMLButtonElement | null>
   /** 一覧の中身。close を呼ぶと閉じる */
   children: (close: () => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const ownButton = useRef<HTMLButtonElement>(null)
+  const button = buttonRef ?? ownButton
   const listId = useId()
   useEffect(() => {
     if (!open) {
@@ -47,7 +51,7 @@ export function MenuButton({
       document.removeEventListener('pointerdown', closeOutside)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [open])
+  }, [open, button])
   return (
     <div ref={root} className={styles.root}>
       <button

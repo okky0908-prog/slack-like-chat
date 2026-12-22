@@ -1,19 +1,22 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import styles from './Dialog.module.css'
 
 /**
  * 画面の上に重ねて出すもの（D-xx）。描いている間だけ開く。
  * ブラウザの <dialog> の showModal を使うので、フォーカスは中に閉じ込められ、Esc で閉じる（docs/screens.md 3.6）。
- * 閉じたら、開く前にフォーカスのあった場所（開いたボタン）へフォーカスを戻す
+ * 閉じたら、開く前にフォーカスのあった場所（開いたボタン）へフォーカスを戻す。開いたボタンが開くと同時に消えるときは、returnFocus に戻す
  */
 export function Dialog({
   title,
   onClose,
+  returnFocus,
   children,
 }: {
   title: string
   /** Esc で閉じたとき。呼ぶ側は、描くのをやめる */
   onClose: () => void
+  /** フォーカスを戻す先。なければ、開く前にフォーカスのあった場所 */
+  returnFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -21,12 +24,14 @@ export function Dialog({
   useEffect(() => {
     const dialog = ref.current
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // 戻し先は開いたときに決める（切替のボタンのように、閉じるときも残っているもの）
+    const target = returnFocus?.current ?? opener
     dialog?.showModal()
     return () => {
       dialog?.close()
-      opener?.focus()
+      target?.focus()
     }
-  }, [])
+  }, [returnFocus])
   return (
     <dialog
       ref={ref}
