@@ -4,11 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.okimoto.chat.realtime.redis.Envelope;
+import com.okimoto.chat.support.TestClock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,7 +23,7 @@ class ChannelWatchdogTest {
 
   private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-  private final MutableClock clock = new MutableClock();
+  private final TestClock clock = new TestClock(Instant.parse("2026-12-19T00:00:00Z"));
   private final List<String> pings = new CopyOnWriteArrayList<>();
   private final AtomicInteger resubscribed = new AtomicInteger();
   private boolean pingFails;
@@ -137,29 +136,5 @@ class ChannelWatchdogTest {
 
   private static Envelope ping(String serverId) {
     return ChannelWatchdog.pingEnvelope(serverId);
-  }
-
-  /** 進められる時計 */
-  private static final class MutableClock extends Clock {
-    private Instant now = Instant.parse("2026-12-19T00:00:00Z");
-
-    void advance(Duration duration) {
-      now = now.plus(duration);
-    }
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
   }
 }

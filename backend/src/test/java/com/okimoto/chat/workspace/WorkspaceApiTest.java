@@ -165,7 +165,7 @@ class WorkspaceApiTest {
     TestBrowser alice = signedUp();
     TestBrowser bob = signedUp();
     long id = create(alice, "開発").json().get("id").asLong();
-    TestWorkspaces.join(db, id, userId(bob));
+    TestWorkspaces.join(alice, id, bob);
 
     List<JsonNode> bobs = list(bob);
 

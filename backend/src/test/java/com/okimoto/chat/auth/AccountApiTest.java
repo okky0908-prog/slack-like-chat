@@ -314,7 +314,7 @@ class AccountApiTest {
     User member = signedUp();
     long workspace = createWorkspace(owner.browser(), "開発");
     long memberId = userId(member.browser());
-    TestWorkspaces.join(db, workspace, memberId);
+    TestWorkspaces.join(owner.browser(), workspace, member.browser());
 
     assertThat(withdraw(member.browser(), PASSWORD).status()).isEqualTo(204);
 

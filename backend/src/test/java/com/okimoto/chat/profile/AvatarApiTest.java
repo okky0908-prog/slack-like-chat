@@ -178,7 +178,7 @@ class AvatarApiTest {
     TestBrowser stranger = signedUp();
     String avatarUrl = upload(owner, png(100)).json().get("avatarUrl").asString();
     long workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json().get("id").asLong();
-    TestWorkspaces.join(db, workspace, userId(colleague));
+    TestWorkspaces.join(owner, workspace, colleague);
 
     assertThat(colleague.get(avatarUrl).status()).isEqualTo(302);
     assertThat(stranger.get(avatarUrl).status()).isEqualTo(404);
