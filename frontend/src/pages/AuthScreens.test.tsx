@@ -309,23 +309,18 @@ describe('S-02 新規登録', () => {
 })
 
 describe('トップ（仮）', () => {
-  test('ログアウトすると_S-01へ移る', async () => {
-    let loggedIn = true
-    fakeApi()
-      .on('GET /api/me', () =>
-        loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
-      )
-      .on('POST /api/auth/logout', () => {
-        loggedIn = false
-        return { status: 204 }
-      })
-    const { user } = renderApp('/')
+  test('プロフィールとアカウントの設定へのリンクを出す', async () => {
+    fakeApi().on('GET /api/me', { status: 200, body: ME })
+    renderApp('/')
 
-    await user.click(await screen.findByRole('button', { name: 'ログアウト' }))
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'ログイン' })).toBeInTheDocument()
-    // 自分でログアウトしたときは、ログインが切れた案内を出さない
-    expect(screen.queryByText('ログインが切れました。もう一度ログインしてください')).toBeNull()
+    expect(await screen.findByRole('link', { name: 'プロフィールの設定' })).toHaveAttribute(
+      'href',
+      '/settings/profile',
+    )
+    expect(screen.getByRole('link', { name: 'アカウントの設定' })).toHaveAttribute(
+      'href',
+      '/settings/account',
+    )
   })
 })
 

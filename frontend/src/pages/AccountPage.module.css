@@ -1,0 +1,7 @@
+/* ボタンと「変えました」の知らせを横に並べる。幅が足りなければ折り返す */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}

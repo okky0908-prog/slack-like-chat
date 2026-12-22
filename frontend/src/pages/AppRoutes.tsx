@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router'
 import { GuestOnly, RequireAuth } from '../components/MeGate'
 import { useSignOutOnUnauthorized } from '../lib/auth'
+import { AccountPage } from './AccountPage'
 import { HomePage } from './HomePage'
 import { LoginPage } from './LoginPage'
 import { NotFoundPage } from './NotFoundPage'
@@ -19,6 +20,7 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/settings/profile" element={<ProfilePage />} />
+        <Route path="/settings/account" element={<AccountPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

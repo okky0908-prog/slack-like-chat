@@ -28,6 +28,11 @@ export interface ProfileChange {
   statusText?: string
 }
 
+export interface PasswordChange {
+  currentPassword: string
+  newPassword: string
+}
+
 export interface Credentials {
   username: string
   password: string
@@ -178,4 +183,14 @@ export function uploadAvatar(file: File): Promise<Me> {
 
 export function removeAvatar(): Promise<Me> {
   return request<Me>('/api/me/avatar', { method: 'DELETE' })
+}
+
+/** パスワードを変える。このブラウザは使い続けられ、ほかのブラウザはログアウトする（docs/api.md 2.1） */
+export function changePassword(change: PasswordChange): Promise<void> {
+  return request<void>('/api/me/password', { method: 'PUT', body: change })
+}
+
+/** 退会する。このブラウザのログインも消える */
+export function withdraw(password: string): Promise<void> {
+  return request<void>('/api/me/withdrawal', { method: 'POST', body: { password } })
 }

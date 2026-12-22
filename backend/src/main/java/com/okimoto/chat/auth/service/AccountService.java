@@ -42,12 +42,13 @@ public class AccountService {
   /**
    * パスワードを変え、変えたブラウザのほかのログインをすべて消す（AC-F04-2）
    *
-   * <p>DB を先に変える。ログインを先に消すと、消してから変えるまでの間に古いパスワードでログインした人が残るため。 ログインを消せなければ 503
-   * を返す（パスワードは変わっている。ほかのブラウザが使えるまま「変えた」と伝えないため）
+   * <p>DB を先に変える。ログインを先に消すと、消してから変えるまでの間に古いパスワードでログインした人が残るため。 ログインを消せなければ 503 {@code
+   * OTHER_SESSIONS_REMAIN} を返す（パスワードは変わっている。ほかのブラウザが使えるまま「変えた」と伝えないため）
    *
    * @param sessionId 変えたブラウザのログイン。これだけ残す
    * @throws ApiException 入力が決まりの外（400）。今のパスワードが違う（400 {@code WRONG_PASSWORD}）。止めている（429 {@code
-   *     LOGIN_LOCKED}）。Valkey が使えない（503 {@code UNAVAILABLE}）。退会した（401）
+   *     LOGIN_LOCKED}）。失敗の回数を数えられない（503 {@code UNAVAILABLE}）。変えたが、ほかのログインを消せない（503 {@code
+   *     OTHER_SESSIONS_REMAIN}）。退会した（401）
    */
   public void changePassword(
       long userId,
@@ -72,7 +73,8 @@ public class AccountService {
       sessions.deleteAllExcept(userId, sessionId);
     } catch (DataAccessException e) {
       log.error("パスワードを変えたが、ほかのログインを消せなかった", e);
-      throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "UNAVAILABLE");
+      // 変える前の 503（UNAVAILABLE）と分ける。画面は「変わった」と伝え、古いパスワードでの再送（失敗に数える）を防ぐ
+      throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "OTHER_SESSIONS_REMAIN");
     }
   }
 

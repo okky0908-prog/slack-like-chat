@@ -45,12 +45,15 @@ class AccountServiceTest {
   }
 
   @Test
-  void パスワードを変えたあとに_ほかのログインを消せなければ503() {
-    // ほかのブラウザが使えるまま「変えた」と伝えない
+  void パスワードを変えたあとに_ほかのログインを消せなければ_変える前の失敗と分けた503() {
+    // ほかのブラウザが使えるまま「変えた」と伝えない。変わったことは伝え、古いパスワードでの再送（失敗に数える）を防ぐ
     doThrow(new RedisConnectionFailureException("down")).when(sessions).deleteAllExcept(7, "s1");
 
     assertThatThrownBy(() -> service.changePassword(7, "correct horse", "battery staple", "s1"))
-        .satisfies(e -> assertThat(code(e)).isEqualTo("UNAVAILABLE"));
+        .satisfies(e -> {
+          assertThat(code(e)).isEqualTo("OTHER_SESSIONS_REMAIN");
+          assertThat(((ApiException) e).status().value()).isEqualTo(503);
+        });
   }
 
   @Test

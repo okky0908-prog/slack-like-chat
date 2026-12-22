@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { useMe } from '../lib/auth'
+import { useMe, useSignOutReason } from '../lib/auth'
 import { errorMessage } from '../lib/messages'
 import { safeNext, withNext } from '../lib/nextPath'
 import styles from './AuthLayout.module.css'
@@ -28,16 +28,24 @@ function Pending() {
 
 /**
  * ログインが要る画面の守り（docs/screens.md 2.1）。ログインしていなければ、今の画面を戻り先に覚えて S-01 へ移る。
- * 使っている途中でログインが切れたとき（lib/auth の useSignOutOnUnauthorized）も、ここで S-01 へ移る（AC-F02-4）
+ * 使っている途中でログインが切れたとき（lib/auth の useSignOutOnUnauthorized）も、ここで S-01 へ移る（AC-F02-4）。
+ * 自分でログアウトした・退会したときは、戻り先を付けない
  */
 export function RequireAuth() {
   const me = useMe()
+  const reason = useSignOutReason()
   const location = useLocation()
   if (me.data === undefined) {
     return <Pending />
   }
   if (me.data === null) {
-    return <Navigate to={withNext('/login', location.pathname + location.search)} replace />
+    const remember = reason === null || reason === 'expired'
+    return (
+      <Navigate
+        to={remember ? withNext('/login', location.pathname + location.search) : '/login'}
+        replace
+      />
+    )
   }
   return <Outlet />
 }

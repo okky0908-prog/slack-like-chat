@@ -5,9 +5,15 @@ import { ApiError, getMe, setUnauthorizedHandler, type Me } from './api/client'
 /** 自分の情報のキャッシュのキー。ログインしていなければ値は null */
 export const ME_KEY = ['me'] as const
 
-/** 使っている途中でログインが切れたか。S-01 で「もう一度ログインしてください」を出すために覚えておく */
-// ['me'] の下に置くと、['me'] を取り直すときに巻き込まれて false に戻るので、別の名前にする
-const EXPIRED_KEY = ['loginExpired'] as const
+/**
+ * ログアウトの状態になった理由。S-01 の案内と、S-01 へ移るときに戻り先を付けるかに使う（docs/screens.md 3.5）
+ * - expired：使っている途中でログインが切れた。「もう一度ログインしてください」を出し、元の画面に戻れるようにする
+ * - logout・withdrawn：自分でログアウトした・退会した。戻り先は付けない（その画面に戻る理由がないため）
+ */
+export type SignOutReason = 'expired' | 'logout' | 'withdrawn'
+
+// ['me'] の下に置くと、['me'] を取り直すときに巻き込まれて消えるので、別の名前にする
+const SIGN_OUT_KEY = ['signOutReason'] as const
 
 /** 自分の情報。ログインしていない（401）なら null。それ以外の失敗は、そのまま失敗にする */
 async function fetchMe(): Promise<Me | null> {
@@ -25,18 +31,28 @@ export function useMe() {
   return useQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: Infinity })
 }
 
-/** ログインした・ログアウトしたときに、自分の情報を入れ替える */
-export function setMe(queryClient: QueryClient, me: Me | null) {
-  queryClient.setQueryData(EXPIRED_KEY, false)
+/** ログイン・登録したときに、自分の情報を入れ替える */
+export function setMe(queryClient: QueryClient, me: Me) {
+  queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, null)
   queryClient.setQueryData(ME_KEY, me)
 }
 
-/** 使っている途中でログインが切れて、ログアウトの状態になったか（自分でログアウトしたときは false） */
-export function useLoginExpired(): boolean {
+/** ログアウトの状態にする。理由は、S-01 の案内と戻り先に使う */
+export function signOut(queryClient: QueryClient, reason: SignOutReason) {
+  queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, reason)
+  queryClient.setQueryData(ME_KEY, null)
+}
+
+/** ログアウトの状態になった理由。まだログインしていないだけなら null */
+export function useSignOutReason(): SignOutReason | null {
   // 値の変化を見張る。消さない・取り直さない設定は useSignOutOnUnauthorized が付ける
   // （見張る人のいないキャッシュは既定の5分で消され、案内も消えてしまうため）
-  const expired = useQuery({ queryKey: EXPIRED_KEY, queryFn: () => false, initialData: false })
-  return expired.data
+  const reason = useQuery<SignOutReason | null>({
+    queryKey: SIGN_OUT_KEY,
+    queryFn: () => null,
+    initialData: null,
+  })
+  return reason.data
 }
 
 /**
@@ -48,13 +64,14 @@ export function useSignOutOnUnauthorized() {
   const queryClient = useQueryClient()
   useEffect(() => {
     // 案内の状態は、作った時点から消さない（S-01 が開いて見張り始めるより前に消されないように）
-    queryClient.setQueryDefaults(EXPIRED_KEY, { gcTime: Infinity, staleTime: Infinity })
+    queryClient.setQueryDefaults(SIGN_OUT_KEY, { gcTime: Infinity, staleTime: Infinity })
     setUnauthorizedHandler(() => {
       // 初めて開いたときの GET /api/me の 401 は、切れたのではなく、まだログインしていないだけ
       if (queryClient.getQueryData(ME_KEY)) {
-        queryClient.setQueryData(EXPIRED_KEY, true)
+        signOut(queryClient, 'expired')
+      } else {
+        queryClient.setQueryData(ME_KEY, null)
       }
-      queryClient.setQueryData(ME_KEY, null)
     })
     return () => setUnauthorizedHandler(null)
   }, [queryClient])

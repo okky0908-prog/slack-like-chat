@@ -26,3 +26,43 @@
     padding: var(--space-4);
   }
 }
+
+/* 設定の切り替え（モックアップの .tabs） */
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  padding: var(--space-2) 0;
+  text-decoration: none;
+  color: var(--muted);
+}
+
+.tabs a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 700;
+  border-bottom: 3px solid var(--primary);
+}
+
+/* 区切り（モックアップの .settings-section・.danger-zone） */
+.section {
+  display: grid;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.section h2 {
+  font-size: 16px;
+}
+
+.danger h2 {
+  color: var(--danger);
+}
