@@ -1,14 +1,19 @@
 package com.okimoto.chat.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.okimoto.chat.support.TestBrowser;
 import com.okimoto.chat.support.TestBrowser.Response;
 import com.okimoto.chat.support.TestWorkspaces;
 import com.okimoto.chat.support.TestcontainersConfiguration;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.Test;
@@ -40,6 +45,10 @@ class WorkspaceApiTest {
                 .status())
         .isEqualTo(201);
     return browser;
+  }
+
+  private long count(String sql, Object... bindings) {
+    return ((Number) db.fetchValue(sql, bindings)).longValue();
   }
 
   private static long userId(TestBrowser browser) {
@@ -131,7 +140,7 @@ class WorkspaceApiTest {
   }
 
   @Test
-  void AC_F13_1_参加しているものだけが_作った順に一覧に出る() {
+  void AC_F13_1_参加しているものだけが_参加した順に一覧に出る() {
     TestBrowser alice = signedUp();
     TestBrowser bob = signedUp();
     long first = create(alice, "一つ目").json().get("id").asLong();
@@ -162,6 +171,57 @@ class WorkspaceApiTest {
 
     assertThat(bobs).extracting(w -> w.get("id").asLong()).containsExactly(id);
     assertThat(bobs.get(0).get("role").asString()).isEqualTo("member");
+  }
+
+  @Test
+  void 退会した人が作ろうとすると_401で何も作らない() {
+    // 退会でログインを消せなかったときと同じ状態を作る
+    TestBrowser browser = signedUp();
+    long me = userId(browser);
+    long before = count("SELECT count(*) FROM workspaces");
+    db.execute("update users set deleted_at = now(), password_hash = null where id = ?", me);
+
+    Response response = create(browser, "開発");
+
+    assertThat(response.status()).isEqualTo(401);
+    assertThat(count("SELECT count(*) FROM workspaces")).isEqualTo(before);
+  }
+
+  @Test
+  void 退会の途中に作ろうとすると_退会の確定を待ち_401で何も作らない() throws Exception {
+    // 退会と同じく、人の行を FOR UPDATE で押さえた接続を、別のスレッドで開いておく
+    TestBrowser browser = signedUp();
+    long me = userId(browser);
+    long before = count("SELECT count(*) FROM workspaces");
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<Void> withdrawal =
+        CompletableFuture.runAsync(() ->
+            db.transaction(configuration -> {
+              DSLContext tx = configuration.dsl();
+              tx.execute("SELECT 1 FROM users WHERE id = ? FOR UPDATE", me);
+              tx.execute(
+                  "update users set deleted_at = now(), password_hash = null where id = ?", me);
+              locked.countDown();
+              release.await();
+            }));
+    assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+    CompletableFuture<Response> creation =
+        CompletableFuture.supplyAsync(() -> create(browser, "開発"));
+    // 作成が、人の行のロックを待っている（FOR SHARE で押さえようとしている）
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(() ->
+            count(
+                    "SELECT count(*) FROM pg_stat_activity"
+                        + " WHERE wait_event_type = 'Lock' AND query LIKE '%for share%'")
+                > 0);
+    release.countDown();
+    withdrawal.get(10, TimeUnit.SECONDS);
+
+    assertThat(creation.get(10, TimeUnit.SECONDS).status()).isEqualTo(401);
+    assertThat(count("SELECT count(*) FROM workspaces")).isEqualTo(before);
   }
 
   @Test
