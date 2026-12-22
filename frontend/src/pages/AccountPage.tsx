@@ -187,12 +187,14 @@ function useWithdrawalCheck() {
 /**
  * 退会。残るものと消えるものを示し、今のパスワードを入れて行う（docs/screens.md S-31）。
  * 退会の前の確認を読み終え、オーナーのワークスペースがないときだけ、退会のボタンを押せる。
- * 確かめたあとにオーナーになっていて断られた（409）ら、確認を読み直す（一覧を出し、ボタンを押せなくする）
+ * 確かめたあとにオーナーになっていて断られた（409）ら、確認を読み直す（一覧を出し、ボタンを押せなくする）。
+ * 確認を読めない間も、押せなくする
  */
 function WithdrawalForm() {
   const queryClient = useQueryClient()
   const check = useWithdrawalCheck()
-  const blocked = check.data === undefined || check.data.ownedWorkspaces.length > 0
+  // 読み直しに失敗している間も押せなくする（断られたあとの読み直しの失敗で、古い「オーナーなし」のまま押せてしまうため）
+  const blocked = check.isError || check.data === undefined || check.data.ownedWorkspaces.length > 0
   const formErrorId = useId()
   const passwordRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')

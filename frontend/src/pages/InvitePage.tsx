@@ -46,6 +46,8 @@ export function InvitePage() {
   const join = useMutation({
     mutationFn: () => acceptInvite(token),
     onSuccess: async (workspace) => {
+      // 参加済みかが変わったので、古い「参加する」を残さない（アプリの中で同じリンクを開き直したとき）
+      queryClient.removeQueries({ queryKey: ['invite', token] })
       await addWorkspace(queryClient, workspace)
       void navigate(`/w/${workspace.id}/c/${workspace.generalChannelId}`)
     },
@@ -66,7 +68,8 @@ export function InvitePage() {
       </AuthLayout>
     )
   }
-  if (invite.data === undefined) {
+  // 自分の情報を読み終えるまでは、ログインしているかで変わる操作（参加する・ログインして参加）を出さない
+  if (me.isPending || invite.data === undefined) {
     return (
       <main className={formStyles.page}>
         <output>読み込み中…</output>

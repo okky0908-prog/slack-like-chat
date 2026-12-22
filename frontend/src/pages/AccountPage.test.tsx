@@ -396,6 +396,21 @@ describe('S-31 退会', () => {
     expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeDisabled()
   })
 
+  test('AC-F04-4 断られたあとの確認の読み直しに失敗しても_退会のボタンを押せない', async () => {
+    const { api, user } = await openAccount()
+    api
+      .on('POST /api/me/withdrawal', problem(409, 'OWNER_MUST_TRANSFER'))
+      .on('GET /api/me/withdrawal', problem(503, 'UNAVAILABLE'))
+
+    await user.type(withdrawalSection().getByLabelText('今のパスワード'), 'correct horse')
+    await user.click(withdrawalSection().getByRole('button', { name: '退会する' }))
+
+    expect(
+      await withdrawalSection().findByRole('button', { name: 'もう一度試す' }),
+    ).toBeInTheDocument()
+    expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeDisabled()
+  })
+
   test('退会の前の確認を読めなければ_理由ともう一度試すを出し_それまで退会のボタンを押せない', async () => {
     let fail = true
     fakeApi()

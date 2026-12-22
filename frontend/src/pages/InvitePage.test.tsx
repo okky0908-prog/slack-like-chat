@@ -73,6 +73,45 @@ describe('S-03 招待', () => {
     expect(screen.queryByRole('heading', { level: 1, name: '見つかりません' })).toBeNull()
   })
 
+  test('自分の情報より先に招待を読み終えても_ログイン済みの人にログインして参加を出さない', async () => {
+    let respondMe: (response: { status: number; body: unknown }) => void = () => {}
+    fakeApi()
+      .on('GET /api/me', () => new Promise((resolve) => (respondMe = resolve)))
+      .on('GET /api/invites/abc', { status: 200, body: { ...PREVIEW, joined: false } })
+    const { queryClient } = renderApp('/invite/abc')
+
+    // 招待を読み終え、自分の情報はまだのとき
+    await waitFor(() => expect(queryClient.getQueryData(['invite', 'abc'])).toBeDefined())
+    expect(screen.queryByRole('link', { name: 'ログインして参加' })).toBeNull()
+    respondMe({ status: 200, body: ALICE })
+
+    expect(await screen.findByRole('button', { name: '参加する' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'ログインして参加' })).toBeNull()
+  })
+
+  test('参加したあとにアプリの中で同じリンクを開き直しても_古い参加するを出さない', async () => {
+    let joined = false
+    fakeApi()
+      .on('GET /api/me', { status: 200, body: ALICE })
+      // 参加したあとの読み直しは、返ってこない
+      .on('GET /api/invites/abc', () =>
+        joined ? new Promise<never>(() => {}) : { status: 200, body: { ...PREVIEW, joined } },
+      )
+      .on('GET /api/workspaces', { status: 200, body: [DEV] })
+      .on('POST /api/invites/abc/acceptance', () => {
+        joined = true
+        return { status: 200, body: DEV }
+      })
+    const { user, navigate } = renderApp('/invite/abc')
+    await user.click(await screen.findByRole('button', { name: '参加する' }))
+    await screen.findByRole('heading', { level: 1, name: '# general' })
+
+    navigate('/invite/abc')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('読み込み中')
+    expect(screen.queryByRole('button', { name: '参加する' })).toBeNull()
+  })
+
   test('AC-F12-3 参加済みなら_参加せずにそのワークスペースへ移る', async () => {
     const api = fakeApi()
       .on('GET /api/me', { status: 200, body: ALICE })
