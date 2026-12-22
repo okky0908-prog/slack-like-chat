@@ -2,14 +2,14 @@ import { Link, useSearchParams } from 'react-router'
 import { AuthLayout } from '../components/AuthLayout'
 import { CredentialsForm } from '../components/CredentialsForm'
 import { login } from '../lib/api/client'
-import { useSignOutReason } from '../lib/auth'
+import { useTakeSignOutReason } from '../lib/auth'
 import { safeNext, withNext } from '../lib/nextPath'
 
 /** S-01 ログイン（docs/screens.md） */
 export function LoginPage() {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const reason = useSignOutReason()
+  const reason = useTakeSignOutReason()
   return (
     <AuthLayout title="ログイン">
       {reason === 'expired' && <output>ログインが切れました。もう一度ログインしてください</output>}

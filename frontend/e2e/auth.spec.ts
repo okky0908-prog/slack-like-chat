@@ -43,8 +43,6 @@ test('AC-F01-1 AC-F02-1 AC-F02-3 登録してログアウトし_もう一度ロ�
   await page.getByRole('link', { name: 'アカウントの設定' }).click()
   await page.getByRole('button', { name: 'ログアウト' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'ログイン' })).toBeVisible()
-  await page.goto('/?from=e2e')
-  await expect(page).toHaveURL(/\/login\?next=/)
 
   await submit(page, username, 'wrong password', 'ログイン')
   await expect(page.getByRole('alert')).toHaveText('ユーザーID かパスワードが違います')

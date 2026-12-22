@@ -221,6 +221,21 @@ describe('S-31 ログアウト', () => {
     expect(screen.queryByText('ログインが切れました。もう一度ログインしてください')).toBeNull()
   })
 
+  test('ログアウトしたあと_S-01からログインの要る画面へ移ると_戻り先を付ける', async () => {
+    // 戻り先を付けないのは、ログアウトした直後の1回だけ
+    const { api, user, signOut, navigate } = await openAccount()
+    api.on('POST /api/auth/logout', () => {
+      signOut()
+      return { status: 204 }
+    })
+    await user.click(screen.getByRole('button', { name: 'ログアウト' }))
+    await screen.findByRole('heading', { level: 1, name: 'ログイン' })
+
+    await navigate('/settings/profile')
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Fsettings%2Fprofile')
+  })
+
   test('ログアウトに失敗したら_そのことを出す', async () => {
     const { api, user } = await openAccount()
     api.on('POST /api/auth/logout', problem(503, 'UNAVAILABLE'))
@@ -260,6 +275,23 @@ describe('S-31 退会', () => {
     const post = api.calls.find((c) => c.path === '/api/me/withdrawal')
     expect(post?.body).toEqual({ password: 'correct horse' })
     expect(post?.headers.get('X-XSRF-TOKEN')).toBe('t')
+  })
+
+  test('退会しましたの案内は_S-01を離れて戻ったら出さない', async () => {
+    const { api, user, signOut } = await openAccount()
+    api.on('POST /api/me/withdrawal', () => {
+      signOut()
+      return { status: 204 }
+    })
+    await user.type(withdrawalSection().getByLabelText('今のパスワード'), 'correct horse')
+    await user.click(withdrawalSection().getByRole('button', { name: '退会する' }))
+    await screen.findByText('退会しました。ご利用ありがとうございました')
+
+    await user.click(screen.getByRole('link', { name: '新規登録' }))
+    await user.click(await screen.findByRole('link', { name: 'ログイン' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'ログイン' })).toBeInTheDocument()
+    expect(screen.queryByText('退会しました。ご利用ありがとうございました')).toBeNull()
   })
 
   test('AC-F04-3 パスワードが違えば_その欄に理由を出してフォーカスを移す', async () => {

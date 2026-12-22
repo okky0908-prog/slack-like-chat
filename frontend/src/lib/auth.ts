@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, getMe, setUnauthorizedHandler, type Me } from './api/client'
 
 /** 自分の情報のキャッシュのキー。ログインしていなければ値は null */
@@ -43,7 +43,21 @@ export function signOut(queryClient: QueryClient, reason: SignOutReason) {
   queryClient.setQueryData(ME_KEY, null)
 }
 
-/** ログアウトの状態になった理由。まだログインしていないだけなら null */
+/**
+ * ログアウトの状態になった理由を、S-01 で1度だけ受け取る。受け取った理由は消す
+ * （残すと、そのあとにログインの要る画面へ移ったときも戻り先を付けず、S-01 に戻るたびに案内も出てしまうため）
+ */
+export function useTakeSignOutReason(): SignOutReason | null {
+  const queryClient = useQueryClient()
+  const reason = useSignOutReason()
+  const [taken] = useState(reason)
+  useEffect(() => {
+    queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, null)
+  }, [queryClient])
+  return taken
+}
+
+/** ログアウトの状態になった理由。まだログインしていないだけか、S-01 で受け取ったあとなら null */
 export function useSignOutReason(): SignOutReason | null {
   // 値の変化を見張る。消さない・取り直さない設定は useSignOutOnUnauthorized が付ける
   // （見張る人のいないキャッシュは既定の5分で消され、案内も消えてしまうため）
