@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, NavLink } from 'react-router'
 import type { Workspace } from '../lib/api/client'
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
 import { MeMenu } from './MeMenu'
@@ -78,6 +78,14 @@ export function WorkspaceLayout({
           </MenuButton>
         </div>
         <nav className={styles.nav} aria-label="サイドバー">
+          <ul className={styles.items}>
+            <li>
+              {/* 今の画面なら、NavLink が aria-current="page" を付ける */}
+              <NavLink className={styles.item} to={`/w/${workspace.id}/members`} end>
+                <span aria-hidden="true">👥</span> メンバー
+              </NavLink>
+            </li>
+          </ul>
           <h2 className={styles.sectionTitle}>チャンネル</h2>
           <ul className={styles.items}>
             <li>

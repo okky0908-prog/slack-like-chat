@@ -67,6 +67,12 @@ export function fieldErrorMessages(error: unknown): Record<string, string> {
 
 export const NETWORK_ERROR_MESSAGE = '通信に失敗しました。もう一度お試しください'
 
+/** オーナーの操作が、役割が変わって断られた（403）とき */
+export const NOT_OWNER_MESSAGE = 'オーナーではなくなったため、できませんでした'
+
+/** 相手が、もうワークスペースのメンバーでない（譲渡・キックの 404） */
+export const NOT_MEMBER_MESSAGE = 'その人はもうメンバーではありません'
+
 /** 失敗の文言。入力の違反（項目ごとに出す）のほか */
 export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
