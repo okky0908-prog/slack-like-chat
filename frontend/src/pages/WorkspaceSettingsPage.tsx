@@ -11,6 +11,7 @@ import {
   ApiError,
   deleteWorkspace,
   getWorkspaceInvite,
+  hasErrorCode as hasCode,
   leaveWorkspace,
   listMembers,
   reissueInvite,
@@ -22,7 +23,12 @@ import {
 } from '../lib/api/client'
 import { useMe } from '../lib/auth'
 import { formatDateTime } from '../lib/datetime'
-import { errorMessage, fieldErrorMessage } from '../lib/messages'
+import {
+  errorMessage,
+  fieldErrorMessage,
+  NOT_MEMBER_MESSAGE,
+  NOT_OWNER_MESSAGE,
+} from '../lib/messages'
 import { removeWorkspace, replaceWorkspace, WORKSPACES_KEY } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import pageStyles from './WorkspacePages.module.css'
@@ -30,12 +36,6 @@ import styles from './WorkspaceSettingsPage.module.css'
 
 /** 自分の役割が変わって断られたとき（403・409）に、理由を出して一覧を読み直す */
 type OnRefused = (message: string) => void
-
-const NOT_OWNER_MESSAGE = 'オーナーではなくなったため、できませんでした'
-
-function hasCode(error: unknown, ...codes: string[]) {
-  return error instanceof ApiError && codes.includes(error.code)
-}
 
 /** 名前の欄の理由。名前のほかの失敗なら undefined */
 function nameError(error: unknown): string | undefined {
@@ -273,7 +273,7 @@ function TransferSection({ workspace, onRefused }: { workspace: Workspace; onRef
         // 相手が退出・退会・キックされた（AC-F16-5）。選び直してもらう
         setConfirming(false)
         setTargetId('')
-        setGone('その人はもうメンバーではありません')
+        setGone(NOT_MEMBER_MESSAGE)
         void members.refetch()
       } else if (hasCode(error, 'FORBIDDEN')) {
         setConfirming(false)

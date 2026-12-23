@@ -165,6 +165,11 @@ interface RequestOptions {
   form?: FormData
 }
 
+/** API の失敗で、code がどれかに当たるか */
+export function hasErrorCode(error: unknown, ...codes: string[]): boolean {
+  return error instanceof ApiError && codes.includes(error.code)
+}
+
 /** API を呼ぶ。成功なら本文（204 なら undefined）、失敗なら ApiError を投げる */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
@@ -308,4 +313,9 @@ export function leaveWorkspace(workspaceId: number): Promise<void> {
 /** メンバーの全員 */
 export function listMembers(workspaceId: number): Promise<Member[]> {
   return request<Member[]>(`/api/workspaces/${workspaceId}/members`)
+}
+
+/** メンバーをキックする（オーナーだけ）。今の招待リンクも無効になる。相手がメンバーでなければ 404 */
+export function kickMember(workspaceId: number, userId: number): Promise<void> {
+  return request<void>(`/api/workspaces/${workspaceId}/members/${userId}`, { method: 'DELETE' })
 }

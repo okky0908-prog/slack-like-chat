@@ -5,6 +5,7 @@ import { AccountPage } from './AccountPage'
 import { HomePage } from './HomePage'
 import { InvitePage } from './InvitePage'
 import { LoginPage } from './LoginPage'
+import { MembersPage } from './MembersPage'
 import { NotFoundPage } from './NotFoundPage'
 import { ProfilePage } from './ProfilePage'
 import { SignupPage } from './SignupPage'
@@ -24,6 +25,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/w/:workspaceId" element={<WorkspaceIndexPage />} />
         <Route path="/w/:workspaceId/c/:channelId" element={<ChannelPage />} />
+        <Route path="/w/:workspaceId/members" element={<MembersPage />} />
         <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsPage />} />
         <Route path="/settings/profile" element={<ProfilePage />} />
         <Route path="/settings/account" element={<AccountPage />} />
