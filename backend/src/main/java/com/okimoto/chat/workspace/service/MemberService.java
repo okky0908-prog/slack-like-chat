@@ -7,6 +7,7 @@ import com.okimoto.chat.workspace.calc.Member;
 import com.okimoto.chat.workspace.calc.MemberRules;
 import com.okimoto.chat.workspace.repository.MemberRepository;
 import com.okimoto.chat.workspace.repository.MemberRepository.Kick;
+import com.okimoto.chat.workspace.repository.MemberRepository.Leaving;
 import com.okimoto.chat.workspace.repository.MemberRepository.Roster;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,21 @@ public class MemberService {
     }
     if (result == Kick.CALLER_NOT_OWNER || result == Kick.SELF) {
       throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+    }
+  }
+
+  /**
+   * 退出する
+   *
+   * @throws ApiException メンバーでない（404）。オーナー（409 {@code OWNER_MUST_TRANSFER}。譲渡か削除を案内する）
+   */
+  public void leave(long workspaceId, long userId) {
+    Leaving result = members.leave(workspaceId, userId);
+    if (result == Leaving.NOT_MEMBER) {
+      throw notFound();
+    }
+    if (result == Leaving.OWNER) {
+      throw new ApiException(HttpStatus.CONFLICT, "OWNER_MUST_TRANSFER");
     }
   }
 

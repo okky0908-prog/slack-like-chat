@@ -9,11 +9,15 @@ import static com.okimoto.chat.jooq.Tables.WORKSPACE_MEMBERS;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.when;
 
+import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.calc.OwnedWorkspace;
+import com.okimoto.chat.workspace.calc.WorkspaceRules;
 import com.okimoto.chat.workspace.calc.WorkspaceSummary;
+import com.okimoto.chat.workspace.repository.Memberships.Lock;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 /** ワークスペースとそのメンバー（docs/database.md 3章 workspaces・workspace_members） */
@@ -103,6 +107,143 @@ public class WorkspaceRepository {
         .fetch(r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4()));
   }
 
+  /** 一覧の1件と同じ形。トランザクションの中でも使う */
+  static WorkspaceSummary summary(DSLContext tx, long workspaceId, long userId) {
+    return tx.select(
+            WORKSPACES.ID,
+            WORKSPACES.NAME,
+            when(WORKSPACES.OWNER_ID.eq(userId), inline(OWNER)).otherwise(inline(MEMBER)),
+            CHANNELS.CONVERSATION_ID)
+        .from(WORKSPACES)
+        .join(CHANNELS)
+        .on(CHANNELS.WORKSPACE_ID.eq(WORKSPACES.ID).and(CHANNELS.IS_GENERAL))
+        .where(WORKSPACES.ID.eq(workspaceId))
+        .fetchSingle(r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4()));
+  }
+
+  /**
+   * 名前の変更の結果
+   *
+   * @param workspace 変えたあとの一覧の1件。オーナーでなければ（変えていなければ）null
+   */
+  public record Renamed(Membership membership, @Nullable WorkspaceSummary workspace) {}
+
+  /** オーナーなら、名前を変える（AC-F16-1）。{@code name} は決まりの内で、前後の空白を除いたもの */
+  public Renamed rename(long workspaceId, long userId, String name) {
+    return db.transactionResult(configuration -> {
+      DSLContext tx = configuration.dsl();
+      Membership membership = Memberships.of(tx, workspaceId, userId, Lock.NO_KEY_UPDATE);
+      if (membership != Membership.OWNER) {
+        return new Renamed(membership, null);
+      }
+      tx.update(WORKSPACES)
+          .set(WORKSPACES.NAME, name)
+          .where(WORKSPACES.ID.eq(workspaceId))
+          .execute();
+      return new Renamed(membership, summary(tx, workspaceId, userId));
+    });
+  }
+
+  /** 削除の結果 */
+  public enum Deletion {
+    DELETED,
+    /** 確認の名前が、今の名前と合わない。何も消さない */
+    MISMATCH,
+    CALLER_NOT_MEMBER,
+    CALLER_NOT_OWNER
+  }
+
+  /**
+   * オーナーが今の名前を入れていれば、削除する（AC-F16-2）。チャンネル・招待リンク・メンバーは、外部キーで一緒に消える
+   *
+   * <p>添付のファイルを S3 から消す予定表に写すのは、添付を作る段階3 で足す（docs/database.md 3章 file_deletions）
+   */
+  public Deletion delete(long workspaceId, long userId, String confirmation) {
+    return db.transactionResult(configuration -> {
+      DSLContext tx = configuration.dsl();
+      switch (Memberships.of(tx, workspaceId, userId, Lock.UPDATE)) {
+        case NONE -> {
+          return Deletion.CALLER_NOT_MEMBER;
+        }
+        case MEMBER -> {
+          return Deletion.CALLER_NOT_OWNER;
+        }
+        case OWNER -> {}
+      }
+      String current =
+          tx.select(WORKSPACES.NAME)
+              .from(WORKSPACES)
+              .where(WORKSPACES.ID.eq(workspaceId))
+              .fetchSingle(WORKSPACES.NAME);
+      if (!WorkspaceRules.confirmsDeletion(confirmation, current)) {
+        return Deletion.MISMATCH;
+      }
+      tx.deleteFrom(WORKSPACES).where(WORKSPACES.ID.eq(workspaceId)).execute();
+      return Deletion.DELETED;
+    });
+  }
+
+  /** 譲渡の結果 */
+  public enum Transfer {
+    TRANSFERRED,
+    CALLER_NOT_MEMBER,
+    CALLER_NOT_OWNER,
+    /** 相手がメンバーでない（退出・退会・キックが先に確定したときも） */
+    TARGET_NOT_MEMBER
+  }
+
+  /**
+   * オーナーなら、{@code targetId} をオーナーにする（AC-F16-3）。元のオーナーはメンバーになる。自分を選ぶと、何も変わらない
+   *
+   * <p>ワークスペースの行を {@code FOR NO KEY UPDATE} で、相手のメンバーの行を {@code FOR SHARE} でロックしてから変える。退出・退会・キック
+   * （ワークスペースの行を {@code FOR SHARE} でロックしてからオーナーかを確かめる）と、後から確定したほうが失敗する（AC-F16-5）
+   */
+  public Transfer transfer(long workspaceId, long callerId, long targetId) {
+    return db.transactionResult(configuration -> {
+      DSLContext tx = configuration.dsl();
+      switch (Memberships.of(tx, workspaceId, callerId, Lock.NO_KEY_UPDATE)) {
+        case NONE -> {
+          return Transfer.CALLER_NOT_MEMBER;
+        }
+        case MEMBER -> {
+          return Transfer.CALLER_NOT_OWNER;
+        }
+        case OWNER -> {}
+      }
+      boolean member =
+          tx.selectOne()
+              .from(WORKSPACE_MEMBERS)
+              .where(WORKSPACE_MEMBERS.WORKSPACE_ID.eq(workspaceId))
+              .and(WORKSPACE_MEMBERS.USER_ID.eq(targetId))
+              .forShare()
+              .fetchOptional()
+              .isPresent();
+      if (!member) {
+        return Transfer.TARGET_NOT_MEMBER;
+      }
+      tx.update(WORKSPACES)
+          .set(WORKSPACES.OWNER_ID, targetId)
+          .where(WORKSPACES.ID.eq(workspaceId))
+          .execute();
+      return Transfer.TRANSFERRED;
+    });
+  }
+
+  /**
+   * 参加しているワークスペースの行を、すべて {@code FOR SHARE} でロックする（退会。{@link #ownedBy(DSLContext, long)} の前に呼ぶ）。
+   * 同時の譲渡が先なら、その確定を待つので、オーナーになったことが分かる（AC-F16-5）
+   */
+  public static void lockJoined(DSLContext tx, long userId) {
+    tx.select(WORKSPACES.ID)
+        .from(WORKSPACES)
+        .join(WORKSPACE_MEMBERS)
+        .on(WORKSPACE_MEMBERS.WORKSPACE_ID.eq(WORKSPACES.ID))
+        .where(WORKSPACE_MEMBERS.USER_ID.eq(userId))
+        .forShare()
+        .of(WORKSPACES)
+        .fetch();
+  }
+
   /** オーナーのワークスペース。作った順 */
   public List<OwnedWorkspace> ownedBy(long userId) {
     return ownedBy(db, userId);
@@ -121,7 +262,8 @@ public class WorkspaceRepository {
    * すべてのワークスペースとチャンネルから抜ける（退会。AC-F04-5）。DM の参加の行は残す（docs/database.md 3章。見られるかは、ワークスペースの
    * メンバーかで決まるので、残しても見られない）
    *
-   * <p>オーナーのワークスペースがあれば、確定のときに外部キーで止まる。呼ぶ前に {@link #ownedBy(DSLContext, long)} で確かめる
+   * <p>オーナーのワークスペースがあれば、確定のときに外部キーで止まる。呼ぶ前に {@link #lockJoined(DSLContext, long)} でロックし、 {@link
+   * #ownedBy(DSLContext, long)} で確かめる
    */
   public static void leaveAll(DSLContext tx, long userId) {
     tx.deleteFrom(CONVERSATION_MEMBERS)

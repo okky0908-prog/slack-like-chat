@@ -41,4 +41,21 @@ class WorkspaceRulesTest {
           .containsExactly(new FieldError("name", "INVALID_FORMAT"));
     }
   }
+
+  @Test
+  void AC_F16_2_削除の確認の名前は_送られない_空白だけなら入っていないとみなす() {
+    for (String name : new String[] {null, "", " 　"}) {
+      assertThat(WorkspaceRules.deletionNameErrors(name))
+          .containsExactly(new FieldError("name", "REQUIRED"));
+    }
+    assertThat(WorkspaceRules.deletionNameErrors("開発")).isEmpty();
+  }
+
+  @Test
+  void AC_F16_2_削除の確認の名前は_前後の空白を除いて今の名前と同じときだけ合う() {
+    assertThat(WorkspaceRules.confirmsDeletion(" 開発　", "開発")).isTrue();
+    assertThat(WorkspaceRules.confirmsDeletion("開発する", "開発")).isFalse();
+    assertThat(WorkspaceRules.confirmsDeletion("開", "開発")).isFalse();
+    assertThat(WorkspaceRules.confirmsDeletion("Dev", "dev")).isFalse();
+  }
 }

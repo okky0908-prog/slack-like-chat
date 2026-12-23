@@ -26,4 +26,16 @@ public final class WorkspaceRules {
         name == null ? "REQUIRED" : TextRules.requiredLineError(normalizeName(name), NAME_MAX);
     return code == null ? List.of() : List.of(new FieldError("name", code));
   }
+
+  /** 削除の確認の名前の違反。送られない・空白だけなら、入っていないとみなす（ほかの違反は、名前が合わないとして扱う） */
+  public static List<FieldError> deletionNameErrors(@Nullable String name) {
+    return name == null || normalizeName(name).isEmpty()
+        ? List.of(new FieldError("name", "REQUIRED"))
+        : List.of();
+  }
+
+  /** 削除の確認の名前が、今の名前と合うか。前後の空白を除いて比べる（保存した名前にも空白はない） */
+  public static boolean confirmsDeletion(String name, String current) {
+    return normalizeName(name).equals(current);
+  }
 }

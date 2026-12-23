@@ -79,7 +79,7 @@ public class MemberRepository {
   public Kick kick(long workspaceId, long callerId, long targetId) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
-      Membership membership = InviteRepository.membership(tx, workspaceId, callerId, true);
+      Membership membership = Memberships.of(tx, workspaceId, callerId, Memberships.Lock.SHARE);
       switch (membership) {
         case NONE -> {
           return Kick.CALLER_NOT_MEMBER;
@@ -103,20 +103,53 @@ public class MemberRepository {
       tx.deleteFrom(WORKSPACE_INVITES)
           .where(WORKSPACE_INVITES.WORKSPACE_ID.eq(workspaceId))
           .execute();
-      tx.deleteFrom(WORKSPACE_MEMBERS)
-          .where(WORKSPACE_MEMBERS.WORKSPACE_ID.eq(workspaceId))
-          .and(WORKSPACE_MEMBERS.USER_ID.eq(targetId))
-          .execute();
-      // DM の行は残す（戻ったときに、また見られるようにするため。docs/database.md 3章）
-      tx.deleteFrom(CONVERSATION_MEMBERS)
-          .where(CONVERSATION_MEMBERS.USER_ID.eq(targetId))
-          .and(
-              CONVERSATION_MEMBERS.CONVERSATION_ID.in(
-                  tx.select(CHANNELS.CONVERSATION_ID)
-                      .from(CHANNELS)
-                      .where(CHANNELS.WORKSPACE_ID.eq(workspaceId))))
-          .execute();
+      remove(tx, workspaceId, targetId);
       return Kick.KICKED;
     });
+  }
+
+  /** 退出の結果 */
+  public enum Leaving {
+    LEFT,
+    NOT_MEMBER,
+    /** オーナーは退出できない。何も変えない（AC-F16-4） */
+    OWNER
+  }
+
+  /** メンバーなら、ワークスペースとそのチャンネルから抜ける（AC-F16-4）。オーナーかは、譲渡と順番を決めるため、ワークスペースの行を押さえてから確かめる */
+  public Leaving leave(long workspaceId, long userId) {
+    return db.transactionResult(configuration -> {
+      DSLContext tx = configuration.dsl();
+      switch (Memberships.of(tx, workspaceId, userId, Memberships.Lock.SHARE)) {
+        case NONE -> {
+          return Leaving.NOT_MEMBER;
+        }
+        case OWNER -> {
+          return Leaving.OWNER;
+        }
+        case MEMBER -> {}
+      }
+      remove(tx, workspaceId, userId);
+      return Leaving.LEFT;
+    });
+  }
+
+  /**
+   * ワークスペースとそのチャンネルから外す。メンバーの行を先に消し、そのあと参加の行を消す（docs/database.md 6章：チャンネルへ参加させる側と順番を決める）。 DM
+   * の行は残す（戻ったときに、また見られるようにするため。docs/database.md 3章）
+   */
+  private static void remove(DSLContext tx, long workspaceId, long userId) {
+    tx.deleteFrom(WORKSPACE_MEMBERS)
+        .where(WORKSPACE_MEMBERS.WORKSPACE_ID.eq(workspaceId))
+        .and(WORKSPACE_MEMBERS.USER_ID.eq(userId))
+        .execute();
+    tx.deleteFrom(CONVERSATION_MEMBERS)
+        .where(CONVERSATION_MEMBERS.USER_ID.eq(userId))
+        .and(
+            CONVERSATION_MEMBERS.CONVERSATION_ID.in(
+                tx.select(CHANNELS.CONVERSATION_ID)
+                    .from(CHANNELS)
+                    .where(CHANNELS.WORKSPACE_ID.eq(workspaceId))))
+        .execute();
   }
 }

@@ -78,7 +78,8 @@ public class UserRepository {
    * アバターのファイルは、同じトランザクションで S3 から消す予定表に入れる。すべてのワークスペースとチャンネルから抜ける（AC-F04-5）
    *
    * <p>人の行を {@code FOR UPDATE} で押さえてから、オーナーのワークスペースを確かめる。同時のワークスペースの作成は、同じ行を {@code FOR SHARE}
-   * で押さえるので、どちらかが先に確定する。同時の譲渡（段階1 の11本目）は、オーナーがメンバーであることの外部キーで、後から確定したほうが失敗する
+   * で押さえるので、どちらかが先に確定する。参加しているワークスペースの行も {@code FOR SHARE}
+   * で押さえるので、同時の譲渡が先なら、その確定を待ってオーナーになったことが分かる（AC-F16-5）
    */
   public Withdrawal withdraw(long id) {
     return db.transactionResult(configuration -> {
@@ -92,6 +93,7 @@ public class UserRepository {
       if (current.isEmpty()) {
         return Withdrawal.NOT_FOUND;
       }
+      WorkspaceRepository.lockJoined(tx, id);
       if (!WorkspaceRepository.ownedBy(tx, id).isEmpty()) {
         return Withdrawal.OWNER_OF_WORKSPACE;
       }
