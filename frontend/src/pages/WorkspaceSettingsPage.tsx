@@ -263,9 +263,10 @@ function TransferSection({ workspace, onRefused }: { workspace: Workspace; onRef
   const transfer = useMutation({
     mutationFn: (userId: number) => transferOwnership(workspace.id, userId),
     onSuccess: async () => {
-      // 役割が変わるので、一覧を読み直してから閉じる（閉じると、メンバーの画面に変わっている）
-      await queryClient.invalidateQueries({ queryKey: WORKSPACES_KEY })
+      // 自分はメンバーになったので、先に一覧へ書いてから読み直す（読み直しに失敗しても、オーナーの画面のまま残さない）
+      await replaceWorkspace(queryClient, { ...workspace, role: 'member' })
       setConfirming(false)
+      void queryClient.invalidateQueries({ queryKey: WORKSPACES_KEY })
     },
     onError: (error) => {
       if (hasCode(error, 'NOT_FOUND')) {

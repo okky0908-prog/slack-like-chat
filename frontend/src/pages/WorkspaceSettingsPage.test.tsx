@@ -363,6 +363,26 @@ describe('オーナーの譲渡', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'ワークスペースの設定' })).toHaveFocus()
   })
 
+  test('AC-F16-3 譲渡のあとに一覧を読み直せなくても_メンバーの画面に変わる', async () => {
+    let transferred = false
+    signedIn(() => (transferred ? problem(503, 'UNAVAILABLE') : { status: 200, body: [DEV] })).on(
+      'PUT /api/workspaces/7/owner',
+      () => {
+        transferred = true
+        return { status: 204 }
+      },
+    )
+    const { user } = await openSettings()
+    const transfer = section('オーナーの譲渡')
+
+    await user.selectOptions(await transfer.findByLabelText('新しいオーナー'), 'ボブ（@bob）')
+    await user.click(transfer.getByRole('button', { name: '譲渡する' }))
+    await user.click(confirmDialog('オーナーを譲渡する').getByRole('button', { name: '譲渡する' }))
+
+    expect(await screen.findByRole('button', { name: '退出する' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'オーナーの譲渡' })).toBeNull()
+  })
+
   test('相手を選ばずに譲渡するを押すと_欄に理由を出す', async () => {
     signedIn([DEV])
     const { user } = await openSettings()

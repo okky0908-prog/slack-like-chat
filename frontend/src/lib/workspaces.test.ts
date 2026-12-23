@@ -37,17 +37,10 @@ describe('ワークスペースの一覧に足す', () => {
     const queryClient = new QueryClient()
     queryClient.setQueryData(WORKSPACES_KEY, [DEV])
     // 作る前に始まった読み直し。応答（作る前の一覧）は、足したあとに返る
-    let respond: (list: Workspace[]) => void = () => {}
-    void queryClient
-      .fetchQuery({
-        queryKey: WORKSPACES_KEY,
-        queryFn: () => new Promise<Workspace[]>((resolve) => (respond = resolve)),
-      })
-      .catch(() => {})
+    const respond = startStaleRefetch(queryClient)
 
     await addWorkspace(queryClient, SALES)
-    respond([DEV])
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await respond([DEV])
 
     expect(queryClient.getQueryData(WORKSPACES_KEY)).toEqual([DEV, SALES])
   })
@@ -56,7 +49,8 @@ describe('ワークスペースの一覧に足す', () => {
 /** 変える前から走っている読み直し。応答（変える前の一覧）は、変えたあとに返す */
 function startStaleRefetch(queryClient: QueryClient) {
   let respond: (list: Workspace[]) => void = () => {}
-  void queryClient
+  // 止められた読み直しは失敗で終わるので、失敗も終わりとして待つ
+  const fetching = queryClient
     .fetchQuery({
       queryKey: WORKSPACES_KEY,
       queryFn: () => new Promise<Workspace[]>((resolve) => (respond = resolve)),
@@ -64,7 +58,7 @@ function startStaleRefetch(queryClient: QueryClient) {
     .catch(() => {})
   return async (list: Workspace[]) => {
     respond(list)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await fetching
   }
 }
 
