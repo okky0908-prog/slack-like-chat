@@ -13,7 +13,6 @@ import static org.jooq.impl.DSL.exists;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.selectOne;
-import static org.jooq.impl.DSL.when;
 
 import com.okimoto.chat.workspace.calc.Invite;
 import com.okimoto.chat.workspace.calc.InvitePreview;
@@ -45,29 +44,7 @@ public class InviteRepository {
 
   /** ワークスペースでの立場。ないワークスペースは {@link Membership#NONE} */
   public Membership membership(long workspaceId, long userId) {
-    return membership(db, workspaceId, userId, false);
-  }
-
-  /**
-   * ワークスペースでの立場
-   *
-   * @param lockWorkspace ワークスペースの行を {@code FOR SHARE} で押さえるか（オーナーの操作を譲渡と順番を決めるとき）
-   */
-  static Membership membership(
-      DSLContext tx, long workspaceId, long userId, boolean lockWorkspace) {
-    var query =
-        tx.select(WORKSPACES.OWNER_ID)
-            .from(WORKSPACES)
-            .join(WORKSPACE_MEMBERS)
-            .on(WORKSPACE_MEMBERS.WORKSPACE_ID.eq(WORKSPACES.ID))
-            .where(WORKSPACES.ID.eq(workspaceId).and(WORKSPACE_MEMBERS.USER_ID.eq(userId)));
-    Optional<Long> owner =
-        lockWorkspace
-            ? query.forShare().of(WORKSPACES).fetchOptional(WORKSPACES.OWNER_ID)
-            : query.fetchOptional(WORKSPACES.OWNER_ID);
-    return owner
-        .map(id -> id == userId ? Membership.OWNER : Membership.MEMBER)
-        .orElse(Membership.NONE);
+    return Memberships.of(db, workspaceId, userId, Memberships.Lock.NONE);
   }
 
   /** 今使えるリンク。期限の切れたものは、ないのと同じ */
@@ -87,7 +64,7 @@ public class InviteRepository {
   public Membership replace(long workspaceId, long userId, Invite invite) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
-      Membership membership = membership(tx, workspaceId, userId, true);
+      Membership membership = Memberships.of(tx, workspaceId, userId, Memberships.Lock.SHARE);
       if (membership == Membership.OWNER) {
         tx.insertInto(
                 WORKSPACE_INVITES,
@@ -114,7 +91,7 @@ public class InviteRepository {
   public Membership revoke(long workspaceId, long userId) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
-      Membership membership = membership(tx, workspaceId, userId, true);
+      Membership membership = Memberships.of(tx, workspaceId, userId, Memberships.Lock.SHARE);
       if (membership == Membership.OWNER) {
         tx.deleteFrom(WORKSPACE_INVITES)
             .where(WORKSPACE_INVITES.WORKSPACE_ID.eq(workspaceId))
@@ -221,22 +198,8 @@ public class InviteRepository {
                   .where(CHANNELS.WORKSPACE_ID.eq(workspaceId).and(CHANNELS.IS_GENERAL)))
           .onConflictDoNothing()
           .execute();
-      return new Acceptance.Joined(summary(tx, workspaceId, userId));
+      return new Acceptance.Joined(WorkspaceRepository.summary(tx, workspaceId, userId));
     });
-  }
-
-  private static WorkspaceSummary summary(DSLContext tx, long workspaceId, long userId) {
-    return tx.select(
-            WORKSPACES.ID,
-            WORKSPACES.NAME,
-            when(WORKSPACES.OWNER_ID.eq(userId), inline(WorkspaceRepository.OWNER))
-                .otherwise(inline(WorkspaceRepository.MEMBER)),
-            CHANNELS.CONVERSATION_ID)
-        .from(WORKSPACES)
-        .join(CHANNELS)
-        .on(CHANNELS.WORKSPACE_ID.eq(WORKSPACES.ID).and(CHANNELS.IS_GENERAL))
-        .where(WORKSPACES.ID.eq(workspaceId))
-        .fetchSingle(r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4()));
   }
 
   private static OffsetDateTime utc(Instant instant) {

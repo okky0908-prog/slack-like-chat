@@ -32,6 +32,13 @@ public class MemberController {
         .toList();
   }
 
+  /** 退出する（{@code /members/{userId}} より先に当たる） */
+  @DeleteMapping("/api/workspaces/{workspaceId}/members/me")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void leave(@PathVariable long workspaceId, Authentication authentication) {
+    members.leave(workspaceId, userId(authentication));
+  }
+
   /** キックする */
   @DeleteMapping("/api/workspaces/{workspaceId}/members/{userId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
