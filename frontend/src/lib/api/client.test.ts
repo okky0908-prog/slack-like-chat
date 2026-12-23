@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { clearCookies, fakeApi, problem } from '../../test/fakeApi'
 import {
   ApiError,
+  getWorkspaceInvite,
   login,
   logout,
   removeAvatar,
@@ -94,6 +95,24 @@ describe('送るとき', () => {
     fakeApi().on('POST /api/auth/logout', { status: 204 })
 
     await expect(logout()).resolves.toBeUndefined()
+  })
+})
+
+describe('招待リンクを見るとき', () => {
+  test('AC-F11-1 リンクがあれば_トークンと期限を返し_なければ（204）null を返す', async () => {
+    let issued = true
+    fakeApi().on('GET /api/workspaces/7/invite', () =>
+      issued
+        ? { status: 200, body: { token: 'abc', expiresAt: '2026-12-31T01:00:00Z' } }
+        : { status: 204 },
+    )
+
+    await expect(getWorkspaceInvite(7)).resolves.toEqual({
+      token: 'abc',
+      expiresAt: '2026-12-31T01:00:00Z',
+    })
+    issued = false
+    await expect(getWorkspaceInvite(7)).resolves.toBeNull()
   })
 })
 

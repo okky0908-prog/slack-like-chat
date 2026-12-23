@@ -9,6 +9,7 @@ import { NotFoundPage } from './NotFoundPage'
 import { ProfilePage } from './ProfilePage'
 import { SignupPage } from './SignupPage'
 import { ChannelPage, WorkspaceIndexPage } from './WorkspacePages'
+import { WorkspaceSettingsPage } from './WorkspaceSettingsPage'
 
 /** 画面の一覧と URL（docs/screens.md 2章） */
 export function AppRoutes() {
@@ -23,6 +24,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/w/:workspaceId" element={<WorkspaceIndexPage />} />
         <Route path="/w/:workspaceId/c/:channelId" element={<ChannelPage />} />
+        <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsPage />} />
         <Route path="/settings/profile" element={<ProfilePage />} />
         <Route path="/settings/account" element={<AccountPage />} />
       </Route>

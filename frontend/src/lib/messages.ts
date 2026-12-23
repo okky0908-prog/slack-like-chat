@@ -40,6 +40,8 @@ const FIELD_MESSAGES: Record<string, Record<string, string>> = {
     REQUIRED: '名前を入れてください',
     TOO_LONG: '名前は50文字以内にしてください',
     INVALID_FORMAT: '名前に改行や、文字の向きを変える記号は使えません',
+    // ワークスペースの削除の確認（docs/api.md 2.2）
+    MISMATCH: '名前が違います',
   },
   file: {
     REQUIRED: '画像のファイルを選んでください',
