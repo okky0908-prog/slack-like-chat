@@ -61,10 +61,11 @@ function MembersScreen({ workspace }: { workspace: Workspace }) {
         setNotice(NOT_MEMBER_MESSAGE)
         void queryClient.invalidateQueries({ queryKey: key })
       } else if (hasErrorCode(error, 'FORBIDDEN')) {
-        // 譲渡されて、オーナーでなくなっていた
+        // 譲渡されて、オーナーでなくなっていた。役割（キックを出すか）とオーナーの印を読み直す
         setTarget(null)
         setNotice(NOT_OWNER_MESSAGE)
         void queryClient.invalidateQueries({ queryKey: WORKSPACES_KEY })
+        void queryClient.invalidateQueries({ queryKey: key })
       }
     },
   })
@@ -117,6 +118,8 @@ function MembersScreen({ workspace }: { workspace: Workspace }) {
                     className="button"
                     aria-label={`${m.displayName} をキック`}
                     onClick={() => {
+                      // 断られて閉じたときの失敗を、次の確認へ持ち越さない
+                      kick.reset()
                       setNotice('')
                       setTarget(m)
                     }}

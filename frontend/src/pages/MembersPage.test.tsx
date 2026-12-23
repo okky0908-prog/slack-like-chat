@@ -233,15 +233,50 @@ describe('キック', () => {
     await waitFor(async () => expect(names(await rows())).toEqual(['アリス']))
   })
 
-  test('オーナーでなくなっていて断られたら_理由を出し_キックを出さなくなる', async () => {
-    let role = 'owner'
-    signedIn(() => ({ status: 200, body: [{ ...DEV, role }] })).on(
+  test('断られたあとに別の人の確認を開くと_前の失敗を出さない', async () => {
+    let members = [OWNER_ROW, BOB_ROW, CAROL_ROW]
+    signedIn([DEV], () => ({ status: 200, body: members })).on(
       'DELETE /api/workspaces/7/members/2',
       () => {
-        role = 'member'
-        return problem(403, 'FORBIDDEN')
+        members = [OWNER_ROW, CAROL_ROW]
+        return problem(404, 'NOT_FOUND')
       },
     )
+    const { user } = await openMembers()
+    await rows()
+    await user.click(screen.getByRole('button', { name: 'ボブ をキック' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'メンバーをキックする' })).getByRole('button', {
+        name: 'キックする',
+      }),
+    )
+    await waitFor(async () => expect(names(await rows())).toEqual(['アリス', 'キャロル']))
+
+    await user.click(screen.getByRole('button', { name: 'キャロル をキック' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'メンバーをキックする' })
+    expect(dialog).toHaveTextContent('キャロル')
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  test('オーナーでなくなっていて断られたら_理由を出し_キックを出さなくなり_オーナーの印も読み直す', async () => {
+    let role = 'owner'
+    signedIn(
+      () => ({ status: 200, body: [{ ...DEV, role }] }),
+      () => ({
+        status: 200,
+        body:
+          role === 'owner'
+            ? [OWNER_ROW, BOB_ROW]
+            : [
+                { ...BOB_ROW, role: 'owner' },
+                { ...OWNER_ROW, role: 'member' },
+              ],
+      }),
+    ).on('DELETE /api/workspaces/7/members/2', () => {
+      role = 'member'
+      return problem(403, 'FORBIDDEN')
+    })
     const { user } = await openMembers()
     await rows()
 
@@ -256,6 +291,8 @@ describe('キック', () => {
       'オーナーではなくなったため、できませんでした',
     )
     await waitFor(() => expect(screen.queryByRole('button', { name: /をキック/ })).toBeNull())
+    await waitFor(async () => expect(names(await rows())).toEqual(['ボブ', 'アリス']))
+    expect((await rows())[0]).toHaveTextContent('オーナー')
   })
 
   test('通信に失敗したら_確認の中に理由を出し_もう一度押せる', async () => {
