@@ -48,7 +48,12 @@ public class InviteRepository {
     return membership(db, workspaceId, userId, false);
   }
 
-  private static Membership membership(
+  /**
+   * ワークスペースでの立場
+   *
+   * @param lockWorkspace ワークスペースの行を {@code FOR SHARE} で押さえるか（オーナーの操作を譲渡と順番を決めるとき）
+   */
+  static Membership membership(
       DSLContext tx, long workspaceId, long userId, boolean lockWorkspace) {
     var query =
         tx.select(WORKSPACES.OWNER_ID)
