@@ -475,6 +475,54 @@ class WorkspaceAdminApiTest {
     assertThat(ownerId(workspace)).isEqualTo(ownerId);
   }
 
+  /** 削除と同じく、ワークスペースの行を {@code FOR UPDATE} でロックした接続を開いておく。{@code operation} がロックを待ってから、行を消して確定する */
+  private <T> T whileDeleting(long workspaceId, Supplier<T> operation) throws Exception {
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<Void> deleting =
+        CompletableFuture.runAsync(() ->
+            db.transaction(configuration -> {
+              DSLContext tx = configuration.dsl();
+              tx.execute("SELECT 1 FROM workspaces WHERE id = ? FOR UPDATE", workspaceId);
+              locked.countDown();
+              release.await();
+              tx.execute("DELETE FROM workspaces WHERE id = ?", workspaceId);
+            }));
+    assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+    CompletableFuture<T> result = CompletableFuture.supplyAsync(operation);
+    awaitLockWait("%workspaces%");
+    release.countDown();
+    // 削除は待たされずに確定する（相手がリンクの行を先に押さえていると、ここで互いに待ち合う）
+    deleting.get(10, TimeUnit.SECONDS);
+    return result.get(10, TimeUnit.SECONDS);
+  }
+
+  @Test
+  void AC_F16_2_削除の途中に招待で参加しようとすると_削除の確定を待ち_404で参加しない() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser joiner = signedUp();
+    long workspace = createWorkspace(owner, "削除の途中の参加");
+    String token = owner.post(path(workspace) + "/invite").json().get("token").asString();
+
+    Response response =
+        whileDeleting(workspace, () -> joiner.post("/api/invites/" + token + "/acceptance"));
+
+    assertCode(response, 404, "NOT_FOUND");
+    assertThat(count("SELECT count(*) FROM workspace_members WHERE workspace_id = ?", workspace))
+        .isZero();
+  }
+
+  @Test
+  void AC_F16_2_削除の途中に退出しようとすると_削除の確定を待ち_もうないので404() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    long workspace = createWorkspace(owner, "削除の途中の退出");
+    TestWorkspaces.join(owner, workspace, member);
+
+    assertCode(whileDeleting(workspace, () -> leave(member, workspace)), 404, "NOT_FOUND");
+    assertCode(rename(owner, workspace, "新しい名前"), 404, "NOT_FOUND");
+  }
+
   /** ほかの接続が、{@code pattern} に合う SQL で行のロックを待つまで待つ */
   private void awaitLockWait(String pattern) {
     await()

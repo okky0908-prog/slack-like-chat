@@ -31,7 +31,7 @@ import org.springframework.stereotype.Repository;
  * 招待リンクと、その承諾（docs/database.md 3章 workspace_invites、6章）
  *
  * <p>リンクを変える操作（発行し直す・無効にする）は、ワークスペースの行を {@code FOR SHARE} で押さえてオーナーかを確かめる（譲渡と順番を決める）。
- * 承諾は、人の行（退会と順番を決める）→ リンクの行（発行し直す・無効にすると順番を決める）の順に {@code FOR SHARE} で押さえる
+ * 承諾は、人の行（退会と順番を決める）→ ワークスペースの行（{@code FOR KEY SHARE}。削除と順番を決める）→ リンクの行（発行し直す・無効にすると順番を決める）の順に押さえる
  */
 @Repository
 public class InviteRepository {
@@ -162,17 +162,34 @@ public class InviteRepository {
       if (!active) {
         return new Acceptance.Withdrawn();
       }
+      // ワークスペースの行 → リンクの行の順に押さえる（削除・キック・発行し直しと同じ順。メンバーを足すときの外部キーの確かめも
+      // ワークスペースの行を押さえるので、リンクを先に押さえると、削除と互いに待ち合う）
       Optional<Long> found =
           tx.select(WORKSPACE_INVITES.WORKSPACE_ID)
               .from(WORKSPACE_INVITES)
               .where(WORKSPACE_INVITES.TOKEN.eq(token))
-              .and(WORKSPACE_INVITES.EXPIRES_AT.gt(utc(now)))
-              .forShare()
               .fetchOptional(WORKSPACE_INVITES.WORKSPACE_ID);
       if (found.isEmpty()) {
         return new Acceptance.InvalidInvite();
       }
       long workspaceId = found.get();
+      boolean usable =
+          tx.selectOne()
+                  .from(WORKSPACES)
+                  .where(WORKSPACES.ID.eq(workspaceId))
+                  .forKeyShare()
+                  .fetchOptional()
+                  .isPresent()
+              && tx.selectOne()
+                  .from(WORKSPACE_INVITES)
+                  .where(WORKSPACE_INVITES.TOKEN.eq(token))
+                  .and(WORKSPACE_INVITES.EXPIRES_AT.gt(utc(now)))
+                  .forShare()
+                  .fetchOptional()
+                  .isPresent();
+      if (!usable) {
+        return new Acceptance.InvalidInvite();
+      }
       // 参加済みなら、メンバーと #general の参加の行は、どちらもそのまま残す（#general からは抜けられないので、両方そろっている）
       tx.insertInto(WORKSPACE_MEMBERS, WORKSPACE_MEMBERS.WORKSPACE_ID, WORKSPACE_MEMBERS.USER_ID)
           .values(workspaceId, userId)
