@@ -10,6 +10,7 @@ export function Dialog({
   title,
   onClose,
   returnFocus,
+  initialFocus,
   children,
 }: {
   title: string
@@ -17,6 +18,8 @@ export function Dialog({
   onClose: () => void
   /** フォーカスを戻す先。なければ、開く前にフォーカスのあった場所 */
   returnFocus?: RefObject<HTMLElement | null>
+  /** 開いたときにフォーカスを置く先。なければ、ブラウザが中の最初の操作できるものに置く */
+  initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -27,11 +30,12 @@ export function Dialog({
     // 戻し先は開いたときに決める（切替のボタンのように、閉じるときも残っているもの）
     const target = returnFocus?.current ?? opener
     dialog?.showModal()
+    initialFocus?.current?.focus()
     return () => {
       dialog?.close()
       target?.focus()
     }
-  }, [returnFocus])
+  }, [returnFocus, initialFocus])
   return (
     <dialog
       ref={ref}

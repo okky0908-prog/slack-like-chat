@@ -1,0 +1,14 @@
+/* S-26 ワークスペースの設定。区切りは設定の画面（SettingsLayout の SettingsSection）と同じ形 */
+.body {
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  max-width: 640px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

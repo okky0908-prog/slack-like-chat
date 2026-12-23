@@ -20,8 +20,8 @@ export function WorkspaceLayout({
 }: {
   workspace: Workspace
   workspaces: Workspace[]
-  /** 開いているチャンネル */
-  channelId: number
+  /** 開いているチャンネル。チャンネルでない画面（S-26 など）では渡さない */
+  channelId?: number
   children: ReactNode
 }) {
   const [creating, setCreating] = useState(false)
@@ -56,6 +56,11 @@ export function WorkspaceLayout({
                     </Link>
                   </li>
                 ))}
+                <li>
+                  <Link to={`/w/${workspace.id}/settings`} onClick={close}>
+                    ワークスペースの設定
+                  </Link>
+                </li>
                 <li>
                   <button
                     type="button"

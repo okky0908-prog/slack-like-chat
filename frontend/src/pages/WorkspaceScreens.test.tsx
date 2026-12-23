@@ -227,7 +227,11 @@ describe('ワークスペースの枠', () => {
     await findChannelHeading()
 
     const menu = await openSwitcher(user)
-    expect(menu.getAllByRole('link').map((link) => link.textContent)).toEqual(['開発', '営業'])
+    expect(menu.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      '開発',
+      '営業',
+      'ワークスペースの設定',
+    ])
     expect(menu.getByRole('link', { name: '開発' })).toHaveAttribute('aria-current', 'page')
     expect(menu.getByRole('link', { name: '営業' })).not.toHaveAttribute('aria-current')
     await user.click(menu.getByRole('link', { name: '営業' }))
@@ -251,7 +255,11 @@ describe('ワークスペースの枠', () => {
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/w/8/c/80'))
     const after = await openSwitcher(user)
-    expect(after.getAllByRole('link').map((link) => link.textContent)).toEqual(['開発', '営業'])
+    expect(after.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      '開発',
+      '営業',
+      'ワークスペースの設定',
+    ])
   })
 
   test('切替のメニューは_中にフォーカスがあってもEscで閉じ_ボタンにフォーカスが戻る', async () => {

@@ -51,6 +51,23 @@ export interface InvitePreview {
   joined: boolean | null
 }
 
+/** オーナーが見る招待リンク（docs/api.md 2.2）。URL は `/invite/<token>` */
+export interface WorkspaceInvite {
+  token: string
+  /** 期限の時刻（ISO 8601）。この時刻からは使えない */
+  expiresAt: string
+}
+
+/** ワークスペースのメンバーの1人（docs/api.md 2.2）。一覧は、オーナーが先頭で、あとは表示名の順 */
+export interface Member {
+  id: number
+  username: string
+  displayName: string
+  statusText: string
+  avatarUrl: string | null
+  role: 'owner' | 'member'
+}
+
 /** 退会の前の確認（docs/api.md 2.1）。オーナーのワークスペースがあれば、退会できない */
 export interface WithdrawalCheck {
   ownedWorkspaces: { id: number; name: string }[]
@@ -243,4 +260,52 @@ export function acceptInvite(token: string): Promise<Workspace> {
   return request<Workspace>(`/api/invites/${encodeURIComponent(token)}/acceptance`, {
     method: 'POST',
   })
+}
+
+/** 今使える招待リンク（オーナーだけ）。発行していない・期限が切れた・無効にしたときは null */
+export async function getWorkspaceInvite(workspaceId: number): Promise<WorkspaceInvite | null> {
+  return (
+    (await request<WorkspaceInvite | undefined>(`/api/workspaces/${workspaceId}/invite`)) ?? null
+  )
+}
+
+/** 招待リンクを発行し直す（オーナーだけ）。前のリンクは使えなくなる */
+export function reissueInvite(workspaceId: number): Promise<WorkspaceInvite> {
+  return request<WorkspaceInvite>(`/api/workspaces/${workspaceId}/invite`, { method: 'POST' })
+}
+
+/** 招待リンクを無効にする（オーナーだけ） */
+export function revokeInvite(workspaceId: number): Promise<void> {
+  return request<void>(`/api/workspaces/${workspaceId}/invite`, { method: 'DELETE' })
+}
+
+/** 名前を変える（オーナーだけ） */
+export function renameWorkspace(workspaceId: number, name: string): Promise<Workspace> {
+  return request<Workspace>(`/api/workspaces/${workspaceId}`, { method: 'PATCH', body: { name } })
+}
+
+/** 削除する（オーナーだけ）。確認のため、今の名前を送る。合わなければ 400（項目 name の MISMATCH） */
+export function deleteWorkspace(workspaceId: number, name: string): Promise<void> {
+  return request<void>(`/api/workspaces/${workspaceId}/deletion`, {
+    method: 'POST',
+    body: { name },
+  })
+}
+
+/** オーナーを譲渡する（オーナーだけ）。自分はメンバーになる */
+export function transferOwnership(workspaceId: number, userId: number): Promise<void> {
+  return request<void>(`/api/workspaces/${workspaceId}/owner`, {
+    method: 'PUT',
+    body: { userId },
+  })
+}
+
+/** 退出する。オーナーは 409 OWNER_MUST_TRANSFER */
+export function leaveWorkspace(workspaceId: number): Promise<void> {
+  return request<void>(`/api/workspaces/${workspaceId}/members/me`, { method: 'DELETE' })
+}
+
+/** メンバーの全員 */
+export function listMembers(workspaceId: number): Promise<Member[]> {
+  return request<Member[]>(`/api/workspaces/${workspaceId}/members`)
 }

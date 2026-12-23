@@ -72,7 +72,7 @@ test('AC-F10-1 AC-F13-1 作るとgeneralが開き_切替で移れて_トップ�
 
   // 切替で1つ目へ移る
   const again = await openSwitcher(page)
-  await expect(again.getByRole('link')).toHaveText(['開発', '営業'])
+  await expect(again.getByRole('link')).toHaveText(['開発', '営業', 'ワークスペースの設定'])
   await again.getByRole('link', { name: '開発' }).click()
   await expect(page.getByRole('button', { name: /ワークスペースの切替/ })).toContainText('開発')
   await expect(page).toHaveURL(first)

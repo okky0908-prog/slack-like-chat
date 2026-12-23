@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newUsername, openFromMeMenu, PASSWORD, signUp } from './support/accounts.ts'
+import {
+  newUsername,
+  openFromMeMenu,
+  openWorkspaceSettings,
+  PASSWORD,
+  signUp,
+} from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
 
 const UNUSABLE = 'この招待リンクは使えません。新しいリンクを、オーナーに頼んでください'
@@ -15,18 +21,13 @@ async function ownerWithWorkspace(page: Page, name: string): Promise<number> {
   return Number(new URL(page.url()).pathname.split('/')[2])
 }
 
-/**
- * 招待リンクを発行する。発行の画面（S-26）は段階1 の12本目で作るので、それまでは画面と同じ Cookie で API を呼ぶ
- * （変更する操作なので、Cookie XSRF-TOKEN の値をヘッダーに入れる）
- */
-async function issueInvite(page: Page, workspaceId: number): Promise<string> {
-  const cookies = await page.context().cookies()
-  const csrf = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value ?? ''
-  const response = await page.request.post(`/api/workspaces/${workspaceId}/invite`, {
-    headers: { 'X-XSRF-TOKEN': csrf },
-  })
-  expect(response.status()).toBe(200)
-  return ((await response.json()) as { token: string }).token
+/** S-26 を開き、招待リンクを発行して、そのトークンを返す */
+async function issueInvite(page: Page): Promise<string> {
+  await openWorkspaceSettings(page)
+  const section = page.getByRole('region', { name: '招待リンク' })
+  await section.getByRole('button', { name: '発行する' }).click()
+  const url = await section.getByLabel('招待リンク').inputValue()
+  return new URL(url).pathname.split('/')[2]
 }
 
 test('AC-F12-1 AC-F12-2 AC-F12-3 未ログインでリンクを開き_登録すると招待に戻って参加でき_開き直すとワークスペースが開く', async ({
@@ -34,7 +35,7 @@ test('AC-F12-1 AC-F12-2 AC-F12-3 未ログインでリンクを開き_登録す�
   browser,
 }) => {
   const workspaceId = await ownerWithWorkspace(page, '招待の確認')
-  const token = await issueInvite(page, workspaceId)
+  const token = await issueInvite(page)
 
   // 招待される人は、Cookie を分けた別の窓で開く
   const other = await browser.newContext()
@@ -89,4 +90,8 @@ test('AC-F04-4 オーナーのワークスペースがあれば_S-31に一覧が
   await expect(section.getByRole('link', { name: '退会の前の確認' })).toBeVisible()
   await expect(section.getByRole('button', { name: '退会する' })).toBeDisabled()
   await expectAccessibleScreen(page)
+
+  // 一覧のリンクから S-26 が開く
+  await section.getByRole('link', { name: '退会の前の確認' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'ワークスペースの設定' })).toBeVisible()
 })

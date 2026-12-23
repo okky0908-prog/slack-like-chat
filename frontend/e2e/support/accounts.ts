@@ -31,3 +31,10 @@ export async function openFromMeMenu(page: Page, link: 'プロフィールの設
   await page.getByRole('link', { name: link }).click()
   await expect(page.getByRole('heading', { level: 1, name: link })).toBeVisible()
 }
+
+/** ワークスペースの枠の左上の切替から、S-26（ワークスペースの設定）を開く */
+export async function openWorkspaceSettings(page: Page) {
+  await page.getByRole('button', { name: /ワークスペースの切替/ }).click()
+  await page.getByRole('link', { name: 'ワークスペースの設定' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'ワークスペースの設定' })).toBeVisible()
+}
