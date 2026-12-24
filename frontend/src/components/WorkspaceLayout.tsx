@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
-import type { Workspace } from '../lib/api/client'
+import type { SidebarChannel, Workspace } from '../lib/api/client'
+import { channelLabel, useSidebar } from '../lib/channels'
+import { CreateChannelDialog } from './CreateChannelDialog'
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
 import { MeMenu } from './MeMenu'
 import { MenuButton } from './MenuButton'
@@ -9,8 +11,8 @@ import styles from './WorkspaceLayout.module.css'
 
 /**
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
- * サイドバーの中身（チャンネル・DM・未読）は、サイドバーの API ができる段階1 の15本目で足す。今は `#general` だけを出す。
- * 640px 未満でサイドバーを開け閉めする形（docs/screens.md 1章）も15本目で作り、今は本体の上に並べる
+ * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM と未読は、それぞれを作る段階で足す。
+ * 640px 未満でサイドバーを開け閉めする形（docs/screens.md 1章）は 15b で作り、今は本体の上に並べる
  */
 export function WorkspaceLayout({
   workspace,
@@ -25,6 +27,17 @@ export function WorkspaceLayout({
   children: ReactNode
 }) {
   const [creating, setCreating] = useState(false)
+  const [creatingChannel, setCreatingChannel] = useState(false)
+  const sidebar = useSidebar(workspace.id)
+  const general: SidebarChannel = {
+    conversationId: workspace.generalChannelId,
+    name: 'general',
+    isPrivate: false,
+    isGeneral: true,
+    isMuted: false,
+    lastSeq: 0,
+  }
+  const channels = sidebar.data?.channels ?? [general]
   // 切替のメニューから開いた D-01 を閉じたら、切替のボタンへフォーカスを戻す（メニューの中のボタンは、開くと同時に消えるため）
   const switcher = useRef<HTMLButtonElement>(null)
   return (
@@ -86,16 +99,45 @@ export function WorkspaceLayout({
               </NavLink>
             </li>
           </ul>
-          <h2 className={styles.sectionTitle}>チャンネル</h2>
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>チャンネル</h2>
+            {workspace.role === 'owner' && (
+              <button
+                type="button"
+                className={styles.add}
+                aria-label="チャンネルを作る"
+                onClick={() => setCreatingChannel(true)}
+              >
+                ＋
+              </button>
+            )}
+          </div>
+          <ul className={styles.items} aria-label="チャンネル">
+            {channels.map((c) => (
+              <li key={c.conversationId}>
+                <Link
+                  className={styles.item}
+                  to={`/w/${workspace.id}/c/${c.conversationId}`}
+                  aria-current={channelId === c.conversationId ? 'page' : undefined}
+                >
+                  {channelLabel(c)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {sidebar.isError && sidebar.data === undefined && (
+            <div className={styles.sidebarError}>
+              <p>チャンネルを読めませんでした</p>
+              <button type="button" className="link-button" onClick={() => void sidebar.refetch()}>
+                チャンネルをもう一度読む
+              </button>
+            </div>
+          )}
           <ul className={styles.items}>
             <li>
-              <Link
-                className={styles.item}
-                to={`/w/${workspace.id}/c/${workspace.generalChannelId}`}
-                aria-current={channelId === workspace.generalChannelId ? 'page' : undefined}
-              >
-                <span aria-hidden="true">#</span> general
-              </Link>
+              <NavLink className={styles.item} to={`/w/${workspace.id}/channels`} end>
+                チャンネルを探す
+              </NavLink>
             </li>
           </ul>
         </nav>
@@ -104,6 +146,9 @@ export function WorkspaceLayout({
         </div>
       </div>
       <main className={styles.main}>{children}</main>
+      {creatingChannel && (
+        <CreateChannelDialog workspaceId={workspace.id} onClose={() => setCreatingChannel(false)} />
+      )}
       {creating && (
         <CreateWorkspaceDialog onClose={() => setCreating(false)} returnFocus={switcher} />
       )}

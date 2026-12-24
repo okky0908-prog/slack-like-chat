@@ -43,6 +43,15 @@ const FIELD_MESSAGES: Record<string, Record<string, string>> = {
     // ワークスペースの削除の確認（docs/api.md 2.2）
     MISMATCH: '名前が違います',
   },
+  channelName: {
+    REQUIRED: '名前を入れてください',
+    TOO_LONG: '名前は50文字以内にしてください',
+    INVALID_FORMAT: '名前に空白・#・@ や、見えない文字は使えません',
+  },
+  channelDescription: {
+    TOO_LONG: '説明は250文字以内にしてください',
+    INVALID_FORMAT: '説明に改行や、文字の向きを変える記号は使えません',
+  },
   file: {
     REQUIRED: '画像のファイルを選んでください',
     TOO_LARGE: 'アバターは5MB までにしてください',
@@ -66,6 +75,12 @@ export function fieldErrorMessages(error: unknown): Record<string, string> {
 }
 
 export const NETWORK_ERROR_MESSAGE = '通信に失敗しました。もう一度お試しください'
+
+/** チャンネルの名前が使われている（409 CHANNEL_NAME_TAKEN） */
+export const CHANNEL_NAME_TAKEN_MESSAGE = 'その名前のチャンネルはもうあります'
+
+/** 参加しようとしたチャンネルが、消えた・見られなくなった（404） */
+export const CHANNEL_GONE_MESSAGE = 'このチャンネルはもうありません'
 
 /** オーナーの操作が、役割が変わって断られた（403）とき */
 export const NOT_OWNER_MESSAGE = 'オーナーではなくなったため、できませんでした'

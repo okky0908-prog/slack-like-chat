@@ -1,0 +1,48 @@
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { getSidebar, listChannels, type Channel } from './api/client'
+import { fold } from './members'
+
+export function sidebarKey(workspaceId: number) {
+  return ['sidebar', workspaceId] as const
+}
+
+export function channelsKey(workspaceId: number) {
+  return ['channels', workspaceId] as const
+}
+
+export function useSidebar(workspaceId: number) {
+  return useQuery({ queryKey: sidebarKey(workspaceId), queryFn: () => getSidebar(workspaceId) })
+}
+
+export function useChannels(workspaceId: number) {
+  return useQuery({
+    queryKey: channelsKey(workspaceId),
+    queryFn: () => listChannels(workspaceId),
+  })
+}
+
+/**
+ * 参加した・作ったあと。サイドバーとチャンネル一覧を読み直す（読み終わるまで待つ）。
+ * 一覧は、今の画面で使っていなくても（`#general` の画面など）、手元にあれば読み直す。
+ * 古い一覧のまま移ると、移った先で「見つかりません」が一瞬出るため
+ */
+export async function refreshChannels(queryClient: QueryClient, workspaceId: number) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: sidebarKey(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: channelsKey(workspaceId), refetchType: 'all' }),
+  ])
+}
+
+/** チャンネルの印と名前（`# 名前`、プライベートは `🔒 名前`） */
+export function channelLabel(channel: { name: string; isPrivate: boolean }) {
+  return `${channel.isPrivate ? '🔒' : '#'} ${channel.name}`
+}
+
+/**
+ * S-22 の絞り込み（AC-F22-1）。名前に、入れた文字が含まれるチャンネルだけを残す。
+ * 大文字と小文字・全角と半角は区別せず、前後の空白は除く。並びは変えない
+ */
+export function filterChannels(channels: Channel[], query: string): Channel[] {
+  const needle = fold(query.trim())
+  return channels.filter((c) => fold(c.name).includes(needle))
+}

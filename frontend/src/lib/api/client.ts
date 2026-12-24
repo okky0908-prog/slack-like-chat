@@ -319,3 +319,55 @@ export function listMembers(workspaceId: number): Promise<Member[]> {
 export function kickMember(workspaceId: number, userId: number): Promise<void> {
   return request<void>(`/api/workspaces/${workspaceId}/members/${userId}`, { method: 'DELETE' })
 }
+
+/** チャンネル一覧の1件（docs/api.md 2.3） */
+export interface Channel {
+  conversationId: number
+  name: string
+  description: string
+  isPrivate: boolean
+  isGeneral: boolean
+  memberCount: number
+  /** 見る人が参加しているか */
+  joined: boolean
+}
+
+/** サイドバーの、参加しているチャンネルの1件（docs/api.md 3.2） */
+export interface SidebarChannel {
+  conversationId: number
+  name: string
+  isPrivate: boolean
+  isGeneral: boolean
+  isMuted: boolean
+  lastSeq: number
+}
+
+/** サイドバー。DM と未読の数は、それぞれを作る段階で足す */
+export interface Sidebar {
+  channels: SidebarChannel[]
+}
+
+/** パブリックの全部と、参加しているプライベート。`#general` が先頭で、あとは名前の順 */
+export function listChannels(workspaceId: number): Promise<Channel[]> {
+  return request<Channel[]>(`/api/workspaces/${workspaceId}/channels`)
+}
+
+export function getSidebar(workspaceId: number): Promise<Sidebar> {
+  return request<Sidebar>(`/api/workspaces/${workspaceId}/sidebar`)
+}
+
+/** チャンネルを作る（オーナーだけ）。同じ名前があれば 409 `CHANNEL_NAME_TAKEN` */
+export function createChannel(
+  workspaceId: number,
+  channel: { name: string; description: string; isPrivate: boolean },
+): Promise<Channel> {
+  return request<Channel>(`/api/workspaces/${workspaceId}/channels`, {
+    method: 'POST',
+    body: channel,
+  })
+}
+
+/** パブリックに参加する。参加済みなら何もしない */
+export function joinChannel(conversationId: number): Promise<void> {
+  return request<void>(`/api/channels/${conversationId}/join`, { method: 'POST' })
+}
