@@ -4,6 +4,8 @@ import com.okimoto.chat.auth.calc.SignupRules;
 import com.okimoto.chat.auth.redis.UserSessions;
 import com.okimoto.chat.auth.repository.UserRepository;
 import com.okimoto.chat.auth.repository.UserRepository.Account;
+import com.okimoto.chat.channel.calc.VanishingChannel;
+import com.okimoto.chat.channel.repository.ChannelRepository;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.service.ProfileService;
@@ -33,27 +35,31 @@ public class AccountService {
   private final UserSessions sessions;
   private final ProfileService profiles;
   private final WorkspaceRepository workspaces;
+  private final ChannelRepository channels;
 
   public AccountService(
       UserRepository users,
       PasswordGate gate,
       UserSessions sessions,
       ProfileService profiles,
-      WorkspaceRepository workspaces) {
+      WorkspaceRepository workspaces,
+      ChannelRepository channels) {
     this.users = users;
     this.gate = gate;
     this.sessions = sessions;
     this.profiles = profiles;
     this.workspaces = workspaces;
+    this.channels = channels;
   }
 
-  /** 退会の前の確認。オーナーのワークスペースがあれば、退会できない（AC-F04-4）。消えるチャンネルは、段階1 の13本目で足す */
+  /** 退会の前の確認。オーナーのワークスペースがあれば、退会できない（AC-F04-4）。自分だけのプライベートチャンネルは、退会で消える（AC-F22-4） */
   public WithdrawalCheck withdrawalCheck(long userId) {
-    return new WithdrawalCheck(workspaces.ownedBy(userId));
+    return new WithdrawalCheck(workspaces.ownedBy(userId), channels.vanishingFor(userId));
   }
 
   /** 退会の前の確認（docs/api.md 2.1 の GET /api/me/withdrawal） */
-  public record WithdrawalCheck(List<OwnedWorkspace> ownedWorkspaces) {}
+  public record WithdrawalCheck(
+      List<OwnedWorkspace> ownedWorkspaces, List<VanishingChannel> vanishingChannels) {}
 
   /**
    * パスワードを変え、変えたブラウザのほかのログインをすべて消す（AC-F04-2）

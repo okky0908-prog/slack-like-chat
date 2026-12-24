@@ -15,6 +15,7 @@ import com.okimoto.chat.auth.redis.UserSessions;
 import com.okimoto.chat.auth.repository.UserRepository;
 import com.okimoto.chat.auth.repository.UserRepository.Account;
 import com.okimoto.chat.auth.repository.UserRepository.Withdrawal;
+import com.okimoto.chat.channel.repository.ChannelRepository;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.service.ProfileService;
 import com.okimoto.chat.workspace.repository.WorkspaceRepository;
@@ -32,7 +33,13 @@ class AccountServiceTest {
   private final UserSessions sessions = mock(UserSessions.class);
   private final ProfileService profiles = mock(ProfileService.class);
   private final AccountService service =
-      new AccountService(users, gate, sessions, profiles, mock(WorkspaceRepository.class));
+      new AccountService(
+          users,
+          gate,
+          sessions,
+          profiles,
+          mock(WorkspaceRepository.class),
+          mock(ChannelRepository.class));
 
   @BeforeEach
   void 正しいパスワードの人() {

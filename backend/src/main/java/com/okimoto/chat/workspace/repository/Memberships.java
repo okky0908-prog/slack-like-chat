@@ -11,14 +11,14 @@ import org.jooq.DSLContext;
  * ワークスペースでの立場を読む（docs/database.md 6章）
  *
  * <p>オーナーの操作は、ワークスペースの行をロックしてから立場を確かめる。譲渡（{@link Lock#NO_KEY_UPDATE}）と、退出・退会・キック・招待リンク （{@link
- * Lock#SHARE}）の順番を、この行で決める
+ * Lock#SHARE}）の順番を、この行で決める。チャンネルの作成（channel.repository）も使う
  */
-final class Memberships {
+public final class Memberships {
 
   private Memberships() {}
 
   /** ワークスペースの行のロック */
-  enum Lock {
+  public enum Lock {
     /** ロックしない（読むだけ） */
     NONE,
     /** ほかの人の譲渡・名前の変更・削除を待たせる。同じ強さどうしは待たない */
@@ -30,7 +30,7 @@ final class Memberships {
   }
 
   /** ワークスペースでの立場。ないワークスペースは {@link Membership#NONE} */
-  static Membership of(DSLContext tx, long workspaceId, long userId, Lock lock) {
+  public static Membership of(DSLContext tx, long workspaceId, long userId, Lock lock) {
     var query =
         tx.select(WORKSPACES.OWNER_ID)
             .from(WORKSPACES)

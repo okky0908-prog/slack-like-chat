@@ -9,6 +9,7 @@ import static com.okimoto.chat.jooq.Tables.WORKSPACE_MEMBERS;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.when;
 
+import com.okimoto.chat.channel.repository.Participants;
 import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.calc.OwnedWorkspace;
 import com.okimoto.chat.workspace.calc.WorkspaceRules;
@@ -260,20 +261,13 @@ public class WorkspaceRepository {
 
   /**
    * すべてのワークスペースとチャンネルから抜ける（退会。AC-F04-5）。DM の参加の行は残す（docs/database.md 3章。見られるかは、ワークスペースの
-   * メンバーかで決まるので、残しても見られない）
+   * メンバーかで決まるので、残しても見られない）。0人になったプライベートは消す（AC-F22-4）。メンバーの行を先に消す（キックと同じ順。docs/database.md 6章）
    *
    * <p>オーナーのワークスペースがあれば、確定のときに外部キーで止まる。呼ぶ前に {@link #lockJoined(DSLContext, long)} でロックし、 {@link
    * #ownedBy(DSLContext, long)} で確かめる
    */
   public static void leaveAll(DSLContext tx, long userId) {
-    tx.deleteFrom(CONVERSATION_MEMBERS)
-        .where(CONVERSATION_MEMBERS.USER_ID.eq(userId))
-        .and(
-            CONVERSATION_MEMBERS.CONVERSATION_ID.in(
-                tx.select(CONVERSATIONS.ID)
-                    .from(CONVERSATIONS)
-                    .where(CONVERSATIONS.KIND.eq("channel"))))
-        .execute();
     tx.deleteFrom(WORKSPACE_MEMBERS).where(WORKSPACE_MEMBERS.USER_ID.eq(userId)).execute();
+    Participants.removeFromAll(tx, userId);
   }
 }

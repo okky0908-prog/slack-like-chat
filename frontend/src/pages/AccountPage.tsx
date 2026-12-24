@@ -145,7 +145,7 @@ const WITHDRAWAL_CHECK_KEY = ['withdrawalCheck'] as const
 
 /**
  * 退会の前の確認（AC-F04-4）。オーナーのワークスペースがあれば、その一覧と S-26 へのリンクを出す。
- * 自分だけのプライベートチャンネル（退会で消えるもの）は、チャンネルを作る段階1 の13本目で足す
+ * 自分だけのプライベートチャンネル（退会で消えるもの。API は13本目で返す）の名前は、段階1 の15本目で出す
  */
 function OwnedWorkspaces({ check }: { check: ReturnType<typeof useWithdrawalCheck> }) {
   if (check.isError) {
