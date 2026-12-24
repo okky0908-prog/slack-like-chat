@@ -380,3 +380,29 @@ export function createChannel(
 export function joinChannel(conversationId: number): Promise<void> {
   return request<void>(`/api/channels/${conversationId}/join`, { method: 'POST' })
 }
+
+/** 名前・説明を変える（オーナーだけ）。送った項目だけを変える。`#general` は説明だけ */
+export function updateChannel(
+  conversationId: number,
+  changes: { name?: string; description?: string },
+): Promise<Channel> {
+  return request<Channel>(`/api/channels/${conversationId}`, { method: 'PATCH', body: changes })
+}
+
+/** 削除する（オーナーだけ。参加していないプライベートは 404） */
+export function deleteChannel(conversationId: number): Promise<void> {
+  return request<void>(`/api/channels/${conversationId}`, { method: 'DELETE' })
+}
+
+/** 公開・非公開を切り替える（参加しているオーナーだけ）。参加者は変わらない */
+export function setChannelVisibility(conversationId: number, isPrivate: boolean): Promise<void> {
+  return request<void>(`/api/channels/${conversationId}/visibility`, {
+    method: 'PUT',
+    body: { isPrivate },
+  })
+}
+
+/** 退出する。参加者がいなくなったプライベートは消える */
+export function leaveChannel(conversationId: number): Promise<void> {
+  return request<void>(`/api/channels/${conversationId}/members/me`, { method: 'DELETE' })
+}

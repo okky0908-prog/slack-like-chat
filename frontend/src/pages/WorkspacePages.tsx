@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, useNavigate, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
+import { ChannelDetailsDialog } from '../components/ChannelDetailsDialog'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
 import { hasErrorCode, joinChannel, type Channel, type Workspace } from '../lib/api/client'
@@ -71,13 +72,22 @@ interface OpenChannel {
   isPrivate: boolean
 }
 
-/** 見出しへフォーカスを移し、タブの題名を変える（docs/screens.md 3.6） */
-function useScreenHeading(title: string) {
+/**
+ * タブの題名を変え、画面（チャンネル）が変わったら見出しへフォーカスを移す（docs/screens.md 3.6）。
+ * 名前の変更・公開の切替で題名だけが変わったときは、フォーカスを動かさない（D-03 を開いたまま変えるため）
+ */
+function useScreenHeading(title: string, conversationId: number) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = title
-    heading.current?.focus()
   }, [title])
+  const focused = useRef<number | null>(null)
+  useEffect(() => {
+    if (focused.current !== conversationId) {
+      focused.current = conversationId
+      heading.current?.focus()
+    }
+  }, [conversationId])
   return heading
 }
 
@@ -85,7 +95,12 @@ function useScreenHeading(title: string) {
 function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: OpenChannel }) {
   const me = useMe().data
   const label = channelLabel(channel)
-  const heading = useScreenHeading(`${label} | ${workspace.name} | Slack風チャット`)
+  const heading = useScreenHeading(
+    `${label} | ${workspace.name} | Slack風チャット`,
+    channel.conversationId,
+  )
+  const navigate = useNavigate()
+  const [details, setDetails] = useState(false)
   useEffect(() => {
     if (me) {
       rememberWorkspace(me.id, workspace.id)
@@ -96,9 +111,28 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
     <>
       <header className={styles.head}>
         <h1 ref={heading} tabIndex={-1}>
-          {label}
+          {/* 名前を押すと D-03（docs/screens.md S-20） */}
+          <button
+            type="button"
+            className={styles.titleButton}
+            aria-haspopup="dialog"
+            onClick={() => setDetails(true)}
+          >
+            {label}
+          </button>
         </h1>
       </header>
+      {details && (
+        <ChannelDetailsDialog
+          workspace={workspace}
+          conversationId={channel.conversationId}
+          onClose={() => setDetails(false)}
+          onRemoved={() => {
+            setDetails(false)
+            void navigate(`/w/${workspace.id}/c/${workspace.generalChannelId}`)
+          }}
+        />
+      )}
       <div className={styles.body}>
         <p className={styles.introTitle}>{label} の始まりです</p>
         <p className={styles.muted}>投稿の機能は、これから作ります</p>
@@ -114,7 +148,10 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
 function ChannelPreview({ workspace, channel }: { workspace: Workspace; channel: Channel }) {
   const queryClient = useQueryClient()
   const label = channelLabel(channel)
-  const heading = useScreenHeading(`${label} | ${workspace.name} | Slack風チャット`)
+  const heading = useScreenHeading(
+    `${label} | ${workspace.name} | Slack風チャット`,
+    channel.conversationId,
+  )
   const join = useMutation({
     mutationFn: () => joinChannel(channel.conversationId),
     onSuccess: () => refreshChannels(queryClient, workspace.id),

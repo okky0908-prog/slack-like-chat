@@ -140,3 +140,65 @@ test('AC-F13-1 AC-F22-4 狭い画面ではサイドバーを開け閉めし_最�
     page.getByRole('list', { name: '退会で消えるチャンネル' }).getByRole('listitem'),
   ).toHaveText(['🔒 memo（狭い画面の確認）'])
 })
+
+test('AC-F25-1 AC-F22-4 AC-F21-1 D-03で編集し_プライベートにして_最後の1人が退出すると消え_S-22から削除できる', async ({
+  page,
+}) => {
+  await signUp(page)
+  await page.getByRole('button', { name: 'ワークスペースを作る' }).click()
+  const createWorkspace = page.getByRole('dialog', { name: 'ワークスペースを作る' })
+  await createWorkspace.getByLabel('名前').fill('詳細の確認')
+  await createWorkspace.getByRole('button', { name: '作る' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '# general' })).toBeVisible()
+  const sidebar = page.getByRole('navigation', { name: 'サイドバー' })
+  const create = page.getByRole('dialog', { name: 'チャンネルを作る' })
+  for (const name of ['temp', 'old']) {
+    await sidebar.getByRole('button', { name: 'チャンネルを作る' }).click()
+    await create.getByLabel('名前').fill(name)
+    await create.getByRole('button', { name: '作る' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: `# ${name}` })).toBeVisible()
+  }
+  await sidebar.getByRole('link', { name: '# temp' }).click()
+
+  // 見出しの名前から D-03 を開き、名前と説明を変える（英字は小文字にそろう）
+  await page.getByRole('button', { name: '# temp' }).click()
+  const details = page.getByRole('dialog', { name: 'チャンネルの詳細' })
+  await details.getByRole('button', { name: '編集' }).click()
+  await details.getByLabel('名前').fill('Temp2')
+  await details.getByLabel('説明').fill('しばらく使う')
+  await expectAccessibleScreen(page)
+  await details.getByRole('button', { name: '保存' }).click()
+  await expect(details.getByText('# temp2')).toBeVisible()
+  await expect(details.getByText('しばらく使う')).toBeVisible()
+
+  // プライベートにする（参加していない人から見えなくなることを示す）
+  await details.getByRole('button', { name: 'プライベートにする' }).click()
+  const toPrivate = page.getByRole('dialog', { name: 'プライベートにする' })
+  await expect(toPrivate).toContainText('招待された人しか参加できなくなります')
+  await toPrivate.getByRole('button', { name: 'プライベートにする' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '🔒 temp2' })).toBeVisible()
+  await expect(sidebar.getByRole('link', { name: '🔒 temp2' })).toBeVisible()
+
+  // 参加しているのが自分だけなので、退出すると消える
+  await details.getByRole('button', { name: 'チャンネルから退出する' }).click()
+  const leave = page.getByRole('dialog', { name: 'チャンネルから退出する' })
+  await expect(leave).toContainText('退出するとチャンネルが削除されます')
+  await expectAccessibleScreen(page)
+  await leave.getByRole('button', { name: '退出して削除する' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '# general' })).toBeFocused()
+  await expect(sidebar.getByRole('link', { name: '🔒 temp2' })).toHaveCount(0)
+
+  // S-22 の詳細から削除する。S-22 に残り、一覧から消える
+  await sidebar.getByRole('link', { name: 'チャンネルを探す' }).click()
+  const list = page.getByRole('list', { name: 'チャンネル一覧' })
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await list.getByRole('button', { name: 'old の詳細' }).click()
+  await details.getByRole('button', { name: 'チャンネルを削除する' }).click()
+  await page
+    .getByRole('dialog', { name: 'チャンネルを削除する' })
+    .getByRole('button', { name: '削除する' })
+    .click()
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('heading', { level: 1, name: 'チャンネルを探す' })).toBeFocused()
+  await expect(sidebar.getByRole('link', { name: '# old' })).toHaveCount(0)
+})

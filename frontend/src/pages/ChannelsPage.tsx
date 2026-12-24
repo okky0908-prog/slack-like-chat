@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
+import { ChannelDetailsDialog } from '../components/ChannelDetailsDialog'
 import { CreateChannelDialog } from '../components/CreateChannelDialog'
 import { TextField } from '../components/TextField'
 import { WithWorkspaces } from '../components/WithWorkspaces'
@@ -19,7 +20,10 @@ import styles from './ChannelsPage.module.css'
 import { NotFoundPage } from './NotFoundPage'
 import pageStyles from './WorkspacePages.module.css'
 
-/** S-22 の中身。各行の「詳細」（D-03）は16本目で足す */
+/**
+ * S-22 の中身。オーナーには、各行に「詳細」（D-03）を出す（参加していないパブリックも、ここから編集・削除できる）。
+ * 詳細から削除したら、行が消えるので、見出しへフォーカスを移す
+ */
 function ChannelsScreen({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -27,6 +31,14 @@ function ChannelsScreen({ workspace }: { workspace: Workspace }) {
   const channels = useChannels(workspace.id)
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
+  const [details, setDetails] = useState<number | null>(null)
+  const removed = useRef(false)
+  useEffect(() => {
+    if (details === null && removed.current) {
+      removed.current = false
+      heading.current?.focus()
+    }
+  }, [details])
   useEffect(() => {
     document.title = `チャンネルを探す | ${workspace.name} | Slack風チャット`
     // 画面を移ったら、見出しへフォーカスを移す（docs/screens.md 3.6）
@@ -90,21 +102,34 @@ function ChannelsScreen({ workspace }: { workspace: Workspace }) {
                   {c.description && <p className={pageStyles.muted}>{c.description}</p>}
                   <p className={pageStyles.muted}>参加者 {c.memberCount}人</p>
                 </div>
-                {c.joined ? (
-                  <span className={styles.badge} aria-hidden="true">
-                    参加中
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="button"
-                    aria-label={`${c.name} に参加する`}
-                    disabled={join.isPending}
-                    onClick={() => join.mutate(c)}
-                  >
-                    参加する
-                  </button>
-                )}
+                <div className={styles.actions}>
+                  {c.joined ? (
+                    <span className={styles.badge} aria-hidden="true">
+                      参加中
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button"
+                      aria-label={`${c.name} に参加する`}
+                      disabled={join.isPending}
+                      onClick={() => join.mutate(c)}
+                    >
+                      参加する
+                    </button>
+                  )}
+                  {workspace.role === 'owner' && (
+                    <button
+                      type="button"
+                      className="button"
+                      aria-label={`${c.name} の詳細`}
+                      aria-haspopup="dialog"
+                      onClick={() => setDetails(c.conversationId)}
+                    >
+                      詳細
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -146,6 +171,17 @@ function ChannelsScreen({ workspace }: { workspace: Workspace }) {
       </div>
       {creating && (
         <CreateChannelDialog workspaceId={workspace.id} onClose={() => setCreating(false)} />
+      )}
+      {details !== null && (
+        <ChannelDetailsDialog
+          workspace={workspace}
+          conversationId={details}
+          onClose={() => setDetails(null)}
+          onRemoved={() => {
+            removed.current = true
+            setDetails(null)
+          }}
+        />
       )}
     </>
   )
