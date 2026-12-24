@@ -370,6 +370,32 @@ describe('D-03 チャンネルの詳細：設定', () => {
     expect(await sidebarChannels()).toContain('🔒 design')
   })
 
+  test('切り替えたあとの読み直しの途中でも_確認の題と文は開いたときのまま', async () => {
+    const api = signedIn()
+    const { dialog, user } = await openDetails('/w/7/c/71', '# design')
+    await user.click(dialog.getByRole('button', { name: 'プライベートにする' }))
+    // 一覧は先に新しくなり、サイドバーの読み直しは止めておく（refreshChannels は両方を待つ）
+    let release = () => {}
+    const sidebarAfter: FakeResponse = { status: 200, body: { channels: [] } }
+    api.on(
+      'GET /api/workspaces/7/sidebar',
+      () => new Promise<FakeResponse>((resolve) => (release = () => resolve(sidebarAfter))),
+    )
+
+    await user.click(
+      confirmDialog('プライベートにする').getByRole('button', { name: 'プライベートにする' }),
+    )
+    expect(await screen.findByRole('heading', { level: 1, name: '🔒 design' })).toBeInTheDocument()
+
+    const confirm = confirmDialog('プライベートにする')
+    expect(confirm.getByText(/参加していない人の一覧から消え/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'パブリックにする' })).toBeNull()
+    release()
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'プライベートにする' })).toBeNull(),
+    )
+  })
+
   test('AC-F21-1 削除は_元に戻せないことを示す確認のあとに行い_#generalへ移る', async () => {
     const api = signedIn()
     const { dialog, user } = await openDetails('/w/7/c/71', '# design')

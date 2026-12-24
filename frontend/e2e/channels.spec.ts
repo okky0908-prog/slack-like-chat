@@ -170,6 +170,11 @@ test('AC-F25-1 AC-F22-4 AC-F21-1 D-03で編集し_プライベートにして_�
   await details.getByRole('button', { name: '保存' }).click()
   await expect(details.getByText('# temp2')).toBeVisible()
   await expect(details.getByText('しばらく使う')).toBeVisible()
+  // 名前を変えずに説明だけを変えても、同じ名前があるとは言われない（名前も一緒に送るため）
+  await details.getByRole('button', { name: '編集' }).click()
+  await details.getByLabel('説明').fill('しばらく使う場所')
+  await details.getByRole('button', { name: '保存' }).click()
+  await expect(details.getByText('しばらく使う場所')).toBeVisible()
 
   // プライベートにする（参加していない人から見えなくなることを示す）
   await details.getByRole('button', { name: 'プライベートにする' }).click()

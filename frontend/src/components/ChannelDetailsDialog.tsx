@@ -22,6 +22,15 @@ import { TextField } from './TextField'
 type Action = 'leave' | 'visibility' | 'delete'
 
 /**
+ * 開いている確認。確認の題・文と、送る向き（公開の切替）は、開いたときのチャンネルの中身から決める
+ * （切り替えたあとの読み直しの途中で、確認が反対の文に変わらないように）
+ */
+interface Confirming {
+  kind: Action
+  channel: Channel
+}
+
+/**
  * D-03 チャンネルの詳細（docs/screens.md D-03）。概要（名前・説明と編集）と設定（退出・公開の切替・削除）。
  * 中身はチャンネルの一覧から読むので、編集・切替のあとは、読み直した新しい中身を出す。
  * 出す操作は、役割と参加しているかで決める（`#general` は説明の編集だけ。AC-F26-2）。権限そのものはサーバーが確かめる。
@@ -71,7 +80,7 @@ function Details({
   const general = channel.isGeneral
   const label = channelLabel(channel)
   const [editing, setEditing] = useState(false)
-  const [confirm, setConfirm] = useState<Action | null>(null)
+  const [confirm, setConfirm] = useState<Confirming | null>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   // 編集を閉じたら（保存・やめる）、編集のボタンへフォーカスを戻す。ボタンは閉じて描き直したあとにできるので、そのあとで移す
   const refocusEdit = useRef(false)
@@ -82,16 +91,16 @@ function Details({
     }
   }, [editing])
   const action = useMutation({
-    mutationFn: (kind: Action) => {
+    mutationFn: ({ kind, channel: target }: Confirming) => {
       if (kind === 'leave') {
-        return leaveChannel(channel.conversationId)
+        return leaveChannel(target.conversationId)
       }
       if (kind === 'delete') {
-        return deleteChannel(channel.conversationId)
+        return deleteChannel(target.conversationId)
       }
-      return setChannelVisibility(channel.conversationId, !channel.isPrivate)
+      return setChannelVisibility(target.conversationId, !target.isPrivate)
     },
-    onSuccess: async (_, kind) => {
+    onSuccess: async (_, { kind }) => {
       if (kind === 'visibility') {
         await refreshChannels(queryClient, workspace.id)
         setConfirm(null)
@@ -112,14 +121,13 @@ function Details({
   })
   const open = (kind: Action) => {
     action.reset()
-    setConfirm(kind)
+    setConfirm({ kind, channel })
   }
 
   const canLeave = channel.joined && !general
   const canSwitch = owner && channel.joined && !general
   // 参加していないプライベートは、一覧に出ないのでここへ来ない
   const canDelete = owner && !general
-  const last = channel.isPrivate && channel.memberCount === 1
 
   return (
     <>
@@ -184,7 +192,7 @@ function Details({
       )}
       {confirm && (
         <ConfirmDialog
-          {...confirmText(confirm, channel, last)}
+          {...confirmText(confirm)}
           pending={action.isPending}
           error={action.isError ? actionErrorMessage(action.error) : ''}
           onConfirm={() => action.mutate(confirm)}
@@ -199,7 +207,8 @@ function Details({
 }
 
 /** 確認の題・文・ボタン（docs/screens.md D-05。何が起きるかと、戻せるかを示す） */
-function confirmText(kind: Action, channel: Channel, last: boolean) {
+function confirmText({ kind, channel }: Confirming) {
+  const last = channel.isPrivate && channel.memberCount === 1
   if (kind === 'leave') {
     let body = 'パブリックなので、また参加できます。'
     if (last) {
