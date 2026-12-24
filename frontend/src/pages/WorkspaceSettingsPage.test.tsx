@@ -77,13 +77,15 @@ describe('S-26 を開く', () => {
       await screen.findByRole('heading', { level: 1, name: 'ワークスペースの設定' }),
     ).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/w/7/settings')
-    expect(document.title).toBe('ワークスペースの設定 | 開発 | Slack風チャット')
+    await waitFor(() =>
+      expect(document.title).toBe('ワークスペースの設定 | 開発 | Slack風チャット'),
+    )
   })
 
   test('AC-F04-4 S-31の退会の前の確認のリンクから_S-26が開く', async () => {
     signedIn([DEV]).on('GET /api/me/withdrawal', {
       status: 200,
-      body: { ownedWorkspaces: [{ id: 7, name: '開発' }] },
+      body: { ownedWorkspaces: [{ id: 7, name: '開発' }], vanishingChannels: [] },
     })
     const { user } = renderApp('/settings/account')
 
@@ -120,7 +122,9 @@ describe('名前', () => {
     expect(await name.findByRole('status')).toHaveTextContent('保存しました')
     expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: '開発部' })
     expect(screen.getByRole('button', { name: /ワークスペースの切替/ })).toHaveTextContent('開発部')
-    expect(document.title).toBe('ワークスペースの設定 | 開発部 | Slack風チャット')
+    await waitFor(() =>
+      expect(document.title).toBe('ワークスペースの設定 | 開発部 | Slack風チャット'),
+    )
   })
 
   test('名前が決まりの外なら_欄に理由を出し_入力を残す', async () => {

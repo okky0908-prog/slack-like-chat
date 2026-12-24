@@ -50,7 +50,7 @@ describe('S-10 ワークスペースなしの案内', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'ワークスペースがありません' }),
     ).toBeInTheDocument()
-    expect(document.title).toBe('ワークスペースがありません | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('ワークスペースがありません | Slack風チャット'))
     expect(screen.getByText('招待リンクをもらったら、開くと参加できます')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'ワークスペースを作る' })).toBeInTheDocument()
 
@@ -103,7 +103,7 @@ describe('D-01 ワークスペースを作る', () => {
     expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({ name: '開発' })
     expect(switcherButton()).toHaveTextContent('開発')
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.title).toBe('# general | 開発 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('# general | 開発 | Slack風チャット'))
   })
 
   test.each([
@@ -401,5 +401,71 @@ describe('ワークスペースの枠', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'アカウントの設定' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('640px 未満のサイドバー（見え方は E2E で確かめる）', () => {
+  function openButton() {
+    return screen.getByRole('button', { name: 'サイドバーを開く' })
+  }
+
+  test('左上のボタンで開いて閉じるボタンへフォーカスを移し_閉じると開くボタンへ戻る', async () => {
+    signedIn([DEV])
+    const { user } = renderApp('/w/7/c/70')
+    await findChannelHeading()
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(openButton())
+    expect(openButton()).toHaveAttribute('aria-expanded', 'true')
+    const close = screen.getByRole('button', { name: 'サイドバーを閉じる' })
+    expect(close).toHaveFocus()
+    await user.click(close)
+
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(openButton()).toHaveFocus()
+  })
+
+  test('開いているときは_Escで閉じる', async () => {
+    signedIn([DEV])
+    const { user } = renderApp('/w/7/c/70')
+    await findChannelHeading()
+    await user.click(openButton())
+
+    await user.keyboard('{Escape}')
+
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(openButton()).toHaveFocus()
+  })
+
+  test('中の切替のメニューが開いていれば_Escはメニューだけを閉じる', async () => {
+    signedIn([DEV])
+    const { user } = renderApp('/w/7/c/70')
+    await findChannelHeading()
+    await user.click(openButton())
+    await openSwitcher(user)
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('list', { name: 'ワークスペース' })).toBeNull()
+    expect(openButton()).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard('{Escape}')
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('サイドバーのリンクで移ると閉じ_今の画面のリンクなら開くボタンへフォーカスを戻す', async () => {
+    signedIn([DEV]).on('GET /api/workspaces/7/members', { status: 200, body: [] })
+    const { user } = renderApp('/w/7/c/70')
+    await findChannelHeading()
+    await user.click(openButton())
+    const nav = within(screen.getByRole('navigation', { name: 'サイドバー' }))
+
+    await user.click(nav.getByRole('link', { name: '# general' }))
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(openButton()).toHaveFocus()
+
+    await user.click(openButton())
+    await user.click(nav.getByRole('link', { name: /メンバー/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'メンバー' })).toBeInTheDocument()
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
   })
 })

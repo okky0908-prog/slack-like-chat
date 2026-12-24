@@ -35,7 +35,7 @@ describe('S-03 招待', () => {
     const { user } = renderApp('/invite/abc')
 
     expect(await findInviteHeading()).toBeInTheDocument()
-    expect(document.title).toBe('ワークスペースへの招待 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('ワークスペースへの招待 | Slack風チャット'))
     expect(screen.getByText('開発')).toBeInTheDocument()
     expect(screen.getByText('メンバー 3人')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '参加する' }))

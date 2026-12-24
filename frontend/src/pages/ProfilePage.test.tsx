@@ -40,7 +40,7 @@ describe('S-30 プロフィールの設定', () => {
     expect(screen.getByLabelText('表示名')).toHaveValue('アリス')
     expect(screen.getByLabelText('ステータス')).toHaveValue('休み中')
     expect(screen.getByText('@alice（変えられません）')).toBeInTheDocument()
-    expect(document.title).toBe('プロフィールの設定 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('プロフィールの設定 | Slack風チャット'))
     expect(screen.getByRole('link', { name: '← 戻る' })).toHaveAttribute('href', '/')
   })
 

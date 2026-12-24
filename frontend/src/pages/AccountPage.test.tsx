@@ -35,7 +35,10 @@ async function openAccount() {
     .on('GET /api/me', () =>
       loggedIn ? { status: 200, body: ME } : problem(401, 'UNAUTHENTICATED'),
     )
-    .on('GET /api/me/withdrawal', { status: 200, body: { ownedWorkspaces: [] } })
+    .on('GET /api/me/withdrawal', {
+      status: 200,
+      body: { ownedWorkspaces: [], vanishingChannels: [] },
+    })
   const view = renderApp('/settings/account')
   await screen.findByRole('heading', { level: 1, name: 'アカウントの設定' })
   await waitFor(() =>
@@ -70,7 +73,7 @@ describe('S-31 アカウントの設定', () => {
   test('見出しとタブを出し_今の画面のタブに印を付ける', async () => {
     await openAccount()
 
-    expect(document.title).toBe('アカウントの設定 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('アカウントの設定 | Slack風チャット'))
     const tabs = within(screen.getByRole('navigation', { name: '設定' }))
     expect(tabs.getByRole('link', { name: 'アカウント' })).toHaveAttribute('aria-current', 'page')
     expect(tabs.getByRole('link', { name: 'プロフィール' })).not.toHaveAttribute('aria-current')
@@ -366,6 +369,7 @@ describe('S-31 退会', () => {
             { id: 7, name: '開発' },
             { id: 8, name: '営業' },
           ],
+          vanishingChannels: [],
         },
       })
     renderApp('/settings/account')
@@ -377,13 +381,48 @@ describe('S-31 退会', () => {
     expect(section.getByRole('button', { name: '退会する' })).toBeDisabled()
   })
 
+  test('AC-F22-4 自分だけが参加しているプライベートがあれば_退会で消えることと名前を示し_退会はできる', async () => {
+    fakeApi()
+      .on('GET /api/me', { status: 200, body: ME })
+      .on('GET /api/me/withdrawal', {
+        status: 200,
+        body: {
+          ownedWorkspaces: [],
+          vanishingChannels: [
+            { conversationId: 72, name: 'secret', workspaceId: 7, workspaceName: '開発' },
+            { conversationId: 81, name: 'memo', workspaceId: 8, workspaceName: '営業' },
+          ],
+        },
+      })
+    renderApp('/settings/account')
+
+    expect(
+      await screen.findByText(
+        '次のプライベートチャンネルは、参加しているのがあなただけなので、退会すると消えます',
+      ),
+    ).toBeInTheDocument()
+    const list = within(withdrawalSection().getByRole('list', { name: '退会で消えるチャンネル' }))
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '🔒 secret（開発）',
+      '🔒 memo（営業）',
+    ])
+    expect(withdrawalSection().getByRole('button', { name: '退会する' })).toBeEnabled()
+  })
+
+  test('AC-F22-4 消えるチャンネルがなければ_その案内を出さない', async () => {
+    await openAccount()
+
+    expect(withdrawalSection().queryByText(/退会すると消えます/)).toBeNull()
+    expect(withdrawalSection().queryByRole('list', { name: '退会で消えるチャンネル' })).toBeNull()
+  })
+
   test('AC-F04-4 確かめたあとにオーナーになっていて断られたら_理由を出し_一覧を読み直して押せなくする', async () => {
     const { api, user } = await openAccount()
     api
       .on('POST /api/me/withdrawal', problem(409, 'OWNER_MUST_TRANSFER'))
       .on('GET /api/me/withdrawal', {
         status: 200,
-        body: { ownedWorkspaces: [{ id: 7, name: '開発' }] },
+        body: { ownedWorkspaces: [{ id: 7, name: '開発' }], vanishingChannels: [] },
       })
 
     await user.type(withdrawalSection().getByLabelText('今のパスワード'), 'correct horse')
@@ -420,7 +459,9 @@ describe('S-31 退会', () => {
     fakeApi()
       .on('GET /api/me', { status: 200, body: ME })
       .on('GET /api/me/withdrawal', () =>
-        fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: { ownedWorkspaces: [] } },
+        fail
+          ? problem(503, 'UNAVAILABLE')
+          : { status: 200, body: { ownedWorkspaces: [], vanishingChannels: [] } },
       )
     const { user } = renderApp('/settings/account')
     await screen.findByRole('heading', { level: 1, name: 'アカウントの設定' })

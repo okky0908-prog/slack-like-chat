@@ -1,5 +1,13 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink } from 'react-router'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { Link, NavLink, useLocation } from 'react-router'
 import type { SidebarChannel, Workspace } from '../lib/api/client'
 import { channelLabel, useSidebar } from '../lib/channels'
 import { CreateChannelDialog } from './CreateChannelDialog'
@@ -12,7 +20,9 @@ import styles from './WorkspaceLayout.module.css'
 /**
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
  * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM と未読は、それぞれを作る段階で足す。
- * 640px 未満でサイドバーを開け閉めする形（docs/screens.md 1章）は 15b で作り、今は本体の上に並べる
+ * 640px 未満（docs/screens.md 1章）は、サイドバーと本体を1つずつ出す。サイドバーは本体の左上のボタンで開き、
+ * 閉じるボタン・Esc・リンクで閉じ、ほかの画面へ移ったときも閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
+ * リンクで別の画面へ移るときは、移った先の見出しへフォーカスが移るので、開くボタンへは戻さない
  */
 export function WorkspaceLayout({
   workspace,
@@ -40,9 +50,53 @@ export function WorkspaceLayout({
   const channels = sidebar.data?.channels ?? [general]
   // 切替のメニューから開いた D-01 を閉じたら、切替のボタンへフォーカスを戻す（メニューの中のボタンは、開くと同時に消えるため）
   const switcher = useRef<HTMLButtonElement>(null)
+  const sidebarId = useId()
+  // ほかの画面へ移ったら（ダイアログで作ったあと・ブラウザの戻る など）閉じる。
+  // 移ったときに開いた状態を消すので、元の画面へ戻っても開き直さない（描くあいだに、前の道と比べて直す）
+  const { pathname } = useLocation()
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [shownPath, setShownPath] = useState(pathname)
+  if (shownPath !== pathname) {
+    setShownPath(pathname)
+    setSidebarOpen(false)
+  }
+  const openButton = useRef<HTMLButtonElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const sidebarRef = useRef<HTMLDivElement>(null)
+  // 閉じたあと、開くボタンへフォーカスを戻すか（開くボタンは、閉じて描き直したあとでないと見えないので、描いたあとに移す）
+  const returnFocus = useRef(false)
+  useEffect(() => {
+    if (sidebarOpen) {
+      closeButton.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      focusIfShown(openButton.current)
+    }
+  }, [sidebarOpen])
+  const closeSidebar = (focusOpenButton: boolean) => {
+    if (!sidebarOpen) {
+      return
+    }
+    returnFocus.current = focusOpenButton
+    setSidebarOpen(false)
+  }
+  // 今の画面へのリンクなら、画面が変わらず見出しへフォーカスが移らないので、開くボタンへ戻す
+  const closeOnLink = (event: MouseEvent<HTMLAnchorElement>) =>
+    closeSidebar(event.currentTarget.getAttribute('aria-current') === 'page')
+  const closeOnEscape = (event: KeyboardEvent) => {
+    // 中のメニュー（ワークスペースの切替・自分のメニュー）が開いていれば、Esc はそちらを閉じる
+    if (event.key === 'Escape' && !sidebarRef.current?.querySelector('[aria-expanded="true"]')) {
+      closeSidebar(true)
+    }
+  }
   return (
-    <div className={styles.frame}>
-      <div className={styles.sidebar}>
+    <div className={styles.frame} data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+      {/*
+        Esc は、サイドバーの中にフォーカスがあるときに受ける（押せる部品のキーが、ここまで上がってくる）。
+        document で受けると、切替のメニューの Esc（document で受ける）と、どちらが先かが決まらない
+      */}
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
+      <div id={sidebarId} ref={sidebarRef} className={styles.sidebar} onKeyDown={closeOnEscape}>
         <div className={styles.head}>
           <MenuButton
             className={styles.switcher}
@@ -63,14 +117,23 @@ export function WorkspaceLayout({
                     <Link
                       to={`/w/${w.id}`}
                       aria-current={w.id === workspace.id ? 'page' : undefined}
-                      onClick={close}
+                      onClick={(event) => {
+                        close()
+                        closeOnLink(event)
+                      }}
                     >
                       {w.name}
                     </Link>
                   </li>
                 ))}
                 <li>
-                  <Link to={`/w/${workspace.id}/settings`} onClick={close}>
+                  <Link
+                    to={`/w/${workspace.id}/settings`}
+                    onClick={(event) => {
+                      close()
+                      closeOnLink(event)
+                    }}
+                  >
                     ワークスペースの設定
                   </Link>
                 </li>
@@ -89,12 +152,26 @@ export function WorkspaceLayout({
               </>
             )}
           </MenuButton>
+          <button
+            ref={closeButton}
+            type="button"
+            className={styles.close}
+            aria-label="サイドバーを閉じる"
+            onClick={() => closeSidebar(true)}
+          >
+            ✕
+          </button>
         </div>
         <nav className={styles.nav} aria-label="サイドバー">
           <ul className={styles.items}>
             <li>
               {/* 今の画面なら、NavLink が aria-current="page" を付ける */}
-              <NavLink className={styles.item} to={`/w/${workspace.id}/members`} end>
+              <NavLink
+                className={styles.item}
+                to={`/w/${workspace.id}/members`}
+                end
+                onClick={closeOnLink}
+              >
                 <span aria-hidden="true">👥</span> メンバー
               </NavLink>
             </li>
@@ -119,6 +196,7 @@ export function WorkspaceLayout({
                   className={styles.item}
                   to={`/w/${workspace.id}/c/${c.conversationId}`}
                   aria-current={channelId === c.conversationId ? 'page' : undefined}
+                  onClick={closeOnLink}
                 >
                   {channelLabel(c)}
                 </Link>
@@ -135,7 +213,12 @@ export function WorkspaceLayout({
           )}
           <ul className={styles.items}>
             <li>
-              <NavLink className={styles.item} to={`/w/${workspace.id}/channels`} end>
+              <NavLink
+                className={styles.item}
+                to={`/w/${workspace.id}/channels`}
+                end
+                onClick={closeOnLink}
+              >
                 チャンネルを探す
               </NavLink>
             </li>
@@ -145,7 +228,22 @@ export function WorkspaceLayout({
           <MeMenu className={styles.meButton} placement="above" />
         </div>
       </div>
-      <main className={styles.main}>{children}</main>
+      <main className={styles.main}>
+        <div className={styles.topBar}>
+          <button
+            ref={openButton}
+            type="button"
+            className={styles.open}
+            aria-label="サイドバーを開く"
+            aria-expanded={sidebarOpen}
+            aria-controls={sidebarId}
+            onClick={() => setSidebarOpen(true)}
+          >
+            ☰
+          </button>
+        </div>
+        {children}
+      </main>
       {creatingChannel && (
         <CreateChannelDialog workspaceId={workspace.id} onClose={() => setCreatingChannel(false)} />
       )}
@@ -154,4 +252,11 @@ export function WorkspaceLayout({
       )}
     </div>
   )
+}
+
+/** 見えているときだけフォーカスを移す（開いたまま幅を広げると、開くボタンは隠れている） */
+function focusIfShown(element: HTMLElement | null) {
+  if (element && element.checkVisibility?.() !== false) {
+    element.focus()
+  }
 }

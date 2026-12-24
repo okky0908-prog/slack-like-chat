@@ -79,7 +79,7 @@ describe('S-23 を開く', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'メンバー' })).toHaveFocus()
     expect(screen.getByTestId('location')).toHaveTextContent('/w/7/members')
     expect(screen.getByRole('link', { name: 'メンバー' })).toHaveAttribute('aria-current', 'page')
-    expect(document.title).toBe('メンバー | 開発 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('メンバー | 開発 | Slack風チャット'))
   })
 
   test('参加していないワークスペースのメンバーは_S-90', async () => {

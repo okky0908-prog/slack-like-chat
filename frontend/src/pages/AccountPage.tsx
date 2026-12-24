@@ -13,6 +13,7 @@ import {
   type Me,
 } from '../lib/api/client'
 import { signOut, useMe } from '../lib/auth'
+import { channelLabel } from '../lib/channels'
 import { confirmErrorMessage, confirmFieldErrors, errorMessage } from '../lib/messages'
 import styles from './AccountPage.module.css'
 
@@ -143,10 +144,7 @@ function LogoutButton() {
 
 const WITHDRAWAL_CHECK_KEY = ['withdrawalCheck'] as const
 
-/**
- * 退会の前の確認（AC-F04-4）。オーナーのワークスペースがあれば、その一覧と S-26 へのリンクを出す。
- * 自分だけのプライベートチャンネル（退会で消えるもの。API は13本目で返す）の名前は、段階1 の15b で出す
- */
+/** 退会の前の確認（AC-F04-4）。オーナーのワークスペースがあれば、その一覧と S-26 へのリンクを出す */
 function OwnedWorkspaces({ check }: { check: ReturnType<typeof useWithdrawalCheck> }) {
   if (check.isError) {
     return (
@@ -173,6 +171,29 @@ function OwnedWorkspaces({ check }: { check: ReturnType<typeof useWithdrawalChec
         {owned.map((w) => (
           <li key={w.id}>
             <Link to={`/w/${w.id}/settings`}>{w.name}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * 退会で消える、自分だけが参加しているプライベートチャンネル（AC-F22-4。docs/screens.md S-31）。
+ * 知らせるだけで、退会は止めない。消えたあとは見られないので、リンクにはしない
+ */
+function VanishingChannels({ check }: { check: ReturnType<typeof useWithdrawalCheck> }) {
+  const channels = check.data?.vanishingChannels ?? []
+  if (channels.length === 0) {
+    return null
+  }
+  return (
+    <div className={styles.notice}>
+      <p>次のプライベートチャンネルは、参加しているのがあなただけなので、退会すると消えます</p>
+      <ul aria-label="退会で消えるチャンネル">
+        {channels.map((c) => (
+          <li key={c.conversationId}>
+            {channelLabel({ name: c.name, isPrivate: true })}（{c.workspaceName}）
           </li>
         ))}
       </ul>
@@ -230,6 +251,7 @@ function WithdrawalForm() {
         投稿・添付・リアクションは残り、名前は「退会したユーザー」になります。プロフィール（表示名・ステータス・アバター）は消えます。元に戻せません。
       </p>
       <OwnedWorkspaces check={check} />
+      <VanishingChannels check={check} />
       <TextField
         ref={passwordRef}
         label="今のパスワード"
