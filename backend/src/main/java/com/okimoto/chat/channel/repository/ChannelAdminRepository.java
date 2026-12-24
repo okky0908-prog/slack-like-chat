@@ -280,6 +280,14 @@ public class ChannelAdminRepository {
       if (lastSeq.isEmpty() || !participates(tx, conversationId, userId)) {
         return Outcome.NOT_FOUND;
       }
+      // 押さえたあとの別の文で、まだプライベートかを読み直す（同時の公開への切替が先なら、パブリックには招待しない）
+      boolean stillPrivate =
+          tx.fetchExists(
+              CHANNELS,
+              CHANNELS.CONVERSATION_ID.eq(conversationId).and(CHANNELS.IS_PRIVATE.isTrue()));
+      if (!stillPrivate) {
+        return Outcome.FORBIDDEN;
+      }
       long seq = lastSeq.get();
       var insert =
           tx.insertInto(

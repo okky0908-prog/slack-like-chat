@@ -565,6 +565,28 @@ class ChannelAdminApiTest {
   }
 
   @Test
+  void 公開への切替が先に確定すれば_同時の招待は403で入らない() throws Exception {
+    Team team = team();
+    long secret = createChannel(team, "secret", true);
+    long aliceId = userId(team.alice());
+    Held switching =
+        hold(
+            new String[] {
+              "SELECT 1 FROM conversations WHERE id = " + secret + " FOR UPDATE",
+              "UPDATE channels SET is_private = false WHERE conversation_id = " + secret
+            });
+
+    CompletableFuture<Response> inviting =
+        CompletableFuture.supplyAsync(() -> invite(team.owner(), secret, aliceId));
+    awaitLockWait("%conversations%");
+    switching.release().countDown();
+
+    switching.done().get(10, TimeUnit.SECONDS);
+    assertCode(inviting.get(10, TimeUnit.SECONDS), 403, "FORBIDDEN");
+    assertThat(participantRows(secret, aliceId)).isZero();
+  }
+
+  @Test
   void AC_F21_3_同時に削除すると_後から確定するほうは404() throws Exception {
     Team team = team();
     long channel = createChannel(team, "dev", false);
