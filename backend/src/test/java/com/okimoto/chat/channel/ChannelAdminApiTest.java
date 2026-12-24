@@ -484,6 +484,127 @@ class ChannelAdminApiTest {
     assertThat(participantRows(secret, aliceId)).isZero();
   }
 
+  /** 別のスレッドで、{@code sql} を流したまま確定を待たせる接続 */
+  private record Held(CompletableFuture<Void> done, CountDownLatch release) {}
+
+  private Held hold(String[] sqls, Object... bindings) throws Exception {
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<Void> done =
+        CompletableFuture.runAsync(() ->
+            db.transaction(configuration -> {
+              DSLContext tx = configuration.dsl();
+              for (String sql : sqls) {
+                tx.execute(sql, bindings);
+              }
+              locked.countDown();
+              release.await();
+            }));
+    assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+    return new Held(done, release);
+  }
+
+  @Test
+  void AC_F24_2_非公開への切替が先に確定すれば_同時の参加は404で入らない() throws Exception {
+    // 切替と同じく、会話の行を押さえて非公開に変えた接続を開いておく
+    Team team = team();
+    long channel = createChannel(team, "dev", false);
+    Held switching =
+        hold(
+            new String[] {
+              "SELECT 1 FROM conversations WHERE id = " + channel + " FOR UPDATE",
+              "UPDATE channels SET is_private = true WHERE conversation_id = " + channel
+            });
+
+    CompletableFuture<Response> joining =
+        CompletableFuture.supplyAsync(() -> team.alice().post(path(channel) + "/join"));
+    awaitLockWait("%conversations%");
+    switching.release().countDown();
+
+    switching.done().get(10, TimeUnit.SECONDS);
+    assertCode(joining.get(10, TimeUnit.SECONDS), 404, "NOT_FOUND");
+    assertThat(participantRows(channel, userId(team.alice()))).isZero();
+  }
+
+  @Test
+  void AC_F24_2_切替は_参加と同じ会話の行を押さえ_同時の参加の確定を待つ() throws Exception {
+    // 参加と同じく、会話の行を FOR SHARE で押さえた接続を開いておく
+    Team team = team();
+    long channel = createChannel(team, "dev", false);
+    Held joining =
+        hold(new String[] {"SELECT 1 FROM conversations WHERE id = " + channel + " FOR SHARE"});
+
+    CompletableFuture<Response> switching =
+        CompletableFuture.supplyAsync(() -> visibility(team.owner(), channel, true));
+    awaitLockWait("%conversations%");
+    joining.release().countDown();
+
+    joining.done().get(10, TimeUnit.SECONDS);
+    assertThat(switching.get(10, TimeUnit.SECONDS).status()).isEqualTo(204);
+  }
+
+  @Test
+  void AC_F22_4_非公開への切替と最後の1人の退出が同時でも_0人のプライベートは残らない() throws Exception {
+    Team team = team();
+    long channel = createChannel(team, "dev", false);
+    Held switching =
+        hold(
+            new String[] {
+              "SELECT 1 FROM conversations WHERE id = " + channel + " FOR UPDATE",
+              "UPDATE channels SET is_private = true WHERE conversation_id = " + channel
+            });
+
+    CompletableFuture<Response> leaving =
+        CompletableFuture.supplyAsync(() -> team.owner().delete(path(channel) + "/members/me"));
+    awaitLockWait("%conversations%");
+    switching.release().countDown();
+
+    switching.done().get(10, TimeUnit.SECONDS);
+    assertThat(leaving.get(10, TimeUnit.SECONDS).status()).isEqualTo(204);
+    assertThat(conversations(channel)).isZero();
+  }
+
+  @Test
+  void AC_F21_3_同時に削除すると_後から確定するほうは404() throws Exception {
+    Team team = team();
+    long channel = createChannel(team, "dev", false);
+    Held deleting =
+        hold(
+            new String[] {
+              "SELECT 1 FROM conversations WHERE id = " + channel + " FOR UPDATE",
+              "DELETE FROM conversations WHERE id = " + channel
+            });
+
+    CompletableFuture<Response> second =
+        CompletableFuture.supplyAsync(() -> team.owner().delete(path(channel)));
+    awaitLockWait("%conversations%");
+    deleting.release().countDown();
+
+    deleting.done().get(10, TimeUnit.SECONDS);
+    assertCode(second.get(10, TimeUnit.SECONDS), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void AC_F25_1_削除が先に確定すれば_同時の編集は404() throws Exception {
+    Team team = team();
+    long channel = createChannel(team, "dev", false);
+    Held deleting =
+        hold(
+            new String[] {
+              "SELECT 1 FROM conversations WHERE id = " + channel + " FOR UPDATE",
+              "DELETE FROM conversations WHERE id = " + channel
+            });
+
+    CompletableFuture<Response> editing =
+        CompletableFuture.supplyAsync(
+            () -> team.owner().patch(path(channel), Map.of("description", "変えた")));
+    awaitLockWait("%conversations%");
+    deleting.release().countDown();
+
+    deleting.done().get(10, TimeUnit.SECONDS);
+    assertCode(editing.get(10, TimeUnit.SECONDS), 404, "NOT_FOUND");
+  }
+
   @Test
   void AC_C_1_ログインしていなければ_どれも401() {
     Team team = team();

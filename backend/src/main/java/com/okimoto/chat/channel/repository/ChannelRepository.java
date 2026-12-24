@@ -202,6 +202,11 @@ public class ChannelRepository {
         .fetchOptional(r -> new Channel(r.value1(), r.value2(), r.value3()));
   }
 
+  private static boolean isPrivate(DSLContext tx, long conversationId) {
+    return tx.fetchExists(
+        CHANNELS, CHANNELS.CONVERSATION_ID.eq(conversationId).and(CHANNELS.IS_PRIVATE.isTrue()));
+  }
+
   private static boolean participates(DSLContext tx, long conversationId, long userId) {
     return tx.fetchExists(
         CONVERSATION_MEMBERS,
@@ -234,10 +239,6 @@ public class ChannelRepository {
       if (!member) {
         return Change.NOT_FOUND;
       }
-      if (channel.isPrivate()) {
-        // プライベートは招待で入る（14本目）。参加していれば、何もしない
-        return participates(tx, conversationId, userId) ? Change.DONE : Change.NOT_FOUND;
-      }
       Optional<Long> lastSeq =
           tx.select(CONVERSATIONS.LAST_SEQ)
               .from(CONVERSATIONS)
@@ -246,6 +247,12 @@ public class ChannelRepository {
               .fetchOptional(CONVERSATIONS.LAST_SEQ);
       if (lastSeq.isEmpty()) {
         return Change.NOT_FOUND;
+      }
+      // 公開かは、会話の行を押さえたあとに別の文で読む。同時の非公開への切替が先なら、その確定を待ってから分かる
+      // （同じ文で結合して読むと、ロックを待ったあとに読み直されるのは押さえた行だけで、チャンネルの行は古いまま）
+      if (isPrivate(tx, conversationId)) {
+        // プライベートは招待で入る。参加していれば、何もしない
+        return participates(tx, conversationId, userId) ? Change.DONE : Change.NOT_FOUND;
       }
       long seq = lastSeq.get();
       tx.insertInto(
@@ -293,9 +300,8 @@ public class ChannelRepository {
       if (deleted == 0) {
         return Change.NOT_FOUND;
       }
-      if (channel.isPrivate()) {
-        Participants.deleteEmpty(tx, List.of(conversationId));
-      }
+      // プライベートかは、会話の行を押さえたあとに読む（同時の非公開への切替と順番を決める）
+      Participants.deleteEmpty(tx, List.of(conversationId));
       return Change.DONE;
     });
   }

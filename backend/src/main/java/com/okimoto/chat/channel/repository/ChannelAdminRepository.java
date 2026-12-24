@@ -177,13 +177,20 @@ public class ChannelAdminRepository {
       if (found.get().isGeneral()) {
         return Outcome.GENERAL;
       }
-      lockConversation(tx, conversationId);
+      // 同時の削除が先なら、会話の行はもうない
+      if (lockConversation(tx, conversationId).isEmpty()) {
+        return Outcome.NOT_FOUND;
+      }
       tx.deleteFrom(CONVERSATIONS).where(CONVERSATIONS.ID.eq(conversationId)).execute();
       return Outcome.DONE;
     });
   }
 
-  /** 公開・非公開を切り替える（AC-F24-1・AC-F24-2）。参加しているオーナーだけ（AC-F24-3）。参加者は変わらない */
+  /**
+   * 公開・非公開を切り替える（AC-F24-1・AC-F24-2）。参加しているオーナーだけ（AC-F24-3）。参加者は変わらない
+   *
+   * <p>会話の行を {@code FOR UPDATE} で押さえてから変える。同時の参加は、確定を待ってから公開かを読み直すので、非公開になったチャンネルには入らない
+   */
   public Outcome changeVisibility(long conversationId, long userId, boolean isPrivate) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
@@ -197,6 +204,10 @@ public class ChannelAdminRepository {
       }
       if (!found.get().participates()) {
         return Outcome.FORBIDDEN;
+      }
+      // 参加（会話の行を FOR SHARE で押さえてから公開かを読む）と順番を決める
+      if (lockConversation(tx, conversationId).isEmpty()) {
+        return Outcome.NOT_FOUND;
       }
       tx.update(CHANNELS)
           .set(CHANNELS.IS_PRIVATE, isPrivate)
@@ -301,7 +312,9 @@ public class ChannelAdminRepository {
       if (!found.get().participates() || targetId == userId) {
         return Outcome.FORBIDDEN;
       }
-      lockConversation(tx, conversationId);
+      if (lockConversation(tx, conversationId).isEmpty()) {
+        return Outcome.NOT_FOUND;
+      }
       int deleted =
           tx.deleteFrom(CONVERSATION_MEMBERS)
               .where(CONVERSATION_MEMBERS.CONVERSATION_ID.eq(conversationId))
