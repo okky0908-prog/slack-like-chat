@@ -1,13 +1,12 @@
 package com.okimoto.chat.workspace.repository;
 
-import static com.okimoto.chat.jooq.Tables.CHANNELS;
-import static com.okimoto.chat.jooq.Tables.CONVERSATION_MEMBERS;
 import static com.okimoto.chat.jooq.Tables.WORKSPACES;
 import static com.okimoto.chat.jooq.Tables.WORKSPACE_INVITES;
 import static com.okimoto.chat.jooq.Tables.WORKSPACE_MEMBERS;
 import static org.jooq.impl.DSL.exists;
 import static org.jooq.impl.DSL.selectOne;
 
+import com.okimoto.chat.channel.repository.Participants;
 import com.okimoto.chat.jooq.tables.WorkspaceMembers;
 import com.okimoto.chat.workspace.calc.Membership;
 import java.util.List;
@@ -136,20 +135,13 @@ public class MemberRepository {
 
   /**
    * ワークスペースとそのチャンネルから外す。メンバーの行を先に消し、そのあと参加の行を消す（docs/database.md 6章：チャンネルへ参加させる側と順番を決める）。 DM
-   * の行は残す（戻ったときに、また見られるようにするため。docs/database.md 3章）
+   * の行は残す（戻ったときに、また見られるようにするため。docs/database.md 3章）。0人になったプライベートは消す（AC-F22-4）
    */
   private static void remove(DSLContext tx, long workspaceId, long userId) {
     tx.deleteFrom(WORKSPACE_MEMBERS)
         .where(WORKSPACE_MEMBERS.WORKSPACE_ID.eq(workspaceId))
         .and(WORKSPACE_MEMBERS.USER_ID.eq(userId))
         .execute();
-    tx.deleteFrom(CONVERSATION_MEMBERS)
-        .where(CONVERSATION_MEMBERS.USER_ID.eq(userId))
-        .and(
-            CONVERSATION_MEMBERS.CONVERSATION_ID.in(
-                tx.select(CHANNELS.CONVERSATION_ID)
-                    .from(CHANNELS)
-                    .where(CHANNELS.WORKSPACE_ID.eq(workspaceId))))
-        .execute();
+    Participants.removeFromWorkspace(tx, workspaceId, userId);
   }
 }

@@ -61,7 +61,7 @@ function ChannelScreen({ workspace }: { workspace: Workspace }) {
 
 /**
  * S-20 チャンネル（`/w/:workspaceId/c/:channelId`）。参加していないワークスペースと、見られないチャンネルは S-90。
- * チャンネルの API は段階1 の13本目で作るので、今は `#general` だけを開ける
+ * ほかのチャンネルを開くのは、サイドバーを作る段階1 の15本目で足すので、今は `#general` だけを開ける
  */
 export function ChannelPage() {
   const { workspaceId, channelId } = useParams()
