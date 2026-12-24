@@ -508,7 +508,15 @@ describe('退出', () => {
 
 describe('削除', () => {
   test('AC-F16-2 元に戻せないことを示し_名前を正しく入れると削除して_ほかのワークスペースへ移る', async () => {
-    const api = signedIn([DEV, SALES]).on('POST /api/workspaces/7/deletion', { status: 204 })
+    // 本物のサーバーと同じく、削除のあとは一覧に出さない（トップで読み直したときに、消したワークスペースへ戻らないように）
+    let joined = [DEV, SALES]
+    const api = signedIn(() => ({ status: 200, body: joined })).on(
+      'POST /api/workspaces/7/deletion',
+      () => {
+        joined = [SALES]
+        return { status: 204 }
+      },
+    )
     const { user } = await openSettings()
     const remove = section('削除')
 
