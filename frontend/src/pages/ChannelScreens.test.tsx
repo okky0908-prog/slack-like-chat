@@ -534,4 +534,20 @@ describe('640px 未満のサイドバーが_開いたまま残らない', () => 
     expect(await screen.findByRole('heading', { level: 1, name: '# design' })).toHaveFocus()
     expect(openButton()).toHaveAttribute('aria-expanded', 'false')
   })
+
+  test('開いたままブラウザの戻るで閉じたあと_進むで元の画面へ戻っても_開き直さない', async () => {
+    signedIn()
+    const { user, navigate } = renderApp('/w/7/c/71')
+    await screen.findByRole('heading', { level: 1, name: '# design' })
+    await user.click(sidebar().getByRole('link', { name: '🔒 secret' }))
+    await screen.findByRole('heading', { level: 1, name: '🔒 secret' })
+    await user.click(openButton())
+
+    await navigate(-1)
+    await screen.findByRole('heading', { level: 1, name: '# design' })
+    await navigate(1)
+
+    expect(await screen.findByRole('heading', { level: 1, name: '🔒 secret' })).toHaveFocus()
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
 })

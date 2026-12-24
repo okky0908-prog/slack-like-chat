@@ -51,10 +51,15 @@ export function WorkspaceLayout({
   // 切替のメニューから開いた D-01 を閉じたら、切替のボタンへフォーカスを戻す（メニューの中のボタンは、開くと同時に消えるため）
   const switcher = useRef<HTMLButtonElement>(null)
   const sidebarId = useId()
-  // 開いたときの画面（URL の道）。ほかの画面へ移ったら（ダイアログで作ったあと・ブラウザの戻る など）閉じる
+  // ほかの画面へ移ったら（ダイアログで作ったあと・ブラウザの戻る など）閉じる。
+  // 移ったときに開いた状態を消すので、元の画面へ戻っても開き直さない（描くあいだに、前の道と比べて直す）
   const { pathname } = useLocation()
-  const [openedAt, setOpenedAt] = useState<string | null>(null)
-  const sidebarOpen = openedAt === pathname
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [shownPath, setShownPath] = useState(pathname)
+  if (shownPath !== pathname) {
+    setShownPath(pathname)
+    setSidebarOpen(false)
+  }
   const openButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -73,7 +78,7 @@ export function WorkspaceLayout({
       return
     }
     returnFocus.current = focusOpenButton
-    setOpenedAt(null)
+    setSidebarOpen(false)
   }
   // 今の画面へのリンクなら、画面が変わらず見出しへフォーカスが移らないので、開くボタンへ戻す
   const closeOnLink = (event: MouseEvent<HTMLAnchorElement>) =>
@@ -232,7 +237,7 @@ export function WorkspaceLayout({
             aria-label="サイドバーを開く"
             aria-expanded={sidebarOpen}
             aria-controls={sidebarId}
-            onClick={() => setOpenedAt(pathname)}
+            onClick={() => setSidebarOpen(true)}
           >
             ☰
           </button>
