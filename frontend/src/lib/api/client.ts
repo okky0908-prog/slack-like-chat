@@ -68,9 +68,18 @@ export interface Member {
   role: 'owner' | 'member'
 }
 
-/** 退会の前の確認（docs/api.md 2.1）。オーナーのワークスペースがあれば、退会できない */
+/**
+ * 退会の前の確認（docs/api.md 2.1）。オーナーのワークスペースがあれば、退会できない。
+ * 自分だけが参加しているプライベートチャンネルは、退会で消える（退会は止めない）
+ */
 export interface WithdrawalCheck {
   ownedWorkspaces: { id: number; name: string }[]
+  vanishingChannels: {
+    conversationId: number
+    name: string
+    workspaceId: number
+    workspaceName: string
+  }[]
 }
 
 export interface Credentials {

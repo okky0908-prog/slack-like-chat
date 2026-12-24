@@ -5,10 +5,21 @@ import formStyles from '../components/AuthLayout.module.css'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
 import { hasErrorCode, joinChannel, type Channel, type Workspace } from '../lib/api/client'
-import { channelLabel, channelsKey, refreshChannels, useChannels } from '../lib/channels'
+import {
+  channelLabel,
+  channelsKey,
+  refreshChannels,
+  useChannels,
+  useSidebar,
+} from '../lib/channels'
 import { CHANNEL_GONE_MESSAGE, errorMessage } from '../lib/messages'
 import { useMe } from '../lib/auth'
-import { rememberWorkspace } from '../lib/lastWorkspace'
+import {
+  pickChannel,
+  rememberChannel,
+  rememberedChannel,
+  rememberWorkspace,
+} from '../lib/lastWorkspace'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './WorkspacePages.module.css'
 
@@ -17,8 +28,10 @@ function findWorkspace(workspaces: Workspace[], id: string | undefined) {
 }
 
 /**
- * `/w/:workspaceId`（docs/screens.md 2.1）。`#general` へ移る。参加していなければ S-90。
- * 最後に開いていたチャンネル・DM へ移るのは、チャンネルが2つ以上になる段階1 の15b で足す
+ * `/w/:workspaceId`（docs/screens.md 2.1）。このブラウザで最後に開いていたチャンネルへ移る（AC-F13-1）。
+ * 覚えていなければ、すぐに `#general` へ移る。覚えていれば、サイドバー（参加しているチャンネル）を読んで、
+ * まだ参加していればそこへ、抜けた・消えた・読めなかったときは `#general` へ移る。参加していなければ S-90。
+ * DM は、DM を作る段階2 で足す
  */
 export function WorkspaceIndexPage() {
   const { workspaceId } = useParams()
@@ -26,14 +39,29 @@ export function WorkspaceIndexPage() {
     <WithWorkspaces>
       {(workspaces) => {
         const workspace = findWorkspace(workspaces, workspaceId)
-        return workspace ? (
-          <Navigate to={`/w/${workspace.id}/c/${workspace.generalChannelId}`} replace />
-        ) : (
-          <NotFoundPage />
-        )
+        return workspace ? <OpenLastChannel workspace={workspace} /> : <NotFoundPage />
       }}
     </WithWorkspaces>
   )
+}
+
+function OpenLastChannel({ workspace }: { workspace: Workspace }) {
+  const me = useMe().data
+  const last = me ? rememberedChannel(me.id, workspace.id) : null
+  const check = last !== null && last !== workspace.generalChannelId
+  const sidebar = useSidebar(workspace.id, check)
+  if (check && sidebar.data === undefined && !sidebar.isError) {
+    return (
+      <main className={formStyles.page}>
+        <output>読み込み中…</output>
+      </main>
+    )
+  }
+  const target =
+    check && me && sidebar.data
+      ? pickChannel(me.id, workspace, sidebar.data.channels)
+      : workspace.generalChannelId
+  return <Navigate to={`/w/${workspace.id}/c/${target}`} replace />
 }
 
 /** 開くチャンネルの、見出しに要るところ */
@@ -61,8 +89,9 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
   useEffect(() => {
     if (me) {
       rememberWorkspace(me.id, workspace.id)
+      rememberChannel(me.id, workspace.id, channel.conversationId)
     }
-  }, [workspace.id, me])
+  }, [workspace.id, channel.conversationId, me])
   return (
     <>
       <header className={styles.head}>

@@ -155,7 +155,7 @@ describe('S-20 ほかのチャンネルを開く', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: '🔒 secret' })
     expect(heading).toHaveFocus()
-    expect(document.title).toBe('🔒 secret | 開発 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('🔒 secret | 開発 | Slack風チャット'))
   })
 
   test('AC-F22-2 参加していないパブリックは_名前と説明と参加者の数と参加するだけを出し_参加すると開く', async () => {
@@ -226,7 +226,7 @@ describe('S-22 チャンネルを探す', () => {
   test('AC-F22-1 名前・説明・参加者の数と_参加しているかが分かり_参加中は押すと開く', async () => {
     const { user } = await openChannels()
 
-    expect(document.title).toBe('チャンネルを探す | 開発 | Slack風チャット')
+    await waitFor(() => expect(document.title).toBe('チャンネルを探す | 開発 | Slack風チャット'))
     expect(screen.getByRole('heading', { level: 1, name: 'チャンネルを探す' })).toHaveFocus()
     expect(rows()).toHaveLength(4)
     const design = rows()[1]
@@ -423,5 +423,74 @@ describe('D-02 チャンネルを作る', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(sidebar().getByRole('button', { name: 'チャンネルを作る' })).toHaveFocus()
+  })
+})
+
+describe('/w/:id で最後に開いていたチャンネルを開く', () => {
+  /** チャンネルを開いて見出しが出るまで待ち、画面を閉じる（このブラウザで開いたことにする） */
+  async function visit(path: string, heading: string) {
+    const view = renderApp(path)
+    await screen.findByRole('heading', { level: 1, name: heading })
+    view.unmount()
+  }
+
+  test('AC-F13-1 最後に開いていたチャンネルを開く', async () => {
+    signedIn()
+    await visit('/w/7/c/72', '🔒 secret')
+
+    renderApp('/w/7')
+
+    expect(await screen.findByRole('heading', { level: 1, name: '🔒 secret' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/w/7/c/72')
+  })
+
+  test('AC-F13-1 ワークスペースの切替から戻っても_最後に開いていたチャンネルを開く', async () => {
+    signedIn()
+    await visit('/w/7/c/71', '# design')
+    await visit('/w/7/c/70', '# general')
+    await visit('/w/7/c/72', '🔒 secret')
+
+    const { user } = renderApp('/w/7/members')
+    await user.click(await screen.findByRole('button', { name: /ワークスペースの切替/ }))
+    await user.click(
+      within(screen.getByRole('list', { name: 'ワークスペース' })).getByRole('link', {
+        name: '開発',
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { level: 1, name: '🔒 secret' })).toBeInTheDocument()
+  })
+
+  test('AC-F13-1 最後に開いていたチャンネルから抜けていれば_generalを開く', async () => {
+    let joined = true
+    signedIn(DEV, () => [GENERAL, { ...DESIGN, joined }])
+    await visit('/w/7/c/71', '# design')
+    joined = false
+
+    renderApp('/w/7')
+
+    expect(await screen.findByRole('heading', { level: 1, name: '# general' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/w/7/c/70')
+  })
+
+  test('AC-F13-1 サイドバーを読めなければ_generalを開く', async () => {
+    const api = signedIn()
+    await visit('/w/7/c/71', '# design')
+    api.on('GET /api/workspaces/7/sidebar', problem(503, 'UNAVAILABLE'))
+
+    renderApp('/w/7')
+
+    expect(await screen.findByRole('heading', { level: 1, name: '# general' })).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/w/7/c/70')
+  })
+
+  test('AC-F13-1 参加していないパブリックを見ただけなら_覚えない', async () => {
+    signedIn()
+    await visit('/w/7/c/71', '# design')
+    await visit('/w/7/c/73', '# random-雑談')
+
+    renderApp('/w/7')
+
+    expect(await screen.findByRole('heading', { level: 1, name: '# design' })).toBeInTheDocument()
   })
 })

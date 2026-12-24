@@ -28,3 +28,41 @@ export function pickWorkspace(userId: number, workspaces: Workspace[]): Workspac
   const last = remembered(userId)
   return workspaces.find((w) => String(w.id) === last) ?? workspaces[0]
 }
+
+/*
+ * ワークスペースごとに、そのブラウザで最後に開いていたチャンネル（AC-F13-1。`/w/:id` で開く）。
+ * 覚えるのは、参加して開いたチャンネルだけ（参加していないパブリックを見ただけでは覚えない）
+ */
+
+const channelKey = (userId: number, workspaceId: number) =>
+  `chat:lastChannel:${userId}:${workspaceId}`
+
+export function rememberChannel(userId: number, workspaceId: number, conversationId: number): void {
+  try {
+    localStorage.setItem(channelKey(userId, workspaceId), String(conversationId))
+  } catch {
+    // 覚えられなくても、次に開いたときに #general を開くだけ
+  }
+}
+
+/** 覚えているチャンネル。覚えていなければ null */
+export function rememberedChannel(userId: number, workspaceId: number): number | null {
+  try {
+    const value = Number(localStorage.getItem(channelKey(userId, workspaceId)) ?? Number.NaN)
+    return Number.isSafeInteger(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** 覚えているチャンネルが、参加しているもの（サイドバー）にあればそれ。なければ #general */
+export function pickChannel(
+  userId: number,
+  workspace: Workspace,
+  joined: { conversationId: number }[],
+): number {
+  const last = rememberedChannel(userId, workspace.id)
+  return joined.some((c) => c.conversationId === last)
+    ? (last as number)
+    : workspace.generalChannelId
+}

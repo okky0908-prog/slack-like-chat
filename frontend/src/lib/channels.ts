@@ -10,8 +10,12 @@ export function channelsKey(workspaceId: number) {
   return ['channels', workspaceId] as const
 }
 
-export function useSidebar(workspaceId: number) {
-  return useQuery({ queryKey: sidebarKey(workspaceId), queryFn: () => getSidebar(workspaceId) })
+export function useSidebar(workspaceId: number, enabled = true) {
+  return useQuery({
+    queryKey: sidebarKey(workspaceId),
+    queryFn: () => getSidebar(workspaceId),
+    enabled,
+  })
 }
 
 export function useChannels(workspaceId: number) {

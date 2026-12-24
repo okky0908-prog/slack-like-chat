@@ -95,14 +95,68 @@
   min-width: 0;
 }
 
-/* 640px 未満は、サイドバーを本体の上に並べる（開け閉めする形は15b） */
+/* サイドバーを開く・閉じるボタンは、640px 未満だけで出す */
+.topBar,
+.close {
+  display: none;
+}
+
+/* 押せる大きさを 24px 以上にする（WCAG 2.2 の 2.5.8） */
+.open,
+.close {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.open {
+  background: none;
+  color: inherit;
+}
+
+.open:hover {
+  background: var(--bg-soft);
+}
+
+.close {
+  background: none;
+  color: var(--side-strong);
+}
+
+.close:hover {
+  background: var(--side-hover);
+}
+
+/* 640px 未満は、サイドバーと本体を1つずつ出す（docs/screens.md 1章） */
 @media (width < 640px) {
   .frame {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
   }
 
-  .nav {
+  .frame[data-sidebar='closed'] .sidebar,
+  .frame[data-sidebar='open'] .main {
+    display: none;
+  }
+
+  .topBar {
+    display: flex;
+    padding: var(--space-1) var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
   }
 }
