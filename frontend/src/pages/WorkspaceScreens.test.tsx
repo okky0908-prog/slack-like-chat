@@ -211,7 +211,21 @@ describe('/ と /w/:id の移り先', () => {
     ['generalでないチャンネル', '/w/7/c/71'],
     ['ほかのワークスペースのgeneral', '/w/7/c/80'],
   ])('%sはS-90を出す', async (_, path) => {
-    signedIn([DEV, SALES])
+    // チャンネルの一覧に無い（見えない・ほかのワークスペースの）ものは S-90
+    signedIn([DEV, SALES]).on('GET /api/workspaces/7/channels', {
+      status: 200,
+      body: [
+        {
+          conversationId: 70,
+          name: 'general',
+          description: '',
+          isPrivate: false,
+          isGeneral: true,
+          memberCount: 1,
+          joined: true,
+        },
+      ],
+    })
     renderApp(path)
 
     expect(

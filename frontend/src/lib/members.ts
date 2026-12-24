@@ -1,7 +1,7 @@
 import type { Member } from './api/client'
 
 /** 比べるための形。全角の英数字を半角にし（NFKC）、大文字と小文字をそろえる */
-function fold(text: string) {
+export function fold(text: string) {
   return text.normalize('NFKC').toLowerCase()
 }
 

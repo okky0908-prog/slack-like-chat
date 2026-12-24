@@ -95,7 +95,7 @@
   min-width: 0;
 }
 
-/* 640px 未満は、サイドバーを本体の上に並べる（開け閉めする形は15本目） */
+/* 640px 未満は、サイドバーを本体の上に並べる（開け閉めする形は15b） */
 @media (width < 640px) {
   .frame {
     grid-template-columns: minmax(0, 1fr);
@@ -105,4 +105,41 @@
   .nav {
     flex: none;
   }
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--space-3);
+}
+
+/* 押せる大きさを 24px 以上にする（WCAG 2.2 の 2.5.8） */
+.add {
+  min-width: 28px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.add:hover {
+  background: var(--side-hover);
+}
+
+.sidebarError {
+  padding: var(--space-1) var(--space-4);
+  font-size: 13px;
+}
+
+.sidebarError p {
+  margin: 0;
+}
+
+/* 暗い背景の上なので、本文のリンクの色でなく、サイドバーの強い文字の色にする */
+.sidebarError button {
+  color: var(--side-strong);
 }
