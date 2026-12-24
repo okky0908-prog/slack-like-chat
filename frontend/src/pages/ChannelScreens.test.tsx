@@ -494,3 +494,44 @@ describe('/w/:id で最後に開いていたチャンネルを開く', () => {
     expect(await screen.findByRole('heading', { level: 1, name: '# design' })).toBeInTheDocument()
   })
 })
+
+describe('640px 未満のサイドバーが_開いたまま残らない', () => {
+  function openButton() {
+    return screen.getByRole('button', { name: 'サイドバーを開く' })
+  }
+
+  test('サイドバーを開いたままD-02で作ると_閉じて作ったチャンネルを出す', async () => {
+    let created = false
+    const NEW = { ...DESIGN, conversationId: 75, name: 'new', memberCount: 1 }
+    const api = signedIn(DEV, () => (created ? [GENERAL, DESIGN, NEW] : [GENERAL, DESIGN]))
+    api.on('POST /api/workspaces/7/channels', () => {
+      created = true
+      return { status: 201, body: NEW }
+    })
+    // #general でない画面から作る（#general の画面とは組み立てが違うため）
+    const { user } = renderApp('/w/7/c/71')
+    await screen.findByRole('heading', { level: 1, name: '# design' })
+    await user.click(openButton())
+    await user.click(sidebar().getByRole('button', { name: 'チャンネルを作る' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'チャンネルを作る' }))
+    await user.type(dialog.getByLabelText('名前'), 'new')
+    await user.click(dialog.getByRole('button', { name: '作る' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: '# new' })).toHaveFocus()
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('サイドバーを開いたままブラウザの戻るでチャンネルが変わると_閉じる', async () => {
+    signedIn()
+    const { user, navigate } = renderApp('/w/7/c/71')
+    await screen.findByRole('heading', { level: 1, name: '# design' })
+    await user.click(sidebar().getByRole('link', { name: '🔒 secret' }))
+    await screen.findByRole('heading', { level: 1, name: '🔒 secret' })
+    await user.click(openButton())
+
+    await navigate(-1)
+
+    expect(await screen.findByRole('heading', { level: 1, name: '# design' })).toHaveFocus()
+    expect(openButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+})

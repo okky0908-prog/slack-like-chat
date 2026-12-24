@@ -42,6 +42,8 @@ export function renderApp(path: string, options: { gcTime?: number } = {}) {
     ...view,
     user,
     queryClient,
-    navigate: (to: string) => act(() => void navigate?.(to)),
+    /** URL へ移る。数なら、ブラウザの戻る（-1）・進む（1）と同じ */
+    navigate: (to: string | number) =>
+      act(() => void (typeof to === 'number' ? navigate?.(to) : navigate?.(to))),
   }
 }

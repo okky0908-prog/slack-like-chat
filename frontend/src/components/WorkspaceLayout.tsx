@@ -7,7 +7,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import type { SidebarChannel, Workspace } from '../lib/api/client'
 import { channelLabel, useSidebar } from '../lib/channels'
 import { CreateChannelDialog } from './CreateChannelDialog'
@@ -21,7 +21,7 @@ import styles from './WorkspaceLayout.module.css'
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
  * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM と未読は、それぞれを作る段階で足す。
  * 640px 未満（docs/screens.md 1章）は、サイドバーと本体を1つずつ出す。サイドバーは本体の左上のボタンで開き、
- * 閉じるボタン・Esc・リンクで閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
+ * 閉じるボタン・Esc・リンクで閉じ、ほかの画面へ移ったときも閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
  * リンクで別の画面へ移るときは、移った先の見出しへフォーカスが移るので、開くボタンへは戻さない
  */
 export function WorkspaceLayout({
@@ -51,7 +51,10 @@ export function WorkspaceLayout({
   // 切替のメニューから開いた D-01 を閉じたら、切替のボタンへフォーカスを戻す（メニューの中のボタンは、開くと同時に消えるため）
   const switcher = useRef<HTMLButtonElement>(null)
   const sidebarId = useId()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  // 開いたときの画面（URL の道）。ほかの画面へ移ったら（ダイアログで作ったあと・ブラウザの戻る など）閉じる
+  const { pathname } = useLocation()
+  const [openedAt, setOpenedAt] = useState<string | null>(null)
+  const sidebarOpen = openedAt === pathname
   const openButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -70,7 +73,7 @@ export function WorkspaceLayout({
       return
     }
     returnFocus.current = focusOpenButton
-    setSidebarOpen(false)
+    setOpenedAt(null)
   }
   // 今の画面へのリンクなら、画面が変わらず見出しへフォーカスが移らないので、開くボタンへ戻す
   const closeOnLink = (event: MouseEvent<HTMLAnchorElement>) =>
@@ -229,7 +232,7 @@ export function WorkspaceLayout({
             aria-label="サイドバーを開く"
             aria-expanded={sidebarOpen}
             aria-controls={sidebarId}
-            onClick={() => setSidebarOpen(true)}
+            onClick={() => setOpenedAt(pathname)}
           >
             ☰
           </button>
