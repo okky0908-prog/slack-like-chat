@@ -57,7 +57,7 @@ public class MemberController {
    * @param avatarUrl 自分の情報（{@link MeResponse}）と同じ形。なければ null
    * @param role {@code owner} か {@code member}
    */
-  record MemberResponse(
+  public record MemberResponse(
       long id,
       String username,
       String displayName,
@@ -65,7 +65,7 @@ public class MemberController {
       @Nullable String avatarUrl,
       String role) {
 
-    static MemberResponse of(Member member) {
+    public static MemberResponse of(Member member) {
       Profile profile = member.profile();
       return new MemberResponse(
           profile.id(),

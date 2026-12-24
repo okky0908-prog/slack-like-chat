@@ -112,6 +112,14 @@ public class ChannelRepository {
     if (Memberships.of(db, workspaceId, viewerId, Lock.NONE) == Membership.NONE) {
       return Optional.empty();
     }
+    List<ChannelListing> rows = listings(db, viewerId, CHANNELS.WORKSPACE_ID.eq(workspaceId));
+    return Optional.of(
+        ChannelRules.sorted(
+            rows, ChannelListing::name, ChannelListing::isGeneral, ChannelListing::conversationId));
+  }
+
+  /** {@code scope} に当たるチャンネルのうち、{@code viewerId} に見えるもの（パブリックと、参加しているプライベート）。並べ替えない */
+  static List<ChannelListing> listings(DSLContext q, long viewerId, Condition scope) {
     ConversationMembers viewer = CONVERSATION_MEMBERS.as("viewer");
     ConversationMembers all = CONVERSATION_MEMBERS.as("all_members");
     Condition joined =
@@ -125,30 +133,26 @@ public class ChannelRepository {
             .from(all)
             .where(all.CONVERSATION_ID.eq(CHANNELS.CONVERSATION_ID))
             .asField("member_count");
-    List<ChannelListing> rows =
-        db.select(
-                CHANNELS.CONVERSATION_ID,
-                CHANNELS.NAME,
-                CHANNELS.DESCRIPTION,
-                CHANNELS.IS_PRIVATE,
-                CHANNELS.IS_GENERAL,
-                memberCount,
-                field(joined).as("joined"))
-            .from(CHANNELS)
-            .where(CHANNELS.WORKSPACE_ID.eq(workspaceId))
-            .and(CHANNELS.IS_PRIVATE.isFalse().or(joined))
-            .fetch(r ->
-                new ChannelListing(
-                    r.value1(),
-                    r.value2(),
-                    r.value3(),
-                    r.value4(),
-                    r.value5(),
-                    r.value6(),
-                    r.value7()));
-    return Optional.of(
-        ChannelRules.sorted(
-            rows, ChannelListing::name, ChannelListing::isGeneral, ChannelListing::conversationId));
+    return q.select(
+            CHANNELS.CONVERSATION_ID,
+            CHANNELS.NAME,
+            CHANNELS.DESCRIPTION,
+            CHANNELS.IS_PRIVATE,
+            CHANNELS.IS_GENERAL,
+            memberCount,
+            field(joined).as("joined"))
+        .from(CHANNELS)
+        .where(scope)
+        .and(CHANNELS.IS_PRIVATE.isFalse().or(joined))
+        .fetch(r ->
+            new ChannelListing(
+                r.value1(),
+                r.value2(),
+                r.value3(),
+                r.value4(),
+                r.value5(),
+                r.value6(),
+                r.value7()));
   }
 
   /** {@code viewerId} がメンバーなら、参加しているチャンネル（docs/api.md 3.2）。{@code #general} が先頭で、あとは名前の順 */
