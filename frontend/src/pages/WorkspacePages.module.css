@@ -15,6 +15,24 @@
   outline: none;
 }
 
+/* 見出しの名前のボタン。見た目は見出しの文字のままにし、押せることは合わせたときの背景で示す */
+.titleButton {
+  border: 0;
+  background: none;
+  padding: var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+  border-radius: var(--radius);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.titleButton:hover {
+  background: var(--bg-soft);
+}
+
 .body {
   padding: var(--space-4);
   display: grid;

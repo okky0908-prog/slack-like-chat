@@ -38,3 +38,11 @@
   border: 1px solid var(--line);
   font-size: 12px;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

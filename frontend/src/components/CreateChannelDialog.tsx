@@ -1,14 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { ApiError, createChannel, hasErrorCode } from '../lib/api/client'
-import { refreshChannels } from '../lib/channels'
-import {
-  CHANNEL_NAME_TAKEN_MESSAGE,
-  errorMessage,
-  fieldErrorMessage,
-  NOT_OWNER_MESSAGE,
-} from '../lib/messages'
+import { createChannel, hasErrorCode } from '../lib/api/client'
+import { channelFieldErrors, refreshChannels } from '../lib/channels'
+import { errorMessage, NOT_OWNER_MESSAGE } from '../lib/messages'
 import { WORKSPACES_KEY } from '../lib/workspaces'
 import formStyles from './AuthLayout.module.css'
 import styles from './CreateChannelDialog.module.css'
@@ -124,21 +119,4 @@ export function CreateChannelDialog({
       </form>
     </Dialog>
   )
-}
-
-/** 名前と説明の欄に出す理由。ほかの失敗なら、どちらも undefined */
-function channelFieldErrors(error: unknown): { name?: string; description?: string } {
-  if (hasErrorCode(error, 'CHANNEL_NAME_TAKEN')) {
-    return { name: CHANNEL_NAME_TAKEN_MESSAGE }
-  }
-  if (!(error instanceof ApiError) || error.code !== 'VALIDATION_ERROR') {
-    return {}
-  }
-  const code = (field: string) => error.fieldErrors.find((e) => e.field === field)?.code
-  const name = code('name')
-  const description = code('description')
-  return {
-    name: name && fieldErrorMessage('channelName', name),
-    description: description && fieldErrorMessage('channelDescription', description),
-  }
 }

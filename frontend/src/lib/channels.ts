@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { getSidebar, listChannels, type Channel } from './api/client'
+import { ApiError, getSidebar, hasErrorCode, listChannels, type Channel } from './api/client'
 import { fold } from './members'
+import { CHANNEL_NAME_TAKEN_MESSAGE, fieldErrorMessage } from './messages'
 
 export function sidebarKey(workspaceId: number) {
   return ['sidebar', workspaceId] as const
@@ -49,4 +50,21 @@ export function channelLabel(channel: { name: string; isPrivate: boolean }) {
 export function filterChannels(channels: Channel[], query: string): Channel[] {
   const needle = fold(query.trim())
   return channels.filter((c) => fold(c.name).includes(needle))
+}
+
+/** 名前と説明の欄に出す理由。ほかの失敗なら、どちらも undefined */
+export function channelFieldErrors(error: unknown): { name?: string; description?: string } {
+  if (hasErrorCode(error, 'CHANNEL_NAME_TAKEN')) {
+    return { name: CHANNEL_NAME_TAKEN_MESSAGE }
+  }
+  if (!(error instanceof ApiError) || error.code !== 'VALIDATION_ERROR') {
+    return {}
+  }
+  const code = (field: string) => error.fieldErrors.find((e) => e.field === field)?.code
+  const name = code('name')
+  const description = code('description')
+  return {
+    name: name && fieldErrorMessage('channelName', name),
+    description: description && fieldErrorMessage('channelDescription', description),
+  }
 }
