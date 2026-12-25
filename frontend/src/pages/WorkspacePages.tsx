@@ -91,16 +91,23 @@ function useScreenHeading(title: string, conversationId: number) {
   return heading
 }
 
-/** S-20 の中身。投稿の一覧と入力欄は段階2 で作る。今は見出しと案内だけ */
+/**
+ * S-20 の中身。投稿の一覧と入力欄は段階2 で作る。今は見出しと案内だけ。
+ * 見出しの説明と参加者の数は、チャンネルの一覧から読む（`#general` は、読み終わるまで名前だけを出す）
+ */
 function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: OpenChannel }) {
   const me = useMe().data
+  const info = useChannels(workspace.id).data?.find(
+    (c) => c.conversationId === channel.conversationId,
+  )
   const label = channelLabel(channel)
   const heading = useScreenHeading(
     `${label} | ${workspace.name} | Slack風チャット`,
     channel.conversationId,
   )
   const navigate = useNavigate()
-  const [details, setDetails] = useState(false)
+  // 開いている D-03 と、どこから開いたか（参加者の数からなら、参加者へフォーカスを置く）
+  const [details, setDetails] = useState<'name' | 'participants' | null>(null)
   useEffect(() => {
     if (me) {
       rememberWorkspace(me.id, workspace.id)
@@ -116,19 +123,32 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
             type="button"
             className={styles.titleButton}
             aria-haspopup="dialog"
-            onClick={() => setDetails(true)}
+            onClick={() => setDetails('name')}
           >
             {label}
           </button>
         </h1>
+        {info?.description && <p className={styles.headDescription}>{info.description}</p>}
+        {info && (
+          // 参加者の数を押すと D-03 の参加者（docs/screens.md S-20）
+          <button
+            type="button"
+            className={styles.memberCount}
+            aria-haspopup="dialog"
+            onClick={() => setDetails('participants')}
+          >
+            参加者 {info.memberCount}人
+          </button>
+        )}
       </header>
       {details && (
         <ChannelDetailsDialog
           workspace={workspace}
           conversationId={channel.conversationId}
-          onClose={() => setDetails(false)}
+          focusParticipants={details === 'participants'}
+          onClose={() => setDetails(null)}
           onRemoved={() => {
-            setDetails(false)
+            setDetails(null)
             void navigate(`/w/${workspace.id}/c/${workspace.generalChannelId}`)
           }}
         />
@@ -244,7 +264,7 @@ function OtherChannel({
 
 /**
  * S-20 チャンネル（`/w/:workspaceId/c/:channelId`）。参加していないワークスペースと、見られないチャンネルは S-90。
- * `#general` は全員が参加しているので、チャンネルの一覧を読まずに開く
+ * `#general` は全員が参加しているので、チャンネルの一覧を待たずに開く
  */
 export function ChannelPage() {
   const { workspaceId, channelId } = useParams()

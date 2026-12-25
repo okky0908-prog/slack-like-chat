@@ -207,3 +207,83 @@ test('AC-F25-1 AC-F22-4 AC-F21-1 D-03で編集し_プライベートにして_�
   await expect(page.getByRole('heading', { level: 1, name: 'チャンネルを探す' })).toBeFocused()
   await expect(sidebar.getByRole('link', { name: '# old' })).toHaveCount(0)
 })
+
+test('AC-F27-1 AC-F23-1 AC-F23-2 AC-F27-2 見出しの参加者の数からD-03の参加者を開き_D-04で招待し_外せる', async ({
+  page,
+  browser,
+}) => {
+  await signUp(page)
+  await page.getByRole('button', { name: 'ワークスペースを作る' }).click()
+  const createWorkspace = page.getByRole('dialog', { name: 'ワークスペースを作る' })
+  await createWorkspace.getByLabel('名前').fill('参加者の確認')
+  await createWorkspace.getByRole('button', { name: '作る' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '# general' })).toBeVisible()
+  await openWorkspaceSettings(page)
+  const inviteLink = page.getByRole('region', { name: '招待リンク' })
+  await inviteLink.getByRole('button', { name: '発行する' }).click()
+  const link = new URL(await inviteLink.getByLabel('招待リンク').inputValue()).pathname
+
+  // メンバーが参加する（Cookie を分けた別の窓）
+  const other = await browser.newContext()
+  const member = await other.newPage()
+  const memberName = newUsername()
+  await member.goto('/signup')
+  await member.getByLabel('ユーザーID').fill(memberName)
+  await member.getByLabel('パスワード', { exact: true }).fill(PASSWORD)
+  await member.getByRole('button', { name: '登録', exact: true }).click()
+  await expect(
+    member.getByRole('heading', { level: 1, name: 'ワークスペースがありません' }),
+  ).toBeVisible()
+  await member.goto(link)
+  await member.getByRole('button', { name: '参加する' }).click()
+  await expect(member.getByRole('heading', { level: 1, name: '# general' })).toBeVisible()
+
+  // オーナーが説明付きのプライベートを作る。見出しに説明と参加者の数が出る
+  const sidebar = page.getByRole('navigation', { name: 'サイドバー' })
+  await sidebar.getByRole('button', { name: 'チャンネルを作る' }).click()
+  const create = page.getByRole('dialog', { name: 'チャンネルを作る' })
+  await create.getByLabel('名前').fill('secret')
+  await create.getByLabel('説明').fill('内緒の相談')
+  await create.getByRole('radio', { name: 'プライベート' }).check()
+  await create.getByRole('button', { name: '作る' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '🔒 secret' })).toBeVisible()
+  await expect(page.getByText('内緒の相談')).toBeVisible()
+
+  // 参加者の数から開くと、参加者の見出しにフォーカスが移る
+  await page.getByRole('button', { name: '参加者 1人' }).click()
+  const details = page.getByRole('dialog', { name: 'チャンネルの詳細' })
+  await expect(details.getByRole('heading', { name: '参加者' })).toBeFocused()
+  await expect(details.getByRole('list', { name: '参加者' }).getByRole('listitem')).toHaveCount(1)
+
+  // D-04 の候補は、まだ参加していないメンバー（メンバーの1人）だけ
+  await details.getByRole('button', { name: '招待する' }).click()
+  const invite = page.getByRole('dialog', { name: '人を招待する' })
+  const candidates = invite.getByRole('group', { name: '招待する人' })
+  await expect(candidates.getByRole('checkbox')).toHaveCount(1)
+  await expect(invite).toContainText('過去の投稿も読めるようになります')
+  await candidates.getByRole('checkbox').check()
+  await expectAccessibleScreen(page)
+  await invite.getByRole('button', { name: '招待する' }).click()
+  await expect(invite).toHaveCount(0)
+  await expect(details.getByRole('list', { name: '参加者' }).getByRole('listitem')).toHaveCount(2)
+
+  // 招待された人には、読み込み直すとサイドバーに出る（再読み込みなしで出るのは段階2 の11本目）
+  await member.reload()
+  const memberSidebar = member.getByRole('navigation', { name: 'サイドバー' })
+  await expect(memberSidebar.getByRole('link', { name: '🔒 secret' })).toBeVisible()
+
+  // オーナーが外す。外された人は、読み込み直すと見られない
+  await details.getByRole('button', { name: `${memberName} を外す` }).click()
+  const remove = page.getByRole('dialog', { name: 'チャンネルから外す' })
+  await expect(remove).toContainText('招待されないと戻れません')
+  await expectAccessibleScreen(page)
+  await remove.getByRole('button', { name: '外す' }).click()
+  await expect(details.getByRole('list', { name: '参加者' }).getByRole('listitem')).toHaveCount(1)
+  await expect(details.getByRole('heading', { name: '参加者' })).toBeFocused()
+  await details.getByRole('button', { name: '閉じる' }).click()
+  await expect(page.getByRole('button', { name: '参加者 1人' })).toBeVisible()
+  await member.reload()
+  await expect(memberSidebar.getByRole('link', { name: '# general' })).toBeVisible()
+  await expect(memberSidebar.getByRole('link', { name: '🔒 secret' })).toHaveCount(0)
+  await other.close()
+})

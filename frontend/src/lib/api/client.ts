@@ -406,3 +406,24 @@ export function setChannelVisibility(conversationId: number, isPrivate: boolean)
 export function leaveChannel(conversationId: number): Promise<void> {
   return request<void>(`/api/channels/${conversationId}/members/me`, { method: 'DELETE' })
 }
+
+/** 参加者の全員（docs/api.md 2.3）。形と並びはメンバー一覧と同じで、`role` はワークスペースでの役割 */
+export function listChannelMembers(conversationId: number): Promise<Member[]> {
+  return request<Member[]>(`/api/channels/${conversationId}/members`)
+}
+
+/** プライベートに招待する（F-23）。一度に INVITE_MAX 人まで */
+export function inviteToChannel(conversationId: number, userIds: number[]): Promise<void> {
+  return request<void>(`/api/channels/${conversationId}/members`, {
+    method: 'POST',
+    body: { userIds },
+  })
+}
+
+/** 一度に招待できる人数（docs/features.md F-23。サーバーと同じ） */
+export const INVITE_MAX = 100
+
+/** 参加者を外す（F-27。参加しているオーナー） */
+export function removeFromChannel(conversationId: number, userId: number): Promise<void> {
+  return request<void>(`/api/channels/${conversationId}/members/${userId}`, { method: 'DELETE' })
+}

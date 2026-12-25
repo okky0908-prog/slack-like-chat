@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import {
   deleteChannel,
   hasErrorCode,
@@ -14,6 +14,7 @@ import { CHANNEL_GONE_MESSAGE, errorMessage, NOT_OWNER_MESSAGE } from '../lib/me
 import { WORKSPACES_KEY } from '../lib/workspaces'
 import formStyles from './AuthLayout.module.css'
 import styles from './ChannelDetailsDialog.module.css'
+import { Participants } from './ChannelParticipants'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Dialog } from './Dialog'
 import dialogStyles from './Dialog.module.css'
@@ -31,29 +32,42 @@ interface Confirming {
 }
 
 /**
- * D-03 チャンネルの詳細（docs/screens.md D-03）。概要（名前・説明と編集）と設定（退出・公開の切替・削除）。
+ * D-03 チャンネルの詳細（docs/screens.md D-03）。概要（名前・説明と編集）、参加者（一覧・外す・招待）、設定（退出・公開の切替・削除）。
  * 中身はチャンネルの一覧から読むので、編集・切替のあとは、読み直した新しい中身を出す。
  * 出す操作は、役割と参加しているかで決める（`#general` は説明の編集だけ。AC-F26-2）。権限そのものはサーバーが確かめる。
- * 参加者（一覧・外す・招待）は 16b、ミュートは段階4 で足す
+ * ミュートは段階4 で足す
  */
 export function ChannelDetailsDialog({
   workspace,
   conversationId,
   onClose,
   onRemoved,
+  focusParticipants = false,
 }: {
   workspace: Workspace
   conversationId: number
   onClose: () => void
   /** 退出・削除のあと。開いていたチャンネルなら、呼ぶ側が `#general` へ移る */
   onRemoved: () => void
+  /** 開いたときに、参加者の見出しへフォーカスを置く（S-20 の参加者の数から開いたとき） */
+  focusParticipants?: boolean
 }) {
   const channels = useChannels(workspace.id)
   const channel = channels.data?.find((c) => c.conversationId === conversationId)
+  const participantsHeading = useRef<HTMLHeadingElement>(null)
   return (
-    <Dialog title="チャンネルの詳細" onClose={onClose}>
+    <Dialog
+      title="チャンネルの詳細"
+      onClose={onClose}
+      initialFocus={focusParticipants ? participantsHeading : undefined}
+    >
       {channel ? (
-        <Details workspace={workspace} channel={channel} onRemoved={onRemoved} />
+        <Details
+          workspace={workspace}
+          channel={channel}
+          onRemoved={onRemoved}
+          participantsHeading={participantsHeading}
+        />
       ) : (
         <p>{channels.data === undefined ? '読み込み中…' : CHANNEL_GONE_MESSAGE}</p>
       )}
@@ -70,10 +84,12 @@ function Details({
   workspace,
   channel,
   onRemoved,
+  participantsHeading,
 }: {
   workspace: Workspace
   channel: Channel
   onRemoved: () => void
+  participantsHeading: RefObject<HTMLHeadingElement | null>
 }) {
   const queryClient = useQueryClient()
   const owner = workspace.role === 'owner'
@@ -163,6 +179,9 @@ function Details({
           </>
         )}
       </section>
+      {channel.joined && (
+        <Participants workspace={workspace} channel={channel} headingRef={participantsHeading} />
+      )}
       {(canLeave || canSwitch || canDelete) && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>設定</h3>
