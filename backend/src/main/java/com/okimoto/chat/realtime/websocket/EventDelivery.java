@@ -3,8 +3,11 @@ package com.okimoto.chat.realtime.websocket;
 import com.okimoto.chat.realtime.redis.Envelope;
 import com.okimoto.chat.realtime.repository.AudienceRepository;
 import java.util.Collection;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUser;
@@ -16,10 +19,13 @@ import org.springframework.messaging.simp.user.SimpUserRegistry;
  * <ul>
  *   <li>宛先が会話・ワークスペースなら、このサーバーにつながっている人を候補にし、配る直前に DB で今見られる人を確かめる（docs/redis.md
  *       7章）。キックや非公開への切替が、次の知らせから必ず効く
+ *   <li>宛先を調べられない（DB の障害）ときは、その知らせは配らずに記録を残す
  *   <li>本人宛てに送るので、同じ人が複数のタブを開いていれば、すべてに届く。このサーバーにつながっていない人の分は、簡易ブローカーが捨てる（ほかのサーバーが配る）
  * </ul>
  */
 public class EventDelivery implements Consumer<Envelope> {
+
+  private static final Logger log = LoggerFactory.getLogger(EventDelivery.class);
 
   private final ObjectProvider<SimpMessagingTemplate> messaging;
   private final ObjectProvider<SimpUserRegistry> users;
@@ -37,7 +43,19 @@ public class EventDelivery implements Consumer<Envelope> {
 
   @Override
   public void accept(Envelope envelope) {
-    Collection<Long> recipients = recipients(envelope);
+    Collection<Long> recipients;
+    try {
+      recipients = recipients(envelope);
+    } catch (RuntimeException e) {
+      // 配らない。届かなかった分は、画面の取りこぼしの確認で補う（F-40）
+      log.warn(
+          "知らせの宛先を調べられなかったので配らない（type={}、会話={}、ワークスペース={}）",
+          envelope.type(),
+          envelope.conversationId(),
+          envelope.workspaceId(),
+          e);
+      return;
+    }
     if (recipients.isEmpty()) {
       return;
     }
@@ -54,7 +72,7 @@ public class EventDelivery implements Consumer<Envelope> {
     if (conversationId == null && workspaceId == null) {
       return envelope.userIds();
     }
-    List<Long> connected = connectedUserIds();
+    Set<Long> connected = connectedUserIds();
     if (connected.isEmpty()) {
       return connected;
     }
@@ -63,8 +81,16 @@ public class EventDelivery implements Consumer<Envelope> {
         : audience.members(workspaceId, connected);
   }
 
-  /** このサーバーにつながっている人（本人の名前は、人の ID） */
-  private List<Long> connectedUserIds() {
-    return users.getObject().getUsers().stream().map(SimpUser::getName).map(Long::valueOf).toList();
+  /** このサーバーにつながっている人（本人の名前は、人の ID）。数字でない名前は読み飛ばす（ほかの人の分まで配れなくならないように） */
+  private Set<Long> connectedUserIds() {
+    Set<Long> ids = new HashSet<>();
+    for (SimpUser user : users.getObject().getUsers()) {
+      try {
+        ids.add(Long.valueOf(user.getName()));
+      } catch (NumberFormatException e) {
+        log.warn("人の ID でない名前の接続を、宛先の候補から除いた（{}）", user.getName());
+      }
+    }
+    return ids;
   }
 }
