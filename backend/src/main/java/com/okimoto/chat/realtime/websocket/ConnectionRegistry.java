@@ -3,9 +3,12 @@ package com.okimoto.chat.realtime.websocket;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.ContextClosedEvent;
@@ -23,6 +26,7 @@ import org.springframework.web.socket.server.support.HttpSessionHandshakeInterce
  *   <li>接続ごとに、最後に何かが届いた時刻（心拍を含む）を覚え、決まった時間届かなければ {@link #IDLE} で切る
  *   <li>ログインの状態が消えたら（ログアウト・パスワードの変更・退会・期限切れ）、そのログインでつないだ接続を {@link #LOGGED_OUT}
  *       で閉じる。ほかのサーバーで消えたときも、Valkey の通知を受けて Spring Session が知らせる
+ *   <li>消えたという通知が届かなかったときに備え、決まった間隔でログインの状態を確かめ直す（{@link #closeLoggedOut}）
  *   <li>サーバーが止まるとき、すべての接続を {@link CloseStatus#SERVICE_RESTARTED}（1012）で閉じる
  * </ul>
  *
@@ -85,6 +89,30 @@ public class ConnectionRegistry {
     connections.values().stream()
         .filter(connection -> connection.lastSeen().get() < limit)
         .forEach(connection -> close(connection, IDLE));
+  }
+
+  /**
+   * ログインの状態がもう無い接続を {@link #LOGGED_OUT} で閉じる（docs/api.md 4.1、N-41）。消えたという通知が届かなかったとき（Redis
+   * の障害など）の備えで、決まった間隔で呼ぶ。確かめられない（Redis が使えない）ときは、その回はどれも閉じない
+   */
+  public void closeLoggedOut(Predicate<String> loginExists) {
+    List<Connection> gone = new ArrayList<>();
+    try {
+      for (Connection connection : connections.values()) {
+        Object loginId =
+            connection
+                .session()
+                .getAttributes()
+                .get(HttpSessionHandshakeInterceptor.HTTP_SESSION_ID_ATTR_NAME);
+        if (!(loginId instanceof String id) || !loginExists.test(id)) {
+          gone.add(connection);
+        }
+      }
+    } catch (RuntimeException e) {
+      log.warn("ログインの状態を確かめられなかったので、この回はどの接続も閉じない", e);
+      return;
+    }
+    gone.forEach(connection -> close(connection, LOGGED_OUT));
   }
 
   /** ログインの状態が消えた（ログアウト・パスワードの変更・退会・期限切れ） */

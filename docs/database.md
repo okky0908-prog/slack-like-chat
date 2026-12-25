@@ -182,7 +182,7 @@ erDiagram
 1. `conversation_members` に、その人の行がある
 2. その会話のワークスペースの `workspace_members` に、その人の行がある
 
-2 があるので、DM の行を残していても、キックされた人は見られない。jOOQ の1つの部品にして使い回す。
+2 があるので、DM の行を残していても、キックされた人は見られない。jOOQ の1つの部品（`common.repository.VisibleConversations`）にして使い回す。
 
 ## 5. 変更番号の進め方
 

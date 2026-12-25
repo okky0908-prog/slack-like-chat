@@ -18,6 +18,8 @@ app:
   websocket:
     # テストの STOMP の画面（support/StompTestClient）が送る接続元
     allowed-origins: http://localhost:5173
+    # ログインの確かめ直しは、テストでは動かさない（テストが直接 LoginRecheck.run を呼ぶ）
+    login-recheck-interval: 1d
   storage:
     # S3 は Testcontainers の LocalStack を使う（support/TestcontainersConfiguration が上書きする）
     endpoint: http://testcontainers-not-imported.invalid:4566
