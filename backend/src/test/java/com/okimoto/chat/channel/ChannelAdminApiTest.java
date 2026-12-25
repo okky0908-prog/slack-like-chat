@@ -332,6 +332,33 @@ class ChannelAdminApiTest {
   }
 
   @Test
+  void AC_F23_4_一度に招待できるのは100人までで_101人は400_同じ人は1人と数える() {
+    Team team = team();
+    long secret = createChannel(team, "secret", true);
+    long aliceId = userId(team.alice());
+    long[] hundred = new long[100];
+    long[] hundredAndOne = new long[101];
+    long[] sameAlice = new long[101];
+    for (int i = 0; i < 101; i++) {
+      // メンバーでない ID（大きな数）は、件数の確かめを通ったあとで 404 になる
+      if (i < 100) {
+        hundred[i] = 9_000_000L + i;
+      }
+      hundredAndOne[i] = 9_000_000L + i;
+      sameAlice[i] = aliceId;
+    }
+
+    Response tooMany = invite(team.owner(), secret, hundredAndOne);
+
+    assertCode(tooMany, 400, "VALIDATION_ERROR");
+    assertThat(tooMany.json().get("errors").toString())
+        .isEqualTo("[{\"field\":\"userIds\",\"code\":\"TOO_MANY\"}]");
+    assertCode(invite(team.owner(), secret, hundred), 404, "NOT_FOUND");
+    assertThat(invite(team.owner(), secret, sameAlice).status()).isEqualTo(204);
+    assertThat(participantNames(team.owner(), secret)).containsExactly("オーナー", "アリス");
+  }
+
+  @Test
   void AC_C_4_ワークスペースのメンバーでない人は招待できず_だれも入らない() {
     Team team = team();
     long secret = createChannel(team, "secret", true);

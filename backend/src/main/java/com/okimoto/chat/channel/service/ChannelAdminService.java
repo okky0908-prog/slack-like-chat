@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ChannelAdminService {
+
+  /** 一度に招待できる人数（docs/features.md F-23）。同じ人は1人と数える */
+  public static final int INVITE_MAX = 100;
 
   private final ChannelAdminRepository channels;
   private final ProfileService profiles;
@@ -105,13 +109,17 @@ public class ChannelAdminService {
   /**
    * プライベートに招待する（参加者）
    *
-   * @throws ApiException だれも選ばれていない（400）。見えない・メンバーでない人がいる（404）。パブリック（403）
+   * @throws ApiException だれも選ばれていない・{@link #INVITE_MAX} 人より多い（400）。見えない・メンバーでない人がいる（404）。パブリック（403）
    */
   public void invite(long conversationId, long userId, @Nullable List<Long> userIds) {
     if (userIds == null || userIds.isEmpty()) {
       throw ApiException.validation(List.of(new FieldError("userIds", "REQUIRED")));
     }
-    refuse(channels.invite(conversationId, userId, new LinkedHashSet<>(userIds)));
+    Set<Long> invited = new LinkedHashSet<>(userIds);
+    if (invited.size() > INVITE_MAX) {
+      throw ApiException.validation(List.of(new FieldError("userIds", "TOO_MANY")));
+    }
+    refuse(channels.invite(conversationId, userId, invited));
   }
 
   /**

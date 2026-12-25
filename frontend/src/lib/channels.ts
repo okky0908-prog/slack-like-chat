@@ -11,6 +11,11 @@ export function channelsKey(workspaceId: number) {
   return ['channels', workspaceId] as const
 }
 
+/** チャンネルの参加者（D-03） */
+export function channelMembersKey(conversationId: number) {
+  return ['channelMembers', conversationId] as const
+}
+
 export function useSidebar(workspaceId: number, enabled = true) {
   return useQuery({
     queryKey: sidebarKey(workspaceId),

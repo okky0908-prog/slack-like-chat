@@ -1,4 +1,4 @@
-/* D-03 チャンネルの詳細。区切り（概要・設定）を線で分ける */
+/* D-03 チャンネルの詳細と D-04 人を招待する。区切り（概要・参加者・設定）を線で分ける */
 .section {
   display: flex;
   flex-direction: column;
@@ -10,6 +10,11 @@
 .sectionTitle {
   font-size: 15px;
   margin: 0;
+}
+
+/* 参加者の数から開いたときにフォーカスを置く。見出しなので枠は出さない */
+.sectionTitle:focus {
+  outline: none;
 }
 
 .section p {
@@ -37,4 +42,54 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* 参加者の一覧と、D-04 の候補。行の並びは S-23 と同じ */
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.personName {
+  font-weight: 700;
+}
+
+.badge {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+/* 候補が多くても、ダイアログの中で動かせるようにする */
+.candidates {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.candidates legend {
+  font-weight: 700;
+  margin-bottom: var(--space-1);
 }
