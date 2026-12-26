@@ -1,0 +1,129 @@
+package com.okimoto.chat.post.service;
+
+import com.okimoto.chat.common.calc.FieldError;
+import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.post.calc.Post;
+import com.okimoto.chat.post.calc.PostRange;
+import com.okimoto.chat.post.calc.PostRules;
+import com.okimoto.chat.post.repository.PostRepository;
+import com.okimoto.chat.post.repository.PostRepository.Creation;
+import com.okimoto.chat.post.repository.PostRepository.Outcome;
+import com.okimoto.chat.post.repository.PostRepository.Page;
+import com.okimoto.chat.profile.calc.UserSummary;
+import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.realtime.redis.EventPublisher;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+/** 投稿と、投稿の一覧（docs/api.md 2.4、docs/features.md F-30・F-39） */
+@Service
+public class PostService {
+
+  /** 一度に返す投稿の数（docs/features.md F-39） */
+  private static final int PAGE_SIZE = 50;
+
+  private final PostRepository posts;
+  private final ProfileService profiles;
+  private final EventPublisher events;
+
+  public PostService(PostRepository posts, ProfileService profiles, EventPublisher events) {
+    this.posts = posts;
+    this.profiles = profiles;
+    this.events = events;
+  }
+
+  /**
+   * 投稿の結果
+   *
+   * @param isNew 今回作ったか。送り直しで、先にできた投稿を返すときは false
+   * @param users 投稿に出てくる人（ID ごと）
+   */
+  public record Created(boolean isNew, Post post, Map<Long, UserSummary> users) {}
+
+  /**
+   * 本体に投稿し、確定したあとに参加者へ知らせる。同じ {@code clientPostId} の投稿が先にできていれば、それを返して、もう一度は知らせない（AC-F30-4）
+   *
+   * @throws ApiException 入力が決まりの外（400）。会話がない・見られない（404）。{@code clientPostId} を別の会話で使っている（409 {@code
+   *     CONFLICT}）
+   */
+  public Created create(
+      long conversationId, long userId, @Nullable UUID clientPostId, @Nullable String body) {
+    List<FieldError> errors = new ArrayList<>(PostRules.bodyErrors(body));
+    if (clientPostId == null) {
+      errors.add(new FieldError("clientPostId", "REQUIRED"));
+    }
+    if (!errors.isEmpty()) {
+      throw ApiException.validation(errors);
+    }
+    Creation result =
+        posts.create(
+            conversationId,
+            userId,
+            Objects.requireNonNull(clientPostId),
+            Objects.requireNonNull(body));
+    if (result.outcome() == Outcome.NOT_FOUND) {
+      throw notFound();
+    }
+    if (result.outcome() == Outcome.CONFLICT) {
+      throw new ApiException(HttpStatus.CONFLICT, "CONFLICT");
+    }
+    Post post = Objects.requireNonNull(result.post());
+    Map<Long, UserSummary> users = users(List.of(post));
+    boolean isNew = result.outcome() == Outcome.CREATED;
+    if (isNew) {
+      events.publishToConversation(
+          conversationId,
+          "post.changed",
+          Map.of(
+              "conversationId",
+              conversationId,
+              "changeSeq",
+              post.changeSeq(),
+              "post",
+              post,
+              "users",
+              users));
+    }
+    return new Created(isNew, post, users);
+  }
+
+  /** 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page} と同じ */
+  public record PostList(
+      List<Post> posts,
+      Map<Long, UserSummary> users,
+      long lastSeq,
+      boolean hasBefore,
+      boolean hasAfter) {}
+
+  /**
+   * 本体の投稿を50件まで
+   *
+   * @throws ApiException 会話がない・見られない（404）
+   */
+  public PostList list(long conversationId, long userId, PostRange range) {
+    Page page =
+        posts.page(conversationId, userId, range, PAGE_SIZE).orElseThrow(PostService::notFound);
+    return new PostList(
+        page.posts(), users(page.posts()), page.lastSeq(), page.hasBefore(), page.hasAfter());
+  }
+
+  private Map<Long, UserSummary> users(Collection<Post> posts) {
+    Map<Long, UserSummary> users = new HashMap<>();
+    profiles
+        .profiles(posts.stream().map(Post::authorId).distinct().toList())
+        .forEach((id, profile) -> users.put(id, UserSummary.of(profile)));
+    return users;
+  }
+
+  private static ApiException notFound() {
+    return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND");
+  }
+}

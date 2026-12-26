@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /** Controller から出た失敗を、エラーの形（docs/api.md 1.1）にする */
@@ -34,6 +35,15 @@ public class ApiExceptionHandler {
   ResponseEntity<ProblemDetail> tooLarge(MaxUploadSizeExceededException e) {
     return Problems.response(
         HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", List.of(new FieldError("file", "TOO_LARGE")));
+  }
+
+  /** URL の中の番号（{@code ?before=} など）が、数字として読めない */
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  ResponseEntity<ProblemDetail> wrongType(MethodArgumentTypeMismatchException e) {
+    return Problems.response(
+        HttpStatus.BAD_REQUEST,
+        "VALIDATION_ERROR",
+        List.of(new FieldError(e.getName(), "INVALID_FORMAT")));
   }
 
   /** 本文がない、JSON として読めない */
