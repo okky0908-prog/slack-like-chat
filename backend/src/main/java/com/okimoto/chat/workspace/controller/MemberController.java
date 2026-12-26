@@ -72,7 +72,7 @@ public class MemberController {
           profile.username(),
           profile.displayName(),
           profile.statusText(),
-          MeResponse.avatarUrl(profile),
+          profile.avatarUrl(),
           member.owner() ? "owner" : "member");
     }
   }

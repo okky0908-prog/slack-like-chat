@@ -1,0 +1,99 @@
+package com.okimoto.chat.post;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.okimoto.chat.support.StompTestClient;
+import com.okimoto.chat.support.TestBrowser;
+import com.okimoto.chat.support.TestBrowser.Response;
+import com.okimoto.chat.support.TestWorkspaces;
+import com.okimoto.chat.support.TwoServers;
+import com.okimoto.chat.support.TwoServers.Server;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 投稿が、別のサーバーにつながった参加者にも届く（docs/api.md 4.3 {@code post.changed}、docs/test-plan.md 4.2・4.3） */
+class PostDeliveryTest {
+
+  private static final AtomicLong NAMES = new AtomicLong();
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static TwoServers servers;
+
+  @BeforeAll
+  static void startServers() {
+    servers = TwoServers.start();
+  }
+
+  @AfterAll
+  static void stopServers() {
+    servers.close();
+  }
+
+  private static TestBrowser signedUp() {
+    var browser = new TestBrowser(servers.first().port());
+    String username = "q" + Long.toString(System.nanoTime(), 36) + NAMES.incrementAndGet();
+    Response signup =
+        browser.post("/api/auth/signup", Map.of("username", username, "password", "correct horse"));
+    assertThat(signup.status()).isEqualTo(201);
+    return browser;
+  }
+
+  private static StompTestClient connect(TestBrowser browser, Server server) throws Exception {
+    String cookie = Objects.requireNonNull(browser.cookie("SESSION"));
+    var client = StompTestClient.connect(StompTestClient.Connect.loggedIn(server.port(), cookie));
+    client.subscribeEvents().awaitMessage("\"type\":\"ready\"");
+    return client;
+  }
+
+  private static JsonNode post(TestBrowser browser, long conversation, String body) {
+    Response response =
+        browser.post(
+            "/api/conversations/" + conversation + "/posts",
+            Map.of("clientPostId", UUID.randomUUID().toString(), "body", body));
+    assertThat(response.status()).isEqualTo(201);
+    return response.json();
+  }
+
+  @Test
+  void AC_F30_1_投稿は別のサーバーにつながった参加者にも届き_参加していない人には届かない() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long general = workspace.get("generalChannelId").asLong();
+    String channels = "/api/workspaces/" + workspace.get("id").asLong() + "/channels";
+    TestWorkspaces.join(owner, workspace.get("id").asLong(), member);
+    long open = owner.post(channels, Map.of("name", "open")).json().get("conversationId").asLong();
+    try (StompTestClient sender = connect(owner, servers.first());
+        StompTestClient other = connect(member, servers.second())) {
+
+      post(owner, open, "open-post");
+      JsonNode response = post(owner, general, "general-post");
+
+      sender.awaitMessage("general-post");
+      other.awaitMessage("general-post");
+      // 書いた人の、ほかのタブにも届く
+      assertThat(sender.messages()).anyMatch(m -> m.contains("open-post"));
+      // 先に出した、参加していないパブリックの投稿は届いていない（AC-C-3）
+      assertThat(other.messages()).noneMatch(m -> m.contains("open-post"));
+      List<JsonNode> events =
+          other.messages().stream()
+              .filter(m -> m.contains("post.changed"))
+              .map(JSON::readTree)
+              .toList();
+      assertThat(events).hasSize(1);
+      JsonNode data = events.getFirst().get("data");
+      assertThat(data.get("conversationId").asLong()).isEqualTo(general);
+      assertThat(data.get("changeSeq").asLong()).isEqualTo(1);
+      // REST と同じ形で届く
+      assertThat(data.get("post")).isEqualTo(response.get("post"));
+      assertThat(data.get("users")).isEqualTo(response.get("users"));
+    }
+  }
+}
