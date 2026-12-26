@@ -14,6 +14,9 @@ import com.okimoto.chat.jooq.tables.records.PostsRecord;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRange.From;
+import com.okimoto.chat.workspace.calc.Membership;
+import com.okimoto.chat.workspace.repository.Memberships;
+import com.okimoto.chat.workspace.repository.Memberships.Lock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.SortField;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
@@ -35,6 +39,9 @@ public class PostRepository {
   private static final Condition LISTED =
       POSTS.PARENT_ID.isNull().and(POSTS.DELETED_AT.isNull().or(POSTS.REPLY_COUNT.gt(0)));
 
+  /** 今の時刻。{@code now()} はトランザクションの始まりの時刻で、ロックを待つと古くなる */
+  private static final Field<OffsetDateTime> NOW = field("clock_timestamp()", OffsetDateTime.class);
+
   private final DSLContext db;
 
   public PostRepository(DSLContext db) {
@@ -46,14 +53,126 @@ public class PostRepository {
     CREATED,
     /** 同じ {@code clientPostId} の投稿が、先にできていた（送り直し） */
     EXISTING,
-    /** 会話がない・見られない */
+    /** 編集した・削除した */
+    CHANGED,
+    /** 本文が同じなので、編集しなかった */
+    UNCHANGED,
+    /** 会話や投稿がない・見られない。消えた投稿も同じ */
     NOT_FOUND,
+    /** 見えるが、変えてよい人ではない */
+    FORBIDDEN,
     /** 同じ {@code clientPostId} を、別の会話の投稿で使っている */
     CONFLICT
   }
 
   /** 投稿の結果。{@code CREATED}・{@code EXISTING} のときだけ {@code post} がある */
   public record Creation(Outcome outcome, @Nullable Post post) {}
+
+  /** 編集・削除の結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある */
+  public record Change(Outcome outcome, @Nullable Post post) {}
+
+  /** 自分の投稿の本文を変える（AC-F32-1）。{@code body} は決まりの内のもの。返ったときには確定している */
+  public Change edit(long postId, long userId, String body) {
+    return change(
+        postId,
+        userId,
+        false,
+        (tx, changeSeq) ->
+            tx.update(POSTS)
+                .set(POSTS.BODY, body)
+                .set(POSTS.EDITED_AT, NOW)
+                .set(POSTS.CHANGE_SEQ, changeSeq)
+                .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+                .and(POSTS.BODY.ne(body))
+                .returning()
+                .fetchOne());
+  }
+
+  /** 投稿を消す（AC-F32-2・AC-F41-1）。行は残し、本文を消す。返ったときには確定している */
+  public Change delete(long postId, long userId) {
+    return change(
+        postId,
+        userId,
+        true,
+        (tx, changeSeq) ->
+            tx.update(POSTS)
+                .setNull(POSTS.BODY)
+                .set(POSTS.DELETED_AT, NOW)
+                .set(POSTS.CHANGE_SEQ, changeSeq)
+                .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+                .returning()
+                .fetchOne());
+  }
+
+  /** 投稿の行を変える。変えるものがなければ null */
+  private interface RowChange {
+    @Nullable PostsRecord apply(DSLContext tx, long changeSeq);
+  }
+
+  /**
+   * 変えてよい人かを確かめ、会話の番号を進めてから、投稿の行を変える（docs/database.md 5章・6章）
+   *
+   * @param byOwner 他人の投稿でも、チャンネルに参加しているオーナーなら変えてよい
+   */
+  private Change change(long postId, long userId, boolean byOwner, RowChange rowChange) {
+    try {
+      return db.transactionResult(configuration -> {
+        DSLContext tx = configuration.dsl();
+        var found =
+            tx.select(
+                    CONVERSATIONS.ID,
+                    CONVERSATIONS.WORKSPACE_ID,
+                    CONVERSATIONS.KIND,
+                    POSTS.AUTHOR_ID)
+                .from(POSTS)
+                .join(CONVERSATIONS)
+                .on(CONVERSATIONS.ID.eq(POSTS.CONVERSATION_ID))
+                .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+                .and(VisibleConversations.visible(CONVERSATIONS.ID, val(userId)))
+                .fetchOne();
+        if (found == null) {
+          return new Change(Outcome.NOT_FOUND, null);
+        }
+        long conversationId = found.value1();
+        if (found.value4() != userId) {
+          // ワークスペースの行を、会話の行より先に押さえる。同時の譲渡と順番を決める
+          boolean allowed =
+              byOwner
+                  && found.value3().equals("channel")
+                  && Memberships.of(tx, found.value2(), userId, Lock.SHARE) == Membership.OWNER;
+          if (!allowed) {
+            return new Change(Outcome.FORBIDDEN, null);
+          }
+        }
+        Long changeSeq =
+            tx.update(CONVERSATIONS)
+                .set(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.LAST_SEQ.plus(1))
+                .where(CONVERSATIONS.ID.eq(conversationId))
+                .returning(CONVERSATIONS.LAST_SEQ)
+                .fetchOne(CONVERSATIONS.LAST_SEQ);
+        // ロックを待つ間に、外されたり、会話が消えたりしていないか（投稿と同じ）
+        if (changeSeq == null || !visible(tx, conversationId, userId)) {
+          throw new Cancelled(Outcome.NOT_FOUND);
+        }
+        PostsRecord changed = rowChange.apply(tx, changeSeq);
+        if (changed == null) {
+          throw new Cancelled(Outcome.UNCHANGED);
+        }
+        return new Change(Outcome.CHANGED, toPost(changed));
+      });
+    } catch (Cancelled e) {
+      return e.outcome == Outcome.UNCHANGED ? unchanged(postId) : new Change(e.outcome, null);
+    }
+  }
+
+  /** 行が変わらなかった理由を分ける：本文が同じか、ロックを待つ間に消えたか */
+  private Change unchanged(long postId) {
+    PostsRecord found =
+        db.selectFrom(POSTS).where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull())).fetchOne();
+    return found == null
+        ? new Change(Outcome.NOT_FOUND, null)
+        : new Change(Outcome.UNCHANGED, toPost(found));
+  }
 
   /** 進めた変更番号ごと取り消す */
   private static final class Cancelled extends RuntimeException {
@@ -82,11 +201,10 @@ public class PostRepository {
         if (!visible(tx, conversationId, authorId)) {
           return new Creation(Outcome.NOT_FOUND, null);
         }
-        var clock = field("clock_timestamp()", OffsetDateTime.class);
         Long seq =
             tx.update(CONVERSATIONS)
                 .set(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.LAST_SEQ.plus(1))
-                .set(CONVERSATIONS.LAST_POST_AT, greatest(CONVERSATIONS.LAST_POST_AT, clock))
+                .set(CONVERSATIONS.LAST_POST_AT, greatest(CONVERSATIONS.LAST_POST_AT, NOW))
                 .where(CONVERSATIONS.ID.eq(conversationId))
                 .returning(CONVERSATIONS.LAST_SEQ)
                 .fetchOne(CONVERSATIONS.LAST_SEQ);

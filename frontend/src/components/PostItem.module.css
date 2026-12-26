@@ -1,4 +1,5 @@
 .post {
+  position: relative;
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   gap: var(--space-2);
@@ -22,7 +23,7 @@
 }
 
 .head time,
-.sending {
+.note {
   color: var(--muted);
   font-size: 12px;
 }
@@ -36,6 +37,68 @@
 .pale,
 .deleted {
   color: var(--muted);
+}
+
+/* 操作のボタン。display: none にすると、キーボードで選べない */
+.actions {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-4);
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  opacity: 0;
+}
+
+.post:hover .actions,
+.actions:focus-within {
+  opacity: 1;
+}
+
+.buttons {
+  display: flex;
+}
+
+.actions button {
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  padding: 2px var(--space-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.actions button:hover {
+  background: var(--bg-soft);
+}
+
+.actions .moreButton {
+  display: none;
+}
+
+/* マウスを使わない端末 */
+@media (hover: none) {
+  .actions {
+    opacity: 1;
+  }
+
+  .actions button {
+    min-width: 40px;
+    min-height: 32px;
+  }
+
+  .actions .moreButton {
+    display: block;
+  }
+
+  .actions[data-open='false'] .buttons {
+    display: none;
+  }
+
+  .head {
+    padding-right: 48px;
+  }
 }
 
 .failed {

@@ -475,6 +475,16 @@ export function getPosts(conversationId: number, before?: number): Promise<PostP
   return request<PostPage>(`/api/conversations/${conversationId}/posts${query}`)
 }
 
+/** 自分の投稿の本文を変える。変わったあとの投稿が返る */
+export function editPost(postId: number, body: string): Promise<{ post: Post; users: Users }> {
+  return request(`/api/posts/${postId}`, { method: 'PATCH', body: { body } })
+}
+
+/** 投稿を消す。消えたあとの投稿（本文なし）が返る */
+export function deletePost(postId: number): Promise<{ post: Post; users: Users }> {
+  return request(`/api/posts/${postId}`, { method: 'DELETE' })
+}
+
 /** 投稿する。同じ clientPostId なら、何度送っても1件になる */
 export function sendPost(
   conversationId: number,

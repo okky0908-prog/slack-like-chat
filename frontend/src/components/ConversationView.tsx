@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { getPosts } from '../lib/api/client'
+import { useMutation } from '@tanstack/react-query'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react'
+import { deletePost, getPosts, type Post, type Users } from '../lib/api/client'
 import { useMe } from '../lib/auth'
 import { createConversation } from '../lib/conversation'
-import { errorMessage } from '../lib/messages'
+import { errorMessage, postErrorMessage } from '../lib/messages'
 import { useOutbox } from '../lib/outbox'
 import { useRealtime } from '../lib/realtime/context'
 import type { PostChanged } from '../lib/realtime/posts'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Composer } from './Composer'
 import styles from './ConversationView.module.css'
 import { PostList } from './PostList'
@@ -17,10 +26,16 @@ import { PostList } from './PostList'
 export function ConversationView({
   conversationId,
   label,
+  isOwner,
+  heading,
 }: {
   conversationId: number
   /** 会話の名前（`# general`） */
   label: string
+  /** ワークスペースのオーナーか。他人の投稿も消せる（F-41） */
+  isOwner: boolean
+  /** 画面の見出し。投稿を消したあとにフォーカスを移す */
+  heading: RefObject<HTMLElement | null>
 }) {
   const me = useMe().data
   const [conversation] = useState(() =>
@@ -39,13 +54,35 @@ export function ConversationView({
     },
     onCatchUp: conversation.catchUp,
   })
-  const outbox = useOutbox(conversationId, ({ post, users }) =>
-    conversation.receive({ conversationId, changeSeq: post.changeSeq, post, users }),
-  )
+  // 自分の操作の応答も、届いた知らせと同じに扱う。切れていても、自分の画面には出る
+  const applyResult = ({ post, users }: { post: Post; users: Users }) =>
+    conversation.receive({ conversationId, changeSeq: post.changeSeq, post, users })
+  const outbox = useOutbox(conversationId, applyResult)
   const input = useRef<HTMLTextAreaElement>(null)
   // 自分が送るたびに増やす。上を見ていても、下へ移るため
   const [sends, setSends] = useState(0)
   const focusInput = useCallback(() => input.current?.focus(), [])
+
+  /** 削除を確かめている投稿 */
+  const [deleting, setDeleting] = useState<Post | null>(null)
+  const remove = useMutation({
+    mutationFn: (post: Post) => deletePost(post.id),
+    networkMode: 'always',
+    onSuccess: (result) => {
+      applyResult(result)
+      setDeleting(null)
+    },
+  })
+  // 確認を閉じたあと、開いたボタンが投稿と一緒に消えていれば、見出しへ移す（docs/screens.md 3.6）
+  const isConfirming = deleting !== null
+  useEffect(
+    () => () => {
+      if (isConfirming && document.activeElement === document.body) {
+        heading.current?.focus()
+      }
+    },
+    [isConfirming, heading],
+  )
 
   const { window } = state
   const appliedSeq = window?.appliedSeq ?? 0
@@ -69,6 +106,13 @@ export function ConversationView({
           onCancel={(id) => {
             outbox.cancel(id)
             focusInput()
+          }}
+          isOwner={isOwner}
+          onEdited={applyResult}
+          onEditorGone={focusInput}
+          onDelete={(post) => {
+            remove.reset()
+            setDeleting(post)
           }}
         />
       ) : (
@@ -94,6 +138,21 @@ export function ConversationView({
           setSends((n) => n + 1)
         }}
       />
+      {deleting && (
+        <ConfirmDialog
+          title="投稿を削除"
+          actionLabel="削除する"
+          pendingLabel="削除しています…"
+          danger
+          pending={remove.isPending}
+          error={remove.error ? postErrorMessage(remove.error) : ''}
+          onConfirm={() => remove.mutate(deleting)}
+          onClose={() => setDeleting(null)}
+        >
+          <p>この投稿を削除します。元に戻せません。</p>
+          <blockquote className={styles.quote}>{deleting.body}</blockquote>
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

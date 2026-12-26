@@ -158,6 +158,8 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
         key={channel.conversationId}
         conversationId={channel.conversationId}
         label={label}
+        isOwner={workspace.role === 'owner'}
+        heading={heading}
       />
     </>
   )
