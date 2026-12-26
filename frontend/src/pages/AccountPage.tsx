@@ -12,7 +12,7 @@ import {
   withdraw,
   type Me,
 } from '../lib/api/client'
-import { signOut, useMe } from '../lib/auth'
+import { SIGN_OUT_MUTATION_KEY, signOut, useMe } from '../lib/auth'
 import { channelLabel } from '../lib/channels'
 import { confirmErrorMessage, confirmFieldErrors, errorMessage } from '../lib/messages'
 import styles from './AccountPage.module.css'
@@ -120,6 +120,7 @@ function PasswordForm({ me }: { me: Me }) {
 function LogoutButton() {
   const queryClient = useQueryClient()
   const leave = useMutation({
+    mutationKey: SIGN_OUT_MUTATION_KEY,
     mutationFn: logout,
     onSuccess: () => signOut(queryClient, 'logout'),
   })
@@ -220,6 +221,7 @@ function WithdrawalForm() {
   const passwordRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
   const leave = useMutation({
+    mutationKey: SIGN_OUT_MUTATION_KEY,
     mutationFn: withdraw,
     onSuccess: () => signOut(queryClient, 'withdrawn'),
     onError: (error) => {

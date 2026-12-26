@@ -195,7 +195,8 @@ sequenceDiagram
 | 手元の振り分け役 | nginx | 1.30.8（安定版。2026-12-09 公開の 1.30.9 は、まだ2週間たっていない。1.30.9 は安全上の修正を含むが、手元だけで使い外に公開しないので、2週間たつのを待つ。段階0 のあとで上げる） |
 | サーバーのイメージの土台 | Amazon Corretto | 25（`amazoncorretto:25-al2023-headless`。前回と同じ） |
 | Redis | Valkey ／ Spring Session | 9.1.4（ElastiCache が対応している 9.1 の、公開から2週間たった修正版） ／ 4.2.0（Spring Boot が版を管理する） |
-| 新しく使うもの | `@stomp/stompjs`、react-markdown、remark-gfm | 導入時に決める |
+| 画面の WebSocket | `@stomp/stompjs` | 7.5.0 |
+| 新しく使うもの | react-markdown、remark-gfm | 導入時に決める |
 
 ## 10. 参考
 

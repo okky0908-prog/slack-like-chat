@@ -131,7 +131,8 @@ function csrfToken(): string | null {
   return null
 }
 
-async function ensureCsrfToken(): Promise<string> {
+/** CSRF の値。WebSocket の CONNECT でも同じ値を使う（docs/api.md 4.1） */
+export async function ensureCsrfToken(): Promise<string> {
   if (csrfToken() === null) {
     await send('/api/health', { method: 'GET' })
   }
@@ -427,3 +428,33 @@ export const INVITE_MAX = 100
 export function removeFromChannel(conversationId: number, userId: number): Promise<void> {
   return request<void>(`/api/channels/${conversationId}/members/${userId}`, { method: 'DELETE' })
 }
+
+/** 投稿（docs/api.md 3.1）。メンション・添付・リアクション・既読の数は、それぞれを作る段階で足す */
+export interface Post {
+  id: number
+  conversationId: number
+  /** 返信なら、元の投稿。本体の投稿なら null */
+  parentId: number | null
+  authorId: number
+  /** 並び順。変わらない */
+  seq: number
+  /** 最後に変わったときの変更番号 */
+  changeSeq: number
+  /** 消えた投稿は null */
+  body: string | null
+  replyCount: number
+  lastReplyAt: string | null
+  createdAt: string
+  editedAt: string | null
+  deletedAt: string | null
+}
+
+/** 投稿と一緒に返る人の表示。退会した人の displayName は「退会したユーザー」 */
+export interface UserSummary {
+  displayName: string
+  avatarUrl: string | null
+  deleted: boolean
+}
+
+/** 人の ID ごとの表示 */
+export type Users = Record<string, UserSummary>

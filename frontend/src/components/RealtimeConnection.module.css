@@ -1,0 +1,20 @@
+/* 切断中の帯（モックアップの .offline-bar と同じ見た目）。スクロールしても見えるように、上に留める */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: block;
+  background: #1d1c1d;
+  color: #ffffff;
+  text-align: center;
+  padding: var(--space-1);
+}
+
+.reload {
+  margin-left: var(--space-2);
+  background: none;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

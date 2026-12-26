@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { logout } from '../lib/api/client'
-import { signOut, useMe } from '../lib/auth'
+import { SIGN_OUT_MUTATION_KEY, signOut, useMe } from '../lib/auth'
 import { errorMessage } from '../lib/messages'
 import { Avatar } from './Avatar'
 import { MenuButton } from './MenuButton'
@@ -15,6 +15,7 @@ export function MeMenu({ className, placement }: { className: string; placement?
   const me = useMe().data
   const queryClient = useQueryClient()
   const leave = useMutation({
+    mutationKey: SIGN_OUT_MUTATION_KEY,
     mutationFn: logout,
     onSuccess: () => signOut(queryClient, 'logout'),
   })

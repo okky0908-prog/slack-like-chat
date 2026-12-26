@@ -48,11 +48,32 @@ export function setMe(queryClient: QueryClient, me: Me) {
   queryClient.setQueryData(ME_KEY, me)
 }
 
+/** ログアウト・退会の操作（useMutation の mutationKey）に付ける名前 */
+export const SIGN_OUT_MUTATION_KEY = ['signOut'] as const
+
+/**
+ * 自分でログアウト・退会をしている途中か。応答より先に WebSocket が 4401 で閉じられることがあり、
+ * それを「ログインが切れた」と取り違えないために使う
+ */
+export function isSigningOut(queryClient: QueryClient) {
+  return queryClient.isMutating({ mutationKey: SIGN_OUT_MUTATION_KEY }) > 0
+}
+
 /** ログアウトの状態にする。理由は、S-01 の案内と戻り先に使う */
 export function signOut(queryClient: QueryClient, reason: SignOutReason) {
   forgetUserData(queryClient)
   queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, reason)
   queryClient.setQueryData(ME_KEY, null)
+}
+
+/**
+ * ログインが切れた。すでにログアウトの状態なら何もしない
+ * （自分でログアウトした直後、画面が替わる前に WebSocket が 4401 で閉じられたときに、理由を上書きしないため）
+ */
+export function expireLogin(queryClient: QueryClient) {
+  if (queryClient.getQueryData(ME_KEY)) {
+    signOut(queryClient, 'expired')
+  }
 }
 
 /**
@@ -94,7 +115,7 @@ export function useSignOutOnUnauthorized() {
     setUnauthorizedHandler(() => {
       // 初めて開いたときの GET /api/me の 401 は、切れたのではなく、まだログインしていないだけ
       if (queryClient.getQueryData(ME_KEY)) {
-        signOut(queryClient, 'expired')
+        expireLogin(queryClient)
       } else {
         queryClient.setQueryData(ME_KEY, null)
       }
