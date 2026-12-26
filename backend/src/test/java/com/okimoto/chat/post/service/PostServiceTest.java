@@ -1,0 +1,111 @@
+package com.okimoto.chat.post.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.post.calc.Post;
+import com.okimoto.chat.post.repository.PostRepository;
+import com.okimoto.chat.post.repository.PostRepository.Creation;
+import com.okimoto.chat.post.repository.PostRepository.Outcome;
+import com.okimoto.chat.profile.calc.Profile;
+import com.okimoto.chat.profile.calc.UserSummary;
+import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.realtime.redis.EventPublisher;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+
+/** 確定した投稿だけを知らせる（docs/test-plan.md 4.2「確定後に知らせる」） */
+class PostServiceTest {
+
+  private static final UUID CLIENT_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
+  private static final Post POST =
+      new Post(120, 3, null, 7, 45, 45, "こんにちは", 0, null, Instant.EPOCH, null, null);
+
+  private final PostRepository posts = mock(PostRepository.class);
+  private final ProfileService profiles = mock(ProfileService.class);
+  private final EventPublisher events = mock(EventPublisher.class);
+  private final PostService service = new PostService(posts, profiles, events);
+
+  @BeforeEach
+  void 書いた人() {
+    when(profiles.profiles(anyCollection()))
+        .thenReturn(Map.of(7L, new Profile(7, "alice", "アリス", "", null, false)));
+  }
+
+  private void repositoryReturns(Outcome outcome) {
+    Post post = outcome == Outcome.CREATED || outcome == Outcome.EXISTING ? POST : null;
+    when(posts.create(3, 7, CLIENT_ID, "こんにちは")).thenReturn(new Creation(outcome, post));
+  }
+
+  @Test
+  void AC_F30_1_保存が確定してから_会話の参加者に変更番号と投稿と人を知らせる() {
+    repositoryReturns(Outcome.CREATED);
+
+    var created = service.create(3, 7, CLIENT_ID, "こんにちは");
+
+    assertThat(created.isNew()).isTrue();
+    var order = inOrder(posts, events);
+    order.verify(posts).create(3, 7, CLIENT_ID, "こんにちは");
+    order
+        .verify(events)
+        .publishToConversation(
+            3,
+            "post.changed",
+            Map.of(
+                "conversationId",
+                3L,
+                "changeSeq",
+                45L,
+                "post",
+                POST,
+                "users",
+                Map.of(7L, new UserSummary("アリス", null, false))));
+  }
+
+  @Test
+  void AC_F30_4_送り直しは_先にできた投稿を返し_もう一度は知らせない() {
+    repositoryReturns(Outcome.EXISTING);
+
+    var created = service.create(3, 7, CLIENT_ID, "こんにちは");
+
+    assertThat(created.isNew()).isFalse();
+    assertThat(created.post()).isEqualTo(POST);
+    verifyNoInteractions(events);
+  }
+
+  @Test
+  void 保存が取り消されたとき_失敗したときは_知らせない() {
+    repositoryReturns(Outcome.NOT_FOUND);
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, "こんにちは"))
+        .isInstanceOfSatisfying(
+            ApiException.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
+
+    when(posts.create(anyLong(), anyLong(), any(), anyString()))
+        .thenThrow(new DataAccessResourceFailureException("確定できない"));
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, "こんにちは"))
+        .isInstanceOf(DataAccessResourceFailureException.class);
+
+    verifyNoInteractions(events);
+  }
+
+  @Test
+  void AC_F30_2_決まりの外の本文は_保存しない() {
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, " "))
+        .isInstanceOfSatisfying(
+            ApiException.class, e -> assertThat(e.code()).isEqualTo("VALIDATION_ERROR"));
+    verifyNoInteractions(posts, events);
+  }
+}

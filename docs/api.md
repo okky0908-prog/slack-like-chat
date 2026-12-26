@@ -29,7 +29,7 @@
 { "status": 400, "code": "VALIDATION_ERROR", "errors": [{ "field": "name", "code": "TOO_LONG" }], "requestId": "…" }
 ```
 
-- `errors` は項目ごとに1件。理由の `code` は `REQUIRED`（入っていない）・`TOO_SHORT`・`TOO_LONG`（文字数）・`TOO_MANY_BYTES`（パスワードの72バイト）・`INVALID_FORMAT`（使えない文字）・`TOO_LARGE`（ファイルの大きさ）・`UNSUPPORTED_TYPE`（ファイルの形式）・`MISMATCH`（確認のための入力が合わない。ワークスペースの削除の名前）・`TOO_MANY`（件数。チャンネルへの招待の人数）。本文が JSON として読めないときは、`errors` のない `VALIDATION_ERROR`
+- `errors` は項目ごとに1件。理由の `code` は `REQUIRED`（入っていない）・`TOO_SHORT`・`TOO_LONG`（文字数）・`TOO_MANY_BYTES`（パスワードの72バイト）・`INVALID_FORMAT`（使えない文字）・`TOO_LARGE`（ファイルの大きさ）・`UNSUPPORTED_TYPE`（ファイルの形式）・`MISMATCH`（確認のための入力が合わない。ワークスペースの削除の名前）・`TOO_MANY`（件数。チャンネルへの招待の人数）。本文が JSON として読めないときは、`errors` のない `VALIDATION_ERROR`。URL の中の番号（`?before=` など）が数字でなければ、その名前の項目の `INVALID_FORMAT`
 - `requestId` はリクエストごとの ID。サーバーのログ（JSON の `requestId`）にも同じ値が出るので、画面で起きた失敗をログから探せる
 - Controller に届く前に断るとき（ログインなしの 401、CSRF の 403）も、同じ形で返す
 
@@ -46,7 +46,7 @@
 | 409 | `OWNER_MUST_TRANSFER` | オーナーのまま退出・退会しようとした |
 | 409 | `GENERAL_CHANNEL` | `#general` にできない操作 |
 | 409 | `DM_PARTNER_LEFT`・`THREAD_ROOT_DELETED` | もう書けない場所 |
-| 409 | `CONFLICT` | 同時の操作とぶつかった（取り直してもらう） |
+| 409 | `CONFLICT` | 同時の操作とぶつかった（取り直してもらう）。別の会話の投稿で使った `clientPostId` を送った |
 | 429 | `LOGIN_LOCKED` | ログインを止めている。パスワードの変更・退会でも返す。`Retry-After` に残りの秒数 |
 | 503 | `UNAVAILABLE` | Redis が使えない（[非機能要件 5.1](non-functional.md#51-redis-の障害への対応)） |
 | 503 | `OTHER_SESSIONS_REMAIN` | パスワードは変えたが、ほかのブラウザのログインを消せなかった。`UNAVAILABLE`（変える前の失敗）と分けるのは、画面が「変わった」と伝え、古いパスワードでの再送を防ぐため |
@@ -159,7 +159,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | 参加する | なし | 204。既読の位置は、今の変更番号にする（過去の投稿は既読）。参加済みなら何もせず 204。参加していないプライベート・ない・メンバーでないワークスペースのものは 404 |
 | 退出 | なし | 204。参加者がいなくなったプライベートチャンネルは消える（画面が先に警告する。AC-F22-4）。パブリックは0人でも残る。参加していなければ 404、`#general` は 409 `GENERAL_CHANNEL` |
 | 名前・説明の変更 | `{"name", "description"}`。送った項目だけを変える。決まりは作るときと同じ | 200 と一覧の1件と同じ形。決まりの外なら 400、同じ名前があれば 409 `CHANNEL_NAME_TAKEN`。`#general` は説明だけを変えられ、名前を送ると 409 `GENERAL_CHANNEL` |
-| 削除 | なし | 204。参加の行も消える（投稿・添付を消すのは、それぞれを作る段階で足す）。`#general` は 409 `GENERAL_CHANNEL` |
+| 削除 | なし | 204。参加の行と投稿も消える（添付を消すのは、作る段階で足す）。`#general` は 409 `GENERAL_CHANNEL` |
 | 公開・非公開の切替 | `{"isPrivate"}` | 204。参加者は変わらない。送らなければ 400（`REQUIRED`）。参加していないオーナーは 403。`#general` は 409 `GENERAL_CHANNEL` |
 | 参加者の一覧 | なし | メンバー一覧（2.2）と同じ形と並び。`role` はワークスペースでの役割。参加していないパブリックは 403 |
 | 招待 | `{"userIds": [<人の ID>]}`（1人以上） | 204。既読の位置は、今の変更番号にする。参加済みの人は何もしない（同時に同じ人を招待しても1件）。ワークスペースのメンバーでない人が1人でもいれば 404 で、だれも入れない。パブリックへの招待は 403。だれも選ばなければ 400（`REQUIRED`）。101人以上（同じ人は1人と数える）は 400（`TOO_MANY`） |
@@ -182,6 +182,15 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | `GET /api/posts/{p}/readers` | 読んだ人の一覧 | 書いた人 | F-62 |
 
 同じ `clientPostId` をもう一度送ると、新しく作らず、先にできた投稿を 200 で返す（初めては 201）。
+
+| 操作 | 送るもの | 返すもの |
+|---|---|---|
+| 投稿する | `{"clientPostId", "body"}`。`clientPostId` は画面が投稿ごとに作る UUID。本文は1〜4,000文字で、空白・改行・見えない文字だけは不可。前後の空白は除かずに保存する。DB に保存できない文字（NUL、対になっていないサロゲート）は使えない | 201 と `{"post", "users"}`（3.1）。決まりの外なら 400（項目 `body`・`clientPostId` の理由）。会話がない・参加していなければ 404 |
+| 一覧 | `before`・`after`・`around` のどれか1つ（2つ以上は 400）。`before` はその番号より前、`after` はより後、`around` はその番号までの25件と、より後の25件 | `{"posts", "users", "lastSeq", "hasBefore", "hasAfter"}`。`posts` は古い順。`hasBefore`・`hasAfter` は、返した投稿より前・後にまだあるか。会話がない・参加していなければ 404 |
+
+- 参加していないパブリックも、403 ではなく 404 にする（AC-C-2。参加者の一覧とは違う）
+- `lastSeq` は、投稿より**先に**読んだ値。後に読むと、間に入った投稿が一覧にないまま「反映済み」になり、画面が抜けに気づけないため
+- `parentId` は段階3 の返信、`attachmentIds` は段階3 の添付で足す。それまでは送っても使わない
 
 下書き（F-42）はブラウザの中、マークダウン（F-34）は画面の表示なので、API はない。本文は書かれたままの文字で返す。
 
@@ -243,7 +252,8 @@ sequenceDiagram
 }
 ```
 
-- 人の名前は投稿に埋め込まず、応答の `users`（ID ごとの表示名・アバターの版・退会しているか）にまとめる。表示名が変わったとき、1か所を直せば済む
+- 人の名前は投稿に埋め込まず、応答の `users`（ID ごとの `{"displayName", "avatarUrl", "deleted"}`）にまとめる。表示名が変わったとき、1か所を直せば済む。`avatarUrl` は自分の情報（2.1）と同じ形。退会した人の `displayName` は「退会したユーザー」にして返す
+- `mentions`・`attachments`・`reactions` は段階3、`readCount` は段階4 で足す
 - `readCount` は、自分の投稿にだけ入れる。WebSocket で配る投稿には入れない
 - リアクションは付けた人の ID で返す。数・自分が付けたか・名前の一覧を、画面で作れる
 - 消えた投稿は `body` を `null`、付いていたものを空にして返す

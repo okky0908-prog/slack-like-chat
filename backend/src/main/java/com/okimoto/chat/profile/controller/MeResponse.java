@@ -17,16 +17,6 @@ public record MeResponse(
         profile.username(),
         profile.displayName(),
         profile.statusText(),
-        avatarUrl(profile));
-  }
-
-  /** アバターの URL。ほかの人の一覧（メンバー一覧など）でも同じ形にする */
-  public static @Nullable String avatarUrl(Profile profile) {
-    String key = profile.avatarKey();
-    if (key == null) {
-      return null;
-    }
-    String version = key.substring(key.lastIndexOf('/') + 1);
-    return "/api/users/" + profile.id() + "/avatar?v=" + version;
+        profile.avatarUrl());
   }
 }

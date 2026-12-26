@@ -15,4 +15,14 @@ public record Profile(
     String displayName,
     String statusText,
     @Nullable String avatarKey,
-    boolean deleted) {}
+    boolean deleted) {
+
+  /** アバターの URL（docs/api.md 2.1）。なければ null。自分の情報・メンバー一覧・投稿と一緒に返す人で、同じ形にする */
+  public @Nullable String avatarUrl() {
+    if (avatarKey == null) {
+      return null;
+    }
+    String version = avatarKey.substring(avatarKey.lastIndexOf('/') + 1);
+    return "/api/users/" + id + "/avatar?v=" + version;
+  }
+}
