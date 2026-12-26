@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  pickChannel,
+  pickConversation,
   pickWorkspace,
   rememberChannel,
   rememberedChannel,
@@ -56,24 +56,33 @@ describe('最後に開いていたワークスペース', () => {
 })
 
 describe('最後に開いていたチャンネル（AC-F13-1）', () => {
-  const JOINED = [{ conversationId: 70 }, { conversationId: 71 }, { conversationId: 72 }]
+  const JOINED = {
+    channels: [{ conversationId: 70 }, { conversationId: 71 }, { conversationId: 72 }],
+    dms: [{ conversationId: 80 }],
+  }
 
   test('覚えていなければ_何も返さず_選ぶとgeneral', () => {
     expect(rememberedChannel(1, 7)).toBeNull()
-    expect(pickChannel(1, DEV, JOINED)).toBe(70)
+    expect(pickConversation(1, DEV, JOINED)).toBe('/w/7/c/70')
   })
 
   test('覚えたものが参加しているチャンネルにあれば_それを選ぶ', () => {
     rememberChannel(1, 7, 72)
 
     expect(rememberedChannel(1, 7)).toBe(72)
-    expect(pickChannel(1, DEV, JOINED)).toBe(72)
+    expect(pickConversation(1, DEV, JOINED)).toBe('/w/7/c/72')
+  })
+
+  test('AC-F13-1 覚えたものが DM なら_DM の道になる', () => {
+    rememberChannel(1, 7, 80)
+
+    expect(pickConversation(1, DEV, JOINED)).toBe('/w/7/d/80')
   })
 
   test('覚えたものに参加していなければ_generalを選ぶ', () => {
     rememberChannel(1, 7, 75)
 
-    expect(pickChannel(1, DEV, JOINED)).toBe(70)
+    expect(pickConversation(1, DEV, JOINED)).toBe('/w/7/c/70')
   })
 
   test('ワークスペースごとと_人ごとに覚える', () => {
@@ -97,6 +106,6 @@ describe('最後に開いていたチャンネル（AC-F13-1）', () => {
 
     expect(() => rememberChannel(1, 7, 72)).not.toThrow()
     expect(rememberedChannel(1, 7)).toBeNull()
-    expect(pickChannel(1, DEV, JOINED)).toBe(70)
+    expect(pickConversation(1, DEV, JOINED)).toBe('/w/7/c/70')
   })
 })

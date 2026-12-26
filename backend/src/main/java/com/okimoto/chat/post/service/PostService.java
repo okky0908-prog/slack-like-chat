@@ -53,7 +53,7 @@ public class PostService {
    * 本体に投稿し、確定したあとに参加者へ知らせる。同じ {@code clientPostId} の投稿が先にできていれば、それを返して、もう一度は知らせない（AC-F30-4）
    *
    * @throws ApiException 入力が決まりの外（400）。会話がない・見られない（404）。{@code clientPostId} を別の会話で使っている（409 {@code
-   *     CONFLICT}）
+   *     CONFLICT}）。DM の相手がいない（409 {@code DM_PARTNER_LEFT}）
    */
   public Created create(
       long conversationId, long userId, @Nullable UUID clientPostId, @Nullable String body) {
@@ -76,11 +76,20 @@ public class PostService {
     if (result.outcome() == Outcome.CONFLICT) {
       throw new ApiException(HttpStatus.CONFLICT, "CONFLICT");
     }
+    if (result.outcome() == Outcome.PARTNER_LEFT) {
+      throw new ApiException(HttpStatus.CONFLICT, "DM_PARTNER_LEFT");
+    }
     Post post = Objects.requireNonNull(result.post());
     Map<Long, UserSummary> users = users(List.of(post));
     boolean isNew = result.outcome() == Outcome.CREATED;
     if (isNew) {
       publish(post, users);
+    }
+    if (result.startedDmIn() != null) {
+      events.publishToConversation(
+          conversationId,
+          "conversation.added",
+          Map.of("workspaceId", result.startedDmIn(), "conversationId", conversationId));
     }
     return new Created(isNew, post, users);
   }

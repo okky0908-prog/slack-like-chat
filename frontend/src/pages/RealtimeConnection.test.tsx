@@ -32,7 +32,10 @@ function loggedIn() {
       body: { ownedWorkspaces: [], vanishingChannels: [] },
     })
     .on('GET /api/workspaces/1/members', { status: 200, body: [] })
-    .on('GET /api/workspaces/1/sidebar', { status: 200, body: { channels: [] } })
+    .on('GET /api/workspaces/1/sidebar', {
+      status: 200,
+      body: { channels: [], dms: [], users: {} },
+    })
 }
 
 async function openMembers() {

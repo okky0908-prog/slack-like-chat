@@ -126,4 +126,35 @@ class PostDeliveryTest {
       assertThat(events.get(1).toString()).doesNotContain("after-edit");
     }
   }
+
+  @Test
+  void AC_F31_1_DMの最初の投稿で_2人だけに会話が増えたことを知らせ_2件目では知らせない() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser alice = signedUp();
+    TestBrowser bob = signedUp();
+    long id = owner.post("/api/workspaces", Map.of("name", "開発")).json().get("id").asLong();
+    TestWorkspaces.join(owner, id, alice);
+    TestWorkspaces.join(owner, id, bob);
+    long dm = TestWorkspaces.openDm(alice, id, bob);
+    try (StompTestClient sender = connect(alice, servers.first());
+        StompTestClient partner = connect(bob, servers.second());
+        StompTestClient outsider = connect(owner, servers.second())) {
+
+      post(alice, dm, "first-dm");
+      post(alice, dm, "second-dm");
+
+      for (StompTestClient client : List.of(sender, partner)) {
+        client.awaitMessage("second-dm");
+        List<JsonNode> added =
+            client.messages().stream()
+                .filter(m -> m.contains("conversation.added"))
+                .map(m -> JSON.readTree(m).get("data"))
+                .toList();
+        assertThat(added).hasSize(1);
+        assertThat(added.getFirst().get("workspaceId").asLong()).isEqualTo(id);
+        assertThat(added.getFirst().get("conversationId").asLong()).isEqualTo(dm);
+      }
+      assertThat(outsider.messages()).noneMatch(m -> m.contains("-dm") || m.contains("added"));
+    }
+  }
 }

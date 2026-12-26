@@ -81,6 +81,8 @@ function signedIn(workspace: unknown = DEV, members = [ALICE, BOB, CAROL, DAVE])
     .on('GET /api/workspaces/7/sidebar', () => ({
       status: 200,
       body: {
+        dms: [],
+        users: {},
         channels: listing()
           .filter((c) => c.joined)
           .map((c) => ({

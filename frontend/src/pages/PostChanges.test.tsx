@@ -57,7 +57,7 @@ function server(posts: Post[], role: 'owner' | 'member' = 'member') {
       body: [{ id: 7, name: '開発', role, generalChannelId: 70 }],
     })
     .on('GET /api/workspaces/7/channels', { status: 200, body: channels })
-    .on('GET /api/workspaces/7/sidebar', { status: 200, body: { channels } })
+    .on('GET /api/workspaces/7/sidebar', { status: 200, body: { channels, dms: [], users: {} } })
     .on('GET /api/conversations/70/posts', {
       status: 200,
       body: {
@@ -92,6 +92,12 @@ const bodies = () =>
   within(log())
     .queryAllByTestId('post-body')
     .map((e) => e.textContent)
+/** 投稿の操作のボタン（名前のボタンのほか） */
+const operations = (index: number) =>
+  item(index)
+    .getAllByRole('button')
+    .map((e) => e.textContent)
+    .filter((text) => text !== 'アリス' && text !== 'ボブ')
 const editor = () => screen.getByRole('textbox', { name: 'メッセージを編集' })
 const requests = (api: ReturnType<typeof server>, method: string) =>
   api.calls.filter((c) => c.method === method).map((c) => [c.path, c.body])
@@ -111,8 +117,8 @@ describe('操作のボタン', () => {
 
     expect(item(0).getByRole('button', { name: '編集' })).toBeInTheDocument()
     expect(item(0).getByRole('button', { name: '削除' })).toBeInTheDocument()
-    expect(item(1).queryByRole('button')).not.toBeInTheDocument()
-    expect(item(2).queryByRole('button')).not.toBeInTheDocument()
+    expect(operations(1)).toEqual([])
+    expect(operations(2)).toEqual([])
   })
 
   test('AC-F41-1 AC-F41-2 オーナーには_他人の投稿の削除も出すが_編集は出さない', async () => {
@@ -120,7 +126,7 @@ describe('操作のボタン', () => {
 
     expect(item(1).getByRole('button', { name: '削除' })).toBeInTheDocument()
     expect(item(1).queryByRole('button', { name: '編集' })).not.toBeInTheDocument()
-    expect(item(2).queryByRole('button')).not.toBeInTheDocument()
+    expect(operations(2)).toEqual([])
   })
 
   test('マウスのない端末のための「…」で_操作を開いて閉じられる', async () => {

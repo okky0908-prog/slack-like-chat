@@ -29,6 +29,7 @@ export interface UnsentPost {
 export function useOutbox(
   conversationId: number,
   onSent: (result: { post: Post; users: Users }) => void,
+  onFailed: (error: Error) => void,
 ) {
   const queryClient = useQueryClient()
   const mutationKey = [...SEND_POST_KEY, conversationId]
@@ -44,6 +45,7 @@ export function useOutbox(
     networkMode: 'always',
     // 失敗した投稿を、時間がたっても消さない
     gcTime: Infinity,
+    onError: onFailed,
     onSuccess: (result, { clientPostId }) => {
       sentSeq.current = result.post.seq
       onSent(result)

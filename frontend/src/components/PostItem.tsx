@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { formatFullDateTime, formatTime } from '../lib/datetime'
 import { Avatar } from './Avatar'
+import personStyles from './PersonDialog.module.css'
 import styles from './PostItem.module.css'
 
 interface Props {
   /** 送れていない投稿にはない */
   postId?: number
   author: { displayName: string; avatarUrl: string | null }
+  /** 名前を押したとき（D-08） */
+  onOpenAuthor?: () => void
   /** ISO 8601 */
   createdAt: string
   /** 消えた投稿なら null */
@@ -25,6 +28,7 @@ interface Props {
 export function PostItem({
   postId,
   author,
+  onOpenAuthor,
   createdAt,
   body,
   edited = false,
@@ -49,7 +53,13 @@ export function PostItem({
       <Avatar displayName={author.displayName} avatarUrl={author.avatarUrl} />
       <div className={styles.main}>
         <div className={styles.head}>
-          <span className={styles.name}>{author.displayName}</span>
+          {onOpenAuthor ? (
+            <button type="button" className={personStyles.nameButton} onClick={onOpenAuthor}>
+              {author.displayName}
+            </button>
+          ) : (
+            <span className={styles.name}>{author.displayName}</span>
+          )}
           <time dateTime={createdAt} title={formatFullDateTime(createdAt)}>
             {formatTime(createdAt)}
           </time>

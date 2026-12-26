@@ -455,23 +455,10 @@ class PostApiTest {
 
   @Test
   void AC_C_2_DMは_2人だけが読み書きでき_オーナーにも404() {
-    // DM の API は7本目で作る。ここでは会話と参加の行を直接作る
     Team team = team();
     TestBrowser partner = signedUp();
     TestWorkspaces.join(team.owner(), team.workspace(), partner);
-    long dm =
-        ((Number)
-                db.fetchValue(
-                    "INSERT INTO conversations (workspace_id, kind) VALUES (?, 'dm') RETURNING id",
-                    team.workspace()))
-            .longValue();
-    for (TestBrowser person : List.of(team.member(), partner)) {
-      db.execute(
-          "INSERT INTO conversation_members (conversation_id, user_id, joined_seq, read_seq,"
-              + " max_read_seq) VALUES (?, ?, 0, 0, 0)",
-          dm,
-          userId(person));
-    }
+    long dm = TestWorkspaces.openDm(team.member(), team.workspace(), partner);
 
     posted(team.member(), dm, "2人だけの話");
 

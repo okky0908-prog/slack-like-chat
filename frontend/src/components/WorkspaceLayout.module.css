@@ -209,3 +209,16 @@
 .sidebarError button {
   color: var(--side-strong);
 }
+
+.partner {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  font-size: 13px;
+}

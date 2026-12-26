@@ -252,21 +252,8 @@ class PostChangeApiTest {
 
   @Test
   void AC_F41_2_DMの相手の投稿は_オーナーでも削除できず_自分の投稿は編集も削除もできる() {
-    // DM の API は次の PR で作る。ここでは会話と参加の行を直接作る
     Team team = team();
-    long dm =
-        ((Number)
-                db.fetchValue(
-                    "INSERT INTO conversations (workspace_id, kind) VALUES (?, 'dm') RETURNING id",
-                    team.workspace()))
-            .longValue();
-    for (TestBrowser person : List.of(team.owner(), team.member())) {
-      db.execute(
-          "INSERT INTO conversation_members (conversation_id, user_id, joined_seq, read_seq,"
-              + " max_read_seq) VALUES (?, ?, 0, 0, 0)",
-          dm,
-          userId(person));
-    }
+    long dm = TestWorkspaces.openDm(team.member(), team.workspace(), team.owner());
     long post = posted(team.member(), dm, "DM の投稿");
 
     assertRefused(team.owner(), dm, post, 403, "FORBIDDEN");

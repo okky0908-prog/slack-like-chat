@@ -3,7 +3,12 @@ package com.okimoto.chat.channel.controller;
 import com.okimoto.chat.channel.calc.ChannelListing;
 import com.okimoto.chat.channel.calc.SidebarChannel;
 import com.okimoto.chat.channel.service.ChannelService;
+import com.okimoto.chat.dm.calc.SidebarDm;
+import com.okimoto.chat.dm.service.DmService;
+import com.okimoto.chat.dm.service.DmService.SidebarDms;
+import com.okimoto.chat.profile.calc.UserSummary;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -20,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChannelController {
 
   private final ChannelService channels;
+  private final DmService dms;
 
-  public ChannelController(ChannelService channels) {
+  public ChannelController(ChannelService channels, DmService dms) {
     this.channels = channels;
+    this.dms = dms;
   }
 
   /** パブリックの全部と、参加しているプライベート */
@@ -40,10 +47,14 @@ public class ChannelController {
         workspaceId, userId(authentication), body.name(), body.description(), body.isPrivate());
   }
 
-  /** サイドバー。DM と未読の数は、それぞれを作る段階で足す */
+  /** サイドバー。未読の数は、未読を作る段階4 で足す */
   @GetMapping("/api/workspaces/{workspaceId}/sidebar")
   Sidebar sidebar(@PathVariable long workspaceId, Authentication authentication) {
-    return new Sidebar(channels.sidebar(workspaceId, userId(authentication)));
+    long userId = userId(authentication);
+    // メンバーでなければ、ここで 404 になる
+    List<SidebarChannel> joined = channels.sidebar(workspaceId, userId);
+    SidebarDms talks = dms.sidebar(workspaceId, userId);
+    return new Sidebar(joined, talks.dms(), talks.users());
   }
 
   /** パブリックに参加する */
@@ -68,5 +79,6 @@ public class ChannelController {
   record NewChannel(
       @Nullable String name, @Nullable String description, @Nullable Boolean isPrivate) {}
 
-  record Sidebar(List<SidebarChannel> channels) {}
+  record Sidebar(
+      List<SidebarChannel> channels, List<SidebarDm> dms, Map<Long, UserSummary> users) {}
 }

@@ -68,7 +68,7 @@ function server(posts: Post[] = []) {
       body: [{ id: 7, name: '開発', role: 'member', generalChannelId: 70 }],
     })
     .on('GET /api/workspaces/7/channels', { status: 200, body: channels })
-    .on('GET /api/workspaces/7/sidebar', { status: 200, body: { channels } })
+    .on('GET /api/workspaces/7/sidebar', { status: 200, body: { channels, dms: [], users: {} } })
     .on(`GET ${POSTS}`, page(posts))
     .on('GET /api/conversations/71/posts', page([]))
 }

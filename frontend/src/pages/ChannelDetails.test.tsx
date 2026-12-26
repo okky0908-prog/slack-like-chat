@@ -80,6 +80,8 @@ function signedIn(workspace: unknown = DEV, initial = [GENERAL, DESIGN, SECRET, 
     .on('GET /api/workspaces/7/sidebar', () => ({
       status: 200,
       body: {
+        dms: [],
+        users: {},
         channels: channels
           .filter((c) => c.joined)
           .map((c) => ({
@@ -376,7 +378,7 @@ describe('D-03 チャンネルの詳細：設定', () => {
     await user.click(dialog.getByRole('button', { name: 'プライベートにする' }))
     // 一覧は先に新しくなり、サイドバーの読み直しは止めておく（refreshChannels は両方を待つ）
     let release = () => {}
-    const sidebarAfter: FakeResponse = { status: 200, body: { channels: [] } }
+    const sidebarAfter: FakeResponse = { status: 200, body: { channels: [], dms: [], users: {} } }
     api.on(
       'GET /api/workspaces/7/sidebar',
       () => new Promise<FakeResponse>((resolve) => (release = () => resolve(sidebarAfter))),

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { ChannelDetailsDialog } from '../components/ChannelDetailsDialog'
@@ -17,23 +17,20 @@ import {
 import { CHANNEL_GONE_MESSAGE, errorMessage } from '../lib/messages'
 import { useMe } from '../lib/auth'
 import {
-  pickChannel,
+  pickConversation,
   rememberChannel,
   rememberedChannel,
   rememberWorkspace,
 } from '../lib/lastWorkspace'
+import { useScreenHeading } from '../lib/screenHeading'
+import { findWorkspace } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './WorkspacePages.module.css'
 
-function findWorkspace(workspaces: Workspace[], id: string | undefined) {
-  return workspaces.find((w) => String(w.id) === id)
-}
-
 /**
- * `/w/:workspaceId`（docs/screens.md 2.1）。このブラウザで最後に開いていたチャンネルへ移る（AC-F13-1）。
- * 覚えていなければ、すぐに `#general` へ移る。覚えていれば、サイドバー（参加しているチャンネル）を読んで、
- * まだ参加していればそこへ、抜けた・消えた・読めなかったときは `#general` へ移る。参加していなければ S-90。
- * DM は、DM を作る段階2 で足す
+ * `/w/:workspaceId`（docs/screens.md 2.1）。このブラウザで最後に開いていたチャンネル・DM へ移る（AC-F13-1）。
+ * 覚えていなければ、すぐに `#general` へ移る。覚えていれば、サイドバー（参加しているチャンネルと、投稿のある DM）を読んで、
+ * まだ参加していればそこへ、抜けた・消えた・読めなかったときは `#general` へ移る。参加していなければ S-90
  */
 export function WorkspaceIndexPage() {
   const { workspaceId } = useParams()
@@ -61,9 +58,9 @@ function OpenLastChannel({ workspace }: { workspace: Workspace }) {
   }
   const target =
     check && me && sidebar.data
-      ? pickChannel(me.id, workspace, sidebar.data.channels)
-      : workspace.generalChannelId
-  return <Navigate to={`/w/${workspace.id}/c/${target}`} replace />
+      ? pickConversation(me.id, workspace, sidebar.data)
+      : `/w/${workspace.id}/c/${workspace.generalChannelId}`
+  return <Navigate to={target} replace />
 }
 
 /** 開くチャンネルの、見出しに要るところ */
@@ -71,25 +68,6 @@ interface OpenChannel {
   conversationId: number
   name: string
   isPrivate: boolean
-}
-
-/**
- * タブの題名を変え、画面（チャンネル）が変わったら見出しへフォーカスを移す（docs/screens.md 3.6）。
- * 名前の変更・公開の切替で題名だけが変わったときは、フォーカスを動かさない（D-03 を開いたまま変えるため）
- */
-function useScreenHeading(title: string, conversationId: number) {
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    document.title = title
-  }, [title])
-  const focused = useRef<number | null>(null)
-  useEffect(() => {
-    if (focused.current !== conversationId) {
-      focused.current = conversationId
-      heading.current?.focus()
-    }
-  }, [conversationId])
-  return heading
 }
 
 /**
@@ -157,7 +135,8 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
       <ConversationView
         key={channel.conversationId}
         conversationId={channel.conversationId}
-        label={label}
+        workspaceId={workspace.id}
+        intro={`${label} の始まりです`}
         isOwner={workspace.role === 'owner'}
         heading={heading}
       />
@@ -231,7 +210,7 @@ function OtherChannel({
   const channels = useChannels(workspace.id)
   if (channels.data === undefined) {
     return (
-      <WorkspaceLayout workspace={workspace} workspaces={workspaces} channelId={channelId}>
+      <WorkspaceLayout workspace={workspace} workspaces={workspaces} conversationId={channelId}>
         <div className={styles.body}>
           {channels.isError ? (
             <>
@@ -256,7 +235,7 @@ function OtherChannel({
     return <NotFoundPage />
   }
   return (
-    <WorkspaceLayout workspace={workspace} workspaces={workspaces} channelId={channelId}>
+    <WorkspaceLayout workspace={workspace} workspaces={workspaces} conversationId={channelId}>
       {channel.joined ? (
         <ChannelScreen workspace={workspace} channel={channel} />
       ) : (
@@ -286,7 +265,7 @@ export function ChannelPage() {
           )
         }
         return (
-          <WorkspaceLayout workspace={workspace} workspaces={workspaces} channelId={id}>
+          <WorkspaceLayout workspace={workspace} workspaces={workspaces} conversationId={id}>
             <ChannelScreen
               workspace={workspace}
               channel={{ conversationId: id, name: 'general', isPrivate: false }}

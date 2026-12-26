@@ -30,8 +30,8 @@ export function pickWorkspace(userId: number, workspaces: Workspace[]): Workspac
 }
 
 /*
- * ワークスペースごとに、そのブラウザで最後に開いていたチャンネル（AC-F13-1。`/w/:id` で開く）。
- * 覚えるのは、参加して開いたチャンネルだけ（参加していないパブリックを見ただけでは覚えない）
+ * ワークスペースごとに、そのブラウザで最後に開いていたチャンネル・DM（AC-F13-1。`/w/:id` で開く）。
+ * どちらも会話の ID で覚える。チャンネルは、参加して開いたものだけ（参加していないパブリックを見ただけでは覚えない）
  */
 
 const channelKey = (userId: number, workspaceId: number) =>
@@ -55,14 +55,17 @@ export function rememberedChannel(userId: number, workspaceId: number): number |
   }
 }
 
-/** 覚えているチャンネルが、参加しているもの（サイドバー）にあればそれ。なければ #general */
-export function pickChannel(
+/** `/w/:id` で開く道。覚えている会話が、サイドバー（参加しているチャンネルと DM）にあればそれ。なければ #general */
+export function pickConversation(
   userId: number,
   workspace: Workspace,
-  joined: { conversationId: number }[],
-): number {
+  sidebar: { channels: { conversationId: number }[]; dms: { conversationId: number }[] },
+): string {
   const last = rememberedChannel(userId, workspace.id)
-  return joined.some((c) => c.conversationId === last)
-    ? (last as number)
-    : workspace.generalChannelId
+  const isLast = (c: { conversationId: number }) => c.conversationId === last
+  if (sidebar.dms.some(isLast)) {
+    return `/w/${workspace.id}/d/${last}`
+  }
+  const channel = sidebar.channels.some(isLast) ? last : workspace.generalChannelId
+  return `/w/${workspace.id}/c/${channel}`
 }
