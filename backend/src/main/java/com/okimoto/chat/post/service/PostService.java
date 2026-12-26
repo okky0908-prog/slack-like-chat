@@ -6,6 +6,7 @@ import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRules;
 import com.okimoto.chat.post.repository.PostRepository;
+import com.okimoto.chat.post.repository.PostRepository.Change;
 import com.okimoto.chat.post.repository.PostRepository.Creation;
 import com.okimoto.chat.post.repository.PostRepository.Outcome;
 import com.okimoto.chat.post.repository.PostRepository.Page;
@@ -23,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** 投稿と、投稿の一覧（docs/api.md 2.4、docs/features.md F-30・F-39） */
+/** 投稿・編集・削除と、投稿の一覧（docs/api.md 2.4、docs/features.md F-30・F-32・F-39・F-41） */
 @Service
 public class PostService {
 
@@ -79,20 +80,64 @@ public class PostService {
     Map<Long, UserSummary> users = users(List.of(post));
     boolean isNew = result.outcome() == Outcome.CREATED;
     if (isNew) {
-      events.publishToConversation(
-          conversationId,
-          "post.changed",
-          Map.of(
-              "conversationId",
-              conversationId,
-              "changeSeq",
-              post.changeSeq(),
-              "post",
-              post,
-              "users",
-              users));
+      publish(post, users);
     }
     return new Created(isNew, post, users);
+  }
+
+  /** 編集・削除のあとの投稿と、投稿に出てくる人 */
+  public record Changed(Post post, Map<Long, UserSummary> users) {}
+
+  /**
+   * 自分の投稿の本文を変え、確定したあとに参加者へ知らせる（F-32）。本文が同じなら、何も変えず、知らせもしない
+   *
+   * @throws ApiException 本文が決まりの外（400）。他人の投稿（403）。ない・見られない・消えた投稿（404）
+   */
+  public Changed edit(long postId, long userId, @Nullable String body) {
+    List<FieldError> errors = PostRules.bodyErrors(body);
+    if (!errors.isEmpty()) {
+      throw ApiException.validation(errors);
+    }
+    return changed(posts.edit(postId, userId, Objects.requireNonNull(body)));
+  }
+
+  /**
+   * 投稿を消し、確定したあとに参加者へ知らせる。使えるのは、書いた人と、チャンネルに参加しているオーナー（F-32・F-41）
+   *
+   * @throws ApiException 消してよい人でない（403）。ない・見られない・消えた投稿（404）
+   */
+  public Changed delete(long postId, long userId) {
+    return changed(posts.delete(postId, userId));
+  }
+
+  private Changed changed(Change result) {
+    if (result.outcome() == Outcome.NOT_FOUND) {
+      throw notFound();
+    }
+    if (result.outcome() == Outcome.FORBIDDEN) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
+    }
+    Post post = Objects.requireNonNull(result.post());
+    Map<Long, UserSummary> users = users(List.of(post));
+    if (result.outcome() == Outcome.CHANGED) {
+      publish(post, users);
+    }
+    return new Changed(post, users);
+  }
+
+  private void publish(Post post, Map<Long, UserSummary> users) {
+    events.publishToConversation(
+        post.conversationId(),
+        "post.changed",
+        Map.of(
+            "conversationId",
+            post.conversationId(),
+            "changeSeq",
+            post.changeSeq(),
+            "post",
+            post,
+            "users",
+            users));
   }
 
   /** 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page} と同じ */

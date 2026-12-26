@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Me } from '../lib/api/client'
+import type { Me, Post, Users } from '../lib/api/client'
 import { formatDay } from '../lib/datetime'
 import type { UnsentPost } from '../lib/outbox'
 import type { PostWindow } from '../lib/realtime/posts'
+import { PostEditor } from './PostEditor'
 import { PostItem } from './PostItem'
 import styles from './PostList.module.css'
 
@@ -23,6 +24,12 @@ interface Props {
   onLoadBefore: () => void
   onResend: (clientPostId: string) => void
   onCancel: (clientPostId: string) => void
+  /** オーナーか。他人の投稿も消せる（F-41） */
+  isOwner: boolean
+  onEdited: (result: { post: Post; users: Users }) => void
+  /** 編集をやめたとき、投稿がもう一覧になかった */
+  onEditorGone: () => void
+  onDelete: (post: Post) => void
 }
 
 /**
@@ -40,18 +47,39 @@ export function PostList({
   onLoadBefore,
   onResend,
   onCancel,
+  isOwner,
+  onEdited,
+  onEditorGone,
+  onDelete,
 }: Props) {
   const { posts, users, hasBefore } = window
+  /** 編集を始めたときの投稿。途中で消えても、書いたものを失わないように、元の場所に欄を残す（AC-F32-5） */
+  const [editing, setEditing] = useState<Post[]>([])
+  const isListed = (id: number) => posts.some((p) => p.id === id)
+  const shown = [...posts, ...editing.filter((p) => !isListed(p.id))].sort((a, b) => a.seq - b.seq)
+  const closeEditor = (id: number) => {
+    setEditing((current) => current.filter((p) => p.id !== id))
+    if (!isListed(id)) {
+      onEditorGone()
+    }
+  }
   const list = useRef<HTMLDivElement>(null)
   /** 下まで見ているか */
   const following = useRef(true)
-  /** 前に描いたときの、一番上の投稿とその位置。描いたあとにずれた分を、スクロールで戻す */
+  /** 見えている中で一番上の投稿と、その位置。描いたあとにずれた分を、スクロールで戻す */
   const anchor = useRef<{ id: number; top: number } | null>(null)
   const lastSeq = posts.at(-1)?.seq ?? 0
   const seenSeq = useRef(lastSeq)
   const seenSends = useRef(sends)
   const [hasNew, setHasNew] = useState(false)
 
+  const rememberAnchor = () => {
+    const { scrollTop } = list.current!
+    const articles = [...list.current!.querySelectorAll<HTMLElement>('[data-post-id]')]
+    const first = articles.find((e) => e.offsetTop + e.offsetHeight > scrollTop)
+    anchor.current =
+      first === undefined ? null : { id: Number(first.dataset.postId), top: first.offsetTop }
+  }
   const position = (id: number) =>
     list.current!.querySelector<HTMLElement>(`[data-post-id="${id}"]`)?.offsetTop
   const toBottom = () => {
@@ -75,8 +103,7 @@ export function PostList({
         element.scrollTop += top - anchor.current.top
       }
     }
-    const first = posts.at(0)
-    anchor.current = first === undefined ? null : { id: first.id, top: position(first.id) ?? 0 }
+    rememberAnchor()
   })
 
   useEffect(() => {
@@ -118,12 +145,13 @@ export function PostList({
     if (following.current) {
       setHasNew(false)
     }
+    rememberAnchor()
     if (element.scrollTop < NEAR_TOP && hasBefore && !beforeFailed) {
       onLoadBefore()
     }
   }
 
-  const days = [...posts.map((p) => p.createdAt), ...unsent.map((u) => u.submittedAt)].map((iso) =>
+  const days = [...shown.map((p) => p.createdAt), ...unsent.map((u) => u.submittedAt)].map((iso) =>
     formatDay(iso),
   )
   const dayLine = (index: number) =>
@@ -171,20 +199,38 @@ export function PostList({
             )}
           </div>
         )}
-        {posts.map((post, i) => (
-          <Fragment key={post.id}>
-            {dayLine(i)}
-            <PostItem
-              postId={post.id}
-              author={users[post.authorId]}
-              createdAt={post.createdAt}
-              body={post.deletedAt === null ? post.body : null}
-            />
-          </Fragment>
-        ))}
+        {shown.map((post, i) => {
+          const started = editing.find((p) => p.id === post.id)
+          const isMine = post.authorId === me.id
+          const exists = post.deletedAt === null
+          return (
+            <Fragment key={post.id}>
+              {dayLine(i)}
+              <PostItem
+                postId={post.id}
+                author={users[post.authorId]}
+                createdAt={post.createdAt}
+                body={exists ? post.body : null}
+                edited={exists && post.editedAt !== null}
+                editor={
+                  started && (
+                    <PostEditor
+                      postId={post.id}
+                      body={started.body ?? ''}
+                      onSaved={onEdited}
+                      onClose={() => closeEditor(post.id)}
+                    />
+                  )
+                }
+                onEdit={exists && isMine ? () => setEditing((now) => [...now, post]) : undefined}
+                onDelete={exists && (isMine || isOwner) ? () => onDelete(post) : undefined}
+              />
+            </Fragment>
+          )
+        })}
         {unsent.map((item, i) => (
           <Fragment key={item.clientPostId}>
-            {dayLine(posts.length + i)}
+            {dayLine(shown.length + i)}
             <PostItem
               author={me}
               createdAt={item.submittedAt}

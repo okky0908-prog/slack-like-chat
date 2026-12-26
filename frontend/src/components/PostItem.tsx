@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { formatFullDateTime, formatTime } from '../lib/datetime'
 import { Avatar } from './Avatar'
 import styles from './PostItem.module.css'
@@ -10,6 +11,12 @@ interface Props {
   createdAt: string
   /** 消えた投稿なら null */
   body: string | null
+  edited?: boolean
+  /** 編集の欄。編集していなければ null */
+  editor?: ReactNode
+  /** 使えない操作は渡さない（docs/screens.md 3.2 の表） */
+  onEdit?: () => void
+  onDelete?: () => void
   sending?: boolean
   failed?: false | { onResend: () => void; onCancel: () => void }
 }
@@ -20,9 +27,23 @@ export function PostItem({
   author,
   createdAt,
   body,
+  edited = false,
+  editor = null,
+  onEdit,
+  onDelete,
   sending = false,
   failed = false,
 }: Props) {
+  const isEditing = editor !== null
+  const actions = useRef<HTMLDivElement>(null)
+  const wasEditing = useRef(isEditing)
+  // 編集を終えたら、編集のボタンへ戻す。保存を待つ間にほかの場所へ移っていたら、動かさない
+  useEffect(() => {
+    if (wasEditing.current && !isEditing && document.activeElement === document.body) {
+      actions.current?.querySelector<HTMLElement>('[data-edit]')?.focus()
+    }
+    wasEditing.current = isEditing
+  }, [isEditing])
   return (
     <article className={styles.post} data-post-id={postId}>
       <Avatar displayName={author.displayName} avatarUrl={author.avatarUrl} />
@@ -32,9 +53,12 @@ export function PostItem({
           <time dateTime={createdAt} title={formatFullDateTime(createdAt)}>
             {formatTime(createdAt)}
           </time>
-          {sending && <span className={styles.sending}>送信中…</span>}
+          {edited && <span className={styles.note}>（編集済み）</span>}
+          {sending && <span className={styles.note}>送信中…</span>}
         </div>
-        {body === null ? (
+        {isEditing ? (
+          editor
+        ) : body === null ? (
           <p className={styles.deleted}>この投稿は削除されました</p>
         ) : (
           <p
@@ -56,6 +80,50 @@ export function PostItem({
           </div>
         )}
       </div>
+      {!isEditing && (onEdit || onDelete) && (
+        <PostActions rootRef={actions} onEdit={onEdit} onDelete={onDelete} />
+      )}
     </article>
+  )
+}
+
+/**
+ * 投稿の操作（docs/screens.md 3.2）。マウスを合わせたとき・キーボードで選んだときに出す。
+ * マウスを使わない端末では「…」をいつも出し、押すと開く。どちらを出すかは CSS で決める
+ */
+function PostActions({
+  rootRef,
+  onEdit,
+  onDelete,
+}: {
+  rootRef: RefObject<HTMLDivElement | null>
+  onEdit?: () => void
+  onDelete?: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div ref={rootRef} className={styles.actions} data-open={open}>
+      <span className={styles.buttons}>
+        {onEdit && (
+          <button type="button" data-edit onClick={onEdit}>
+            編集
+          </button>
+        )}
+        {onDelete && (
+          <button type="button" onClick={onDelete}>
+            削除
+          </button>
+        )}
+      </span>
+      <button
+        type="button"
+        className={styles.moreButton}
+        aria-label="投稿の操作"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        …
+      </button>
+    </div>
   )
 }

@@ -96,4 +96,34 @@ class PostDeliveryTest {
       assertThat(data.get("users")).isEqualTo(response.get("users"));
     }
   }
+
+  @Test
+  void AC_F32_1_AC_F32_2_編集と削除も別のサーバーに届き_消えた投稿の本文は含まない() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long general = workspace.get("generalChannelId").asLong();
+    TestWorkspaces.join(owner, workspace.get("id").asLong(), member);
+    String path =
+        "/api/posts/" + post(owner, general, "before-edit").get("post").get("id").asLong();
+    try (StompTestClient other = connect(member, servers.second())) {
+
+      JsonNode edited = owner.patch(path, Map.of("body", "after-edit")).json();
+      other.awaitMessage("after-edit");
+      JsonNode deleted = owner.delete(path).json();
+      other.awaitMessage("\"changeSeq\":3");
+
+      List<JsonNode> events =
+          other.messages().stream()
+              .filter(m -> m.contains("post.changed"))
+              .map(m -> JSON.readTree(m).get("data"))
+              .toList();
+      assertThat(events).hasSize(2);
+      assertThat(events.get(0).get("changeSeq").asLong()).isEqualTo(2);
+      assertThat(events.get(0).get("post")).isEqualTo(edited.get("post"));
+      assertThat(events.get(1).get("changeSeq").asLong()).isEqualTo(3);
+      assertThat(events.get(1).get("post")).isEqualTo(deleted.get("post"));
+      assertThat(events.get(1).toString()).doesNotContain("after-edit");
+    }
+  }
 }

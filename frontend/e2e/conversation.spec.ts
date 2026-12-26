@@ -163,3 +163,99 @@ test('AC-F30-4 送信に失敗した投稿は残って送り直せ_サーバー�
   await page.reload()
   await expect(bodies(page)).toHaveText(['届いたかな'])
 })
+
+/** 今のワークスペースに参加した、別の人の画面 */
+async function openAsGuest(page: Page, guest: Page) {
+  await openWorkspaceSettings(page)
+  const section = page.getByRole('region', { name: '招待リンク' })
+  await section.getByRole('button', { name: '発行する' }).click()
+  const link = new URL(await section.getByLabel('招待リンク').inputValue()).pathname
+  await page.goto('/')
+  await signUp(guest)
+  await guest.goto(link)
+  await guest.getByRole('button', { name: '参加する' }).click()
+  await expect(input(guest)).toBeVisible()
+}
+
+const post = (page: Page, text: string) => log(page).getByRole('article').filter({ hasText: text })
+
+async function deletePost(page: Page, text: string) {
+  await post(page, text).hover()
+  await post(page, text).getByRole('button', { name: '削除' }).click()
+  await page
+    .getByRole('dialog', { name: '投稿を削除' })
+    .getByRole('button', { name: '削除する' })
+    .click()
+}
+
+test('AC-F32-1 AC-F32-2 AC-F41-1 編集と削除は相手の画面に再読み込みなしで届き_上を読んでいる位置は動かない', async ({
+  page,
+  browser,
+}) => {
+  await createWorkspace(page)
+  await seed(page, 60)
+  const context = await browser.newContext()
+  try {
+    const guest = await context.newPage()
+    await openAsGuest(page, guest)
+    await expect(bodies(guest).last()).toHaveText('60番')
+
+    // 編集：マウスを合わせると操作が出る。長くして、下の投稿をずらす
+    await post(page, '55番').hover()
+    await post(page, '55番').getByRole('button', { name: '編集' }).click()
+    const editor = page.getByRole('textbox', { name: 'メッセージを編集' })
+    await expect(editor).toBeFocused()
+    // 枠は外側の箱だけで示す（全体の :focus-visible の枠と二重にしない）
+    await expect(editor).toHaveCSS('outline-style', 'none')
+    await expectAccessibleScreen(page)
+    await editor.fill('55番を直した\n2行目')
+    await editor.press('Enter')
+    await expect(post(guest, '55番を直した')).toContainText('（編集済み）')
+    await expect(post(page, '55番を直した')).toContainText('（編集済み）')
+    await expect.poll(() => fromBottom(guest)).toBeLessThanOrEqual(1)
+
+    // オーナーでない人には、他人の投稿の操作を出さない
+    await expect(post(guest, '60番').getByRole('button')).toHaveCount(0)
+
+    // 削除：相手が途中を読んでいるとき、それより上の投稿が消えても、見ている位置は動かない
+    await log(guest).evaluate((e) => (e.scrollTop = e.scrollHeight - e.clientHeight - 200))
+    const reading = post(guest, '59番')
+    const before = (await reading.boundingBox())!.y
+    await log(page).evaluate((e) => (e.scrollTop = 600))
+    await deletePost(page, '20番')
+    await expect(post(guest, '20番')).toHaveCount(0)
+    await expect(post(page, '20番')).toHaveCount(0)
+    expect(Math.abs((await reading.boundingBox())!.y - before)).toBeLessThanOrEqual(1)
+
+    // オーナーは、他人の投稿も消せる
+    await input(guest).fill('不適切な投稿')
+    await input(guest).press('Enter')
+    await expect(post(page, '不適切な投稿')).toHaveCount(1)
+    await post(page, '不適切な投稿').scrollIntoViewIfNeeded()
+    await expect(post(page, '不適切な投稿').getByRole('button', { name: '編集' })).toHaveCount(0)
+    await deletePost(page, '不適切な投稿')
+    await expect(post(guest, '不適切な投稿')).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test.describe('マウスのない端末', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 700 } })
+
+  test('AC-F32-1 「…」から編集できる', async ({ page }) => {
+    await createWorkspace(page)
+    await seed(page, 1)
+    await expect(bodies(page)).toHaveText(['1番'])
+    const edit = page.getByRole('button', { name: '編集' })
+    await expect(edit).toBeHidden()
+
+    await page.getByRole('button', { name: '投稿の操作' }).tap()
+    await expectAccessibleScreen(page)
+    await edit.tap()
+    await page.getByRole('textbox', { name: 'メッセージを編集' }).fill('直した')
+    await page.getByRole('button', { name: '保存' }).tap()
+
+    await expect(bodies(page)).toHaveText(['直した'])
+  })
+})

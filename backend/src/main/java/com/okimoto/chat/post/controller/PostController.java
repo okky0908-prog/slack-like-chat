@@ -5,6 +5,7 @@ import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRange.From;
 import com.okimoto.chat.post.service.PostService;
+import com.okimoto.chat.post.service.PostService.Changed;
 import com.okimoto.chat.post.service.PostService.Created;
 import com.okimoto.chat.post.service.PostService.PostList;
 import com.okimoto.chat.profile.calc.UserSummary;
@@ -16,14 +17,16 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 投稿と、投稿の一覧（docs/api.md 2.4） */
+/** 投稿・編集・削除と、投稿の一覧（docs/api.md 2.4） */
 @RestController
 public class PostController {
 
@@ -72,12 +75,32 @@ public class PostController {
         .body(new PostResponse(created.post(), created.users()));
   }
 
+  /** 自分の投稿の本文を変える */
+  @PatchMapping("/api/posts/{postId}")
+  PostResponse edit(
+      @PathVariable long postId, @RequestBody EditedPost body, Authentication authentication) {
+    return response(posts.edit(postId, userId(authentication), body.body()));
+  }
+
+  /** 投稿を消す。切れている間も自分の画面から消せるように、消えたあとの投稿を返す */
+  @DeleteMapping("/api/posts/{postId}")
+  PostResponse delete(@PathVariable long postId, Authentication authentication) {
+    return response(posts.delete(postId, userId(authentication)));
+  }
+
+  private static PostResponse response(Changed changed) {
+    return new PostResponse(changed.post(), changed.users());
+  }
+
   private static long userId(Authentication authentication) {
     return Long.parseLong(authentication.getName());
   }
 
   /** 投稿するときに送るもの */
   record NewPost(@Nullable UUID clientPostId, @Nullable String body) {}
+
+  /** 編集するときに送るもの */
+  record EditedPost(@Nullable String body) {}
 
   record PostResponse(Post post, Map<Long, UserSummary> users) {}
 }

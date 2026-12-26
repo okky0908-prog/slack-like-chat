@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.repository.PostRepository;
+import com.okimoto.chat.post.repository.PostRepository.Change;
 import com.okimoto.chat.post.repository.PostRepository.Creation;
 import com.okimoto.chat.post.repository.PostRepository.Outcome;
 import com.okimoto.chat.profile.calc.Profile;
@@ -107,5 +109,33 @@ class PostServiceTest {
         .isInstanceOfSatisfying(
             ApiException.class, e -> assertThat(e.code()).isEqualTo("VALIDATION_ERROR"));
     verifyNoInteractions(posts, events);
+  }
+
+  @Test
+  void AC_F32_1_編集が確定してから知らせ_本文が同じで変わらなければ知らせない() {
+    when(posts.edit(120, 7, "直した")).thenReturn(new Change(Outcome.CHANGED, POST));
+    when(posts.edit(120, 7, "同じ")).thenReturn(new Change(Outcome.UNCHANGED, POST));
+
+    assertThat(service.edit(120, 7, "同じ").post()).isEqualTo(POST);
+    verifyNoInteractions(events);
+
+    assertThat(service.edit(120, 7, "直した").post()).isEqualTo(POST);
+    var order = inOrder(posts, events);
+    order.verify(posts).edit(120, 7, "直した");
+    order.verify(events).publishToConversation(eq(3L), eq("post.changed"), any());
+  }
+
+  @Test
+  void AC_F32_4_断られた編集と削除は_理由を返し_知らせない() {
+    when(posts.edit(120, 8, "直した")).thenReturn(new Change(Outcome.FORBIDDEN, null));
+    when(posts.delete(120, 8)).thenReturn(new Change(Outcome.NOT_FOUND, null));
+
+    assertThatThrownBy(() -> service.edit(120, 8, "直した"))
+        .isInstanceOfSatisfying(
+            ApiException.class, e -> assertThat(e.code()).isEqualTo("FORBIDDEN"));
+    assertThatThrownBy(() -> service.delete(120, 8))
+        .isInstanceOfSatisfying(
+            ApiException.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
+    verifyNoInteractions(events);
   }
 }
