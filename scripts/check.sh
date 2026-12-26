@@ -1,5 +1,6 @@
 #!/bin/bash
 # PR を出す前の確認をまとめて流す（CLAUDE.md 1章）。main から変えた側だけを、並行で流す。
+# 両方に関わるファイル（compose.yaml・CI の設定など）を変えたときは、両方を流す。文書だけなら、どちらも流さない
 #   scripts/check.sh            変えた側だけ
 #   scripts/check.sh all        両方
 #   scripts/check.sh frontend   画面だけ（backend ならサーバーだけ）
@@ -21,6 +22,10 @@ case "$target" in
     exit 2
     ;;
 esac
+# backend/・frontend/・db/・scripts/ と文書のほかは、どちらに響くか分からないので両方とみなす
+if grep -vE '^((backend|frontend|db|scripts|docs|mockup)/|[^/]*\.md$|\.github/[^/]*\.md$|$)' <<<"$files" | grep -q .; then
+  files=$'backend/\nfrontend/'
+fi
 changed() { grep -q "^$1/" <<<"$files"; }
 
 logs=$(mktemp -d)
@@ -45,6 +50,10 @@ if changed frontend; then
   run "画面の Lint" frontend npm run --silent lint
   run "画面の型とビルド" frontend npm run --silent build
   run "画面のテスト" frontend npm run --silent test:coverage
+fi
+
+if ! changed backend && ! changed db && ! changed frontend; then
+  echo "－ サーバーと画面は変えていないので、流していない"
 fi
 
 failed=0
