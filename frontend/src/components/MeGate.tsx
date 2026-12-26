@@ -3,6 +3,7 @@ import { useMe, useSignOutReason } from '../lib/auth'
 import { errorMessage } from '../lib/messages'
 import { safeNext, withNext } from '../lib/nextPath'
 import styles from './AuthLayout.module.css'
+import { RealtimeConnection } from './RealtimeConnection'
 
 /** 自分の情報を読んでいる間と、読めなかったとき。読めなければ、もう一度試せる */
 function Pending() {
@@ -29,7 +30,7 @@ function Pending() {
 /**
  * ログインが要る画面の守り（docs/screens.md 2.1）。ログインしていなければ、今の画面を戻り先に覚えて S-01 へ移る。
  * 使っている途中でログインが切れたとき（lib/auth の useSignOutOnUnauthorized）も、ここで S-01 へ移る（AC-F02-4）。
- * 自分でログアウトした・退会したときは、戻り先を付けない
+ * 自分でログアウトした・退会したときは、戻り先を付けない。ログインしている間だけ、WebSocket をつなぐ
  */
 export function RequireAuth() {
   const me = useMe()
@@ -47,7 +48,13 @@ export function RequireAuth() {
       />
     )
   }
-  return <Outlet />
+  // 別の人に替わったら、つなぎ直す
+  return (
+    <>
+      <RealtimeConnection key={me.data.id} />
+      <Outlet />
+    </>
+  )
 }
 
 /** ログインしていない人だけの画面（S-01・S-02）。ログイン済みなら、戻り先（なければトップ）へ移る */

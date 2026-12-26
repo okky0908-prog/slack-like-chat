@@ -3,10 +3,15 @@
 // - テストのたびに、描画した部品を片付ける（前のテストの部品が画面に残らないように）
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
+import { stompClients } from './fakeStomp'
+
+// 本物の WebSocket につながない（docs/test-plan.md 8章）
+vi.mock('@stomp/stompjs', () => import('./fakeStomp'))
 
 afterEach(() => {
   cleanup()
+  stompClients.length = 0
 })
 
 // jsdom は <dialog> の showModal・close を持たないので、開く・閉じるだけの代わりを置く。

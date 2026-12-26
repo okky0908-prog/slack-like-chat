@@ -3,8 +3,11 @@ import { ApiError, getSidebar, hasErrorCode, listChannels, type Channel } from '
 import { fold } from './members'
 import { CHANNEL_NAME_TAKEN_MESSAGE, fieldErrorMessage } from './messages'
 
+/** すべてのワークスペースのサイドバー。取りこぼしを確かめるときに、まとめて読み直す */
+export const SIDEBAR_KEY = ['sidebar'] as const
+
 export function sidebarKey(workspaceId: number) {
-  return ['sidebar', workspaceId] as const
+  return [...SIDEBAR_KEY, workspaceId] as const
 }
 
 export function channelsKey(workspaceId: number) {
