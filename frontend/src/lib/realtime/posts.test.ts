@@ -232,6 +232,24 @@ describe('一部だけを出しているとき', () => {
   })
 })
 
+test('人の表示は_画面・差分・途中で届いた知らせの順に_新しいもので上書きする', () => {
+  const named = (displayName: string) => ({ displayName, avatarUrl: null, deleted: false })
+  const window = shown({ users: { '7': named('画面'), '8': named('画面'), '9': named('画面') } })
+  const during = receiveChange(window, { ...change(post(8)), users: { '8': named('途中') } }).window
+
+  const done = finishCatchUp(during, {
+    posts: [post(6), post(7), post(8)],
+    users: { '7': named('差分'), '8': named('差分') },
+    lastSeq: 8,
+  })
+
+  expect(done.window.users).toEqual({
+    '7': named('差分'),
+    '8': named('途中'),
+    '9': named('画面'),
+  })
+})
+
 test('一緒に届いた人の表示を_重ねる', () => {
   const alice = { displayName: 'アリス', avatarUrl: null, deleted: false }
   const bob = { displayName: 'ボブ', avatarUrl: null, deleted: false }

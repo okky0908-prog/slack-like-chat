@@ -24,7 +24,7 @@ export interface PostWindow {
   hasBefore: boolean
   hasAfter: boolean
   /** 差分を取っている間に届いた、反映済みより先の変更。取っていなければ null */
-  catchUp: Post[] | null
+  catchUp: PostChanged[] | null
 }
 
 /** 差分（`GET /api/conversations/{c}/changes?since=`） */
@@ -83,12 +83,12 @@ export function receiveChange(current: PostWindow, change: PostChanged): SyncRes
     return { window, fetchSince: null }
   }
   if (window.catchUp !== null) {
-    return { window: { ...window, catchUp: [...window.catchUp, post] }, fetchSince: null }
+    return { window: { ...window, catchUp: [...window.catchUp, change] }, fetchSince: null }
   }
   if (changeSeq === window.appliedSeq + 1) {
     return { window: { ...window, appliedSeq: changeSeq }, fetchSince: null }
   }
-  return { window: { ...window, catchUp: [post] }, fetchSince: window.appliedSeq }
+  return { window: { ...window, catchUp: [change] }, fetchSince: window.appliedSeq }
 }
 
 /**
@@ -98,19 +98,25 @@ export function receiveChange(current: PostWindow, change: PostChanged): SyncRes
 export function finishCatchUp(current: PostWindow, changes: Changes): SyncResult {
   const received = (current.catchUp ?? []).toSorted((a, b) => a.changeSeq - b.changeSeq)
   // 途中で届いた変更を、差分のあとにもう一度重ねる。差分のほうが古いと、途中で消えた投稿を足してしまうため
-  const window = [...changes.posts, ...received].reduce(applyPost, current)
+  const window = [...changes.posts, ...received.map((change) => change.post)].reduce(
+    applyPost,
+    current,
+  )
 
   let appliedSeq = Math.max(current.appliedSeq, changes.lastSeq)
-  for (const post of received) {
-    if (post.changeSeq === appliedSeq + 1) {
-      appliedSeq = post.changeSeq
+  // 人の表示も、画面・差分・途中で届いた知らせの順に、新しいもので上書きする
+  let users = { ...current.users, ...changes.users }
+  for (const change of received) {
+    users = { ...users, ...change.users }
+    if (change.changeSeq === appliedSeq + 1) {
+      appliedSeq = change.changeSeq
     }
   }
-  const ahead = received.filter((post) => post.changeSeq > appliedSeq)
+  const ahead = received.filter((change) => change.changeSeq > appliedSeq)
   return {
     window: {
       ...window,
-      users: { ...changes.users, ...current.users },
+      users,
       appliedSeq,
       catchUp: ahead.length > 0 ? ahead : null,
     },
