@@ -1,4 +1,5 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { sendPost, type Post, type Users } from './api/client'
 
 /** 投稿を送る操作の名前。ログアウトのときに、送れていない投稿を消すのにも使う（lib/auth） */
@@ -31,6 +32,8 @@ export function useOutbox(
 ) {
   const queryClient = useQueryClient()
   const mutationKey = [...SEND_POST_KEY, conversationId]
+  /** 応答が届いた自分の投稿の、一番新しい番号。1件ずつ送るので、送信中の投稿はこれより後になる */
+  const sentSeq = useRef(0)
   const { mutate } = useMutation({
     mutationKey,
     mutationFn: ({ clientPostId, body }: Outgoing) =>
@@ -41,15 +44,19 @@ export function useOutbox(
     networkMode: 'always',
     // 失敗した投稿を、時間がたっても消さない
     gcTime: Infinity,
-    onSuccess: onSent,
+    onSuccess: (result, { clientPostId }) => {
+      sentSeq.current = result.post.seq
+      onSent(result)
+      // 一覧に入ったので、送れた記録は消す
+      forget(clientPostId)
+    },
   })
   const records = useMutationState({
     filters: { mutationKey },
     select: ({ state }) => ({
       outgoing: state.variables as Outgoing,
       submittedAt: state.submittedAt,
-      status: state.status,
-      sentId: (state.data as { post: Post } | undefined)?.post.id,
+      failed: state.status === 'error',
     }),
   })
 
@@ -57,7 +64,6 @@ export function useOutbox(
     const cache = queryClient.getMutationCache()
     const mutation = cache.find({
       mutationKey,
-      status: 'error',
       predicate: (m) => (m.state.variables as Outgoing).clientPostId === clientPostId,
     })
     if (mutation) {
@@ -71,17 +77,14 @@ export function useOutbox(
    * 知らせには clientPostId がないので、送ったあとに増えた自分の投稿のうち、同じ本文のものを本人とみなす
    */
   function unsent(posts: Post[], me: number): UnsentPost[] {
-    const taken = new Set(records.map((r) => r.sentId))
-    return records.flatMap(({ outgoing, submittedAt, status }) => {
-      if (status === 'success') {
-        return []
-      }
+    const taken = new Set<number>()
+    return records.flatMap(({ outgoing, submittedAt, failed }) => {
       const arrived =
-        status === 'pending' &&
+        !failed &&
         posts.find(
           (p) =>
             p.authorId === me &&
-            p.seq > outgoing.afterSeq &&
+            p.seq > Math.max(outgoing.afterSeq, sentSeq.current) &&
             p.body === outgoing.body &&
             !taken.has(p.id),
         )
@@ -94,7 +97,7 @@ export function useOutbox(
           clientPostId: outgoing.clientPostId,
           body: outgoing.body,
           submittedAt: new Date(submittedAt).toISOString(),
-          failed: status === 'error',
+          failed,
         },
       ]
     })
@@ -104,10 +107,10 @@ export function useOutbox(
     unsent,
     send: (body: string, afterSeq: number) =>
       mutate({ clientPostId: crypto.randomUUID(), body, afterSeq }),
-    resend: (clientPostId: string, afterSeq: number) => {
+    resend: (clientPostId: string) => {
       const outgoing = forget(clientPostId)
       if (outgoing) {
-        mutate({ ...outgoing, afterSeq })
+        mutate(outgoing)
       }
     },
     cancel: (clientPostId: string) => void forget(clientPostId),

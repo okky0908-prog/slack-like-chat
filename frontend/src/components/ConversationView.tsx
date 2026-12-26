@@ -62,7 +62,7 @@ export function ConversationView({
           beforeFailed={state.beforeError !== null}
           onLoadBefore={conversation.loadBefore}
           onResend={(id) => {
-            outbox.resend(id, appliedSeq)
+            outbox.resend(id)
             setSends((n) => n + 1)
             focusInput()
           }}

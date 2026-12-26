@@ -385,6 +385,31 @@ describe('送信中と失敗', () => {
     expect(second).toEqual(first)
   })
 
+  test('AC-F30-4 応答だけが失われた投稿を送り直している間も_一覧の同じ投稿と二重に出さない', async () => {
+    const { api, user } = await open(server())
+    api.on(`POST ${POSTS}`, problem(503, 'UNAVAILABLE'))
+    await user.type(input(), 'はい{Enter}')
+    await screen.findByText('送信できませんでした')
+    arrives(post(1, { authorId: 1, body: 'はい' }))
+
+    holds(api)
+    await user.click(screen.getByRole('button', { name: '送り直す' }))
+
+    await waitFor(() => expect(sent(api)).toHaveLength(2))
+    expect(bodies()).toEqual(['はい'])
+  })
+
+  test('送れた投稿の記録は残さない（送るたびに増え続けないように）', async () => {
+    const { api, user, queryClient } = await open(server())
+    accepts(api, 1)
+
+    await user.type(input(), 'A{Enter}B{Enter}')
+
+    await waitFor(() => expect(sent(api)).toHaveLength(2))
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
+    expect(bodies()).toEqual(['A', 'B'])
+  })
+
   test('取り消すと_消える', async () => {
     const { api, user } = await open(server())
     api.on(`POST ${POSTS}`, problem(503, 'UNAVAILABLE'))
