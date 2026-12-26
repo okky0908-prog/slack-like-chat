@@ -138,7 +138,6 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 |---|---|---|---|
 | `GET /api/workspaces/{w}/channels` | パブリックの全部と、参加しているプライベート | メンバー | F-22 |
 | `POST /api/workspaces/{w}/channels` | 作る | オーナー | F-20 |
-| `GET /api/conversations/{c}` | 会話の情報。参加していないパブリックは、名前・説明・参加者の数だけ | メンバー（プライベートと DM は参加者） | F-22, F-31 |
 | `PATCH /api/channels/{c}` | 名前・説明の変更 | オーナー | F-25 |
 | `DELETE /api/channels/{c}` | 削除 | オーナー | F-21 |
 | `PUT /api/channels/{c}/visibility` | 公開・非公開の切替 | 参加しているオーナー | F-24 |
@@ -149,6 +148,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | `DELETE /api/channels/{c}/members/{u}` | 外す | 参加しているオーナー | F-27 |
 | `PUT /api/channels/{c}/mute` | ミュートの切替 | 参加者 | F-55 |
 | `POST /api/workspaces/{w}/dms` | 相手との DM を開く。なければ作る | メンバー | F-31 |
+| `GET /api/dms/{c}` | 1つの DM | 2人 | F-31 |
 
 オーナーが編集・削除できるのは、パブリックと、参加しているプライベート。
 
@@ -164,6 +164,10 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | 参加者の一覧 | なし | メンバー一覧（2.2）と同じ形と並び。`role` はワークスペースでの役割。参加していないパブリックは 403 |
 | 招待 | `{"userIds": [<人の ID>]}`（1人以上） | 204。既読の位置は、今の変更番号にする。参加済みの人は何もしない（同時に同じ人を招待しても1件）。ワークスペースのメンバーでない人が1人でもいれば 404 で、だれも入れない。パブリックへの招待は 403。だれも選ばなければ 400（`REQUIRED`）。101人以上（同じ人は1人と数える）は 400（`TOO_MANY`） |
 | 外す | なし | 204。自分は 403（退出を使う）。相手が参加していなければ 404。参加していないオーナーは 403。`#general` は 409 `GENERAL_CHANNEL` |
+| DM を開く | `{"userId"}`（相手） | 200 と `{"conversationId", "workspaceId", "partnerId", "partnerLeft", "users"}`。もうあれば、それを返す。自分は 403、相手がメンバーでなければ 404、送らなければ 400（`REQUIRED`） |
+| 1つの DM | なし | 上と同じ形。`partnerLeft` は、相手がワークスペースにいないか（読めるが、投稿は 409 `DM_PARTNER_LEFT`）。2人のほかは 404 |
+
+チャンネルの情報は、一覧（`GET /api/workspaces/{w}/channels`）で足りるので、1つだけを返す API は作らない。
 
 権限の確かめ方（編集・削除・切替・参加者の一覧・招待・外す）：参加していないプライベートは、オーナーにも見えないので 404。見えるが「使える人」でなければ 403。オーナーの操作は、ワークスペースの行を `FOR SHARE` でロックしてからオーナーかを確かめる（同時の譲渡と順番を決める）。
 
@@ -185,7 +189,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 
 | 操作 | 送るもの | 返すもの |
 |---|---|---|
-| 投稿する | `{"clientPostId", "body"}`。`clientPostId` は画面が投稿ごとに作る UUID。本文は1〜4,000文字で、空白・改行・見えない文字だけは不可。前後の空白は除かずに保存する。DB に保存できない文字（NUL、対になっていないサロゲート）は使えない | 201 と `{"post", "users"}`（3.1）。決まりの外なら 400（項目 `body`・`clientPostId` の理由）。会話がない・参加していなければ 404 |
+| 投稿する | `{"clientPostId", "body"}`。`clientPostId` は画面が投稿ごとに作る UUID。本文は1〜4,000文字で、空白・改行・見えない文字だけは不可。前後の空白は除かずに保存する。DB に保存できない文字（NUL、対になっていないサロゲート）は使えない | 201 と `{"post", "users"}`（3.1）。決まりの外なら 400（項目 `body`・`clientPostId` の理由）。会話がない・参加していなければ 404。DM の相手がいなければ 409 `DM_PARTNER_LEFT` |
 | 編集 | `{"body"}`。決まりは投稿と同じ | 200 と `{"post", "users"}`。本文が同じなら、何も変えずに 200（変更番号も進めず、知らせない）。決まりの外なら 400、他人の投稿なら 403、ない・見られない・消えた投稿なら 404 |
 | 削除 | なし | 200 と `{"post", "users"}`（`body` は `null`。切れている間も、自分の画面に反映するため）。ほかの人の投稿は、チャンネルに参加しているオーナーでなければ 403（DM ではオーナーも 403）。ない・見られない・もう消えた投稿なら 404 |
 | 一覧 | `before`・`after`・`around` のどれか1つ（2つ以上は 400）。`before` はその番号より前、`after` はより後、`around` はその番号までの25件と、より後の25件 | `{"posts", "users", "lastSeq", "hasBefore", "hasAfter"}`。`posts` は古い順。`hasBefore`・`hasAfter` は、返した投稿より前・後にまだあるか。会話がない・参加していなければ 404 |
@@ -272,7 +276,7 @@ sequenceDiagram
 
 数は100で打ち切る（画面は「99+」と出す）。`lastSeq` は、取りこぼしの確認（5.2）にも使う。
 
-`channels` は参加しているチャンネルで、`#general` が先頭、あとは名前の順。段階1 では `channels` だけを返し、各チャンネルの `hasUnread`・`mentionCount` は未読とメンションを作る段階4、`dms`・`users` は DM を作る段階2 の8本目、`activityUnreadCount` は段階4 で足す。
+`channels` は参加しているチャンネルで、`#general` が先頭、あとは名前の順。`dms` は投稿のある DM で、最後の投稿が新しい順。`users` は DM の相手。各チャンネルの `hasUnread`・`mentionCount` と DM の `unreadCount` は未読とメンションを作る段階4、`activityUnreadCount` は段階4 で足す。
 
 ## 4. WebSocket
 
@@ -322,7 +326,7 @@ sequenceDiagram
 | `workspace.removed` | `workspaceId`・名前・理由（`kicked`・`left`・`deleted`） | 見られなくなった人 | F-15, F-16 |
 | `workspace.channelsChanged` | `workspaceId` だけ（画面は一覧を取り直す） | メンバー | F-20〜F-22, F-24, F-25 |
 | `conversation.changed` | 会話の情報、参加者の数、ミュート | 参加者（ミュートは本人だけ） | F-24, F-25, F-27, F-55 |
-| `conversation.added` | 会話の情報 | 参加した・招待された人。DM は、最初の投稿のときに2人 | F-12, F-22, F-23, F-31 |
+| `conversation.added` | `workspaceId`・`conversationId`（画面は一覧を取り直す） | 参加した・招待された人。DM は、最初の投稿のときに2人 | F-12, F-22, F-23, F-31 |
 | `conversation.removed` | `conversationId`・名前・理由（`removed`・`left`・`deleted`） | 見られなくなった人 | F-21, F-22, F-27 |
 
 - 本人宛ての受け口に送るので、同じ人が複数のタブを開いていれば、すべてに届く。`ready`・`resync` だけは、その接続に送る

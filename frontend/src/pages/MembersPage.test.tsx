@@ -152,7 +152,7 @@ describe('キック', () => {
     const first = await openMembers()
     const items = await rows()
 
-    expect(within(items[0]).queryByRole('button')).toBeNull()
+    expect(within(items[0]).queryByRole('button', { name: /をキック/ })).toBeNull()
     expect(within(items[1]).getByRole('button', { name: 'ボブ をキック' })).toBeInTheDocument()
     expect(within(items[2]).getByRole('button', { name: 'キャロル をキック' })).toBeInTheDocument()
     first.unmount()

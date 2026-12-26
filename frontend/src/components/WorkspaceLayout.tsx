@@ -10,6 +10,8 @@ import {
 import { Link, NavLink, useLocation } from 'react-router'
 import type { SidebarChannel, Workspace } from '../lib/api/client'
 import { channelLabel, useSidebar } from '../lib/channels'
+import { useSidebarUpdates } from '../lib/dms'
+import { Avatar } from './Avatar'
 import { CreateChannelDialog } from './CreateChannelDialog'
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
 import { MeMenu } from './MeMenu'
@@ -19,7 +21,7 @@ import styles from './WorkspaceLayout.module.css'
 
 /**
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
- * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM と未読は、それぞれを作る段階で足す。
+ * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は段階4 で足す。
  * 640px 未満（docs/screens.md 1章）は、サイドバーと本体を1つずつ出す。サイドバーは本体の左上のボタンで開き、
  * 閉じるボタン・Esc・リンクで閉じ、ほかの画面へ移ったときも閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
  * リンクで別の画面へ移るときは、移った先の見出しへフォーカスが移るので、開くボタンへは戻さない
@@ -27,18 +29,19 @@ import styles from './WorkspaceLayout.module.css'
 export function WorkspaceLayout({
   workspace,
   workspaces,
-  channelId,
+  conversationId,
   children,
 }: {
   workspace: Workspace
   workspaces: Workspace[]
-  /** 開いているチャンネル。チャンネルでない画面（S-26 など）では渡さない */
-  channelId?: number
+  /** 開いているチャンネル・DM。ほかの画面（S-26 など）では渡さない */
+  conversationId?: number
   children: ReactNode
 }) {
   const [creating, setCreating] = useState(false)
   const [creatingChannel, setCreatingChannel] = useState(false)
   const sidebar = useSidebar(workspace.id)
+  useSidebarUpdates(workspace.id)
   const general: SidebarChannel = {
     conversationId: workspace.generalChannelId,
     name: 'general',
@@ -91,7 +94,7 @@ export function WorkspaceLayout({
   }
   return (
     <div
-      className={channelId === undefined ? styles.frame : `${styles.frame} ${styles.fill}`}
+      className={conversationId === undefined ? styles.frame : `${styles.frame} ${styles.fill}`}
       data-sidebar={sidebarOpen ? 'open' : 'closed'}
     >
       {/*
@@ -198,7 +201,7 @@ export function WorkspaceLayout({
                 <Link
                   className={styles.item}
                   to={`/w/${workspace.id}/c/${c.conversationId}`}
-                  aria-current={channelId === c.conversationId ? 'page' : undefined}
+                  aria-current={conversationId === c.conversationId ? 'page' : undefined}
                   onClick={closeOnLink}
                 >
                   {channelLabel(c)}
@@ -226,6 +229,32 @@ export function WorkspaceLayout({
               </NavLink>
             </li>
           </ul>
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>ダイレクトメッセージ</h2>
+          </div>
+          {sidebar.data?.dms.length === 0 && (
+            <p className={styles.hint}>メンバーの一覧から始められます</p>
+          )}
+          {sidebar.data && sidebar.data.dms.length > 0 && (
+            <ul className={styles.items} aria-label="ダイレクトメッセージ">
+              {sidebar.data.dms.map((d) => {
+                const partner = sidebar.data.users[d.partnerId]
+                return (
+                  <li key={d.conversationId}>
+                    <Link
+                      className={styles.item}
+                      to={`/w/${workspace.id}/d/${d.conversationId}`}
+                      aria-current={conversationId === d.conversationId ? 'page' : undefined}
+                      onClick={closeOnLink}
+                    >
+                      <Avatar {...partner} size={20} />
+                      <span className={styles.partner}>{partner.displayName}</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </nav>
         <div className={styles.foot}>
           <MeMenu className={styles.meButton} placement="above" />

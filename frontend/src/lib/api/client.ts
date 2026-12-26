@@ -352,9 +352,40 @@ export interface SidebarChannel {
   lastSeq: number
 }
 
-/** サイドバー。DM と未読の数は、それぞれを作る段階で足す */
+/** サイドバーの DM の1件（docs/api.md 3.2） */
+export interface SidebarDm {
+  conversationId: number
+  partnerId: number
+  /** 本体の最後の投稿の日時。新しい順に並べる */
+  lastPostAt: string
+  lastSeq: number
+}
+
+/** サイドバー。未読の数は、未読を作る段階4 で足す */
 export interface Sidebar {
   channels: SidebarChannel[]
+  dms: SidebarDm[]
+  /** DM の相手の表示 */
+  users: Users
+}
+
+/** 1つの DM（docs/api.md 2.3） */
+export interface Dm {
+  conversationId: number
+  workspaceId: number
+  partnerId: number
+  /** 相手がワークスペースにいない。読めるが、送れない */
+  partnerLeft: boolean
+  users: Users
+}
+
+/** 相手との DM を開く。なければ作る */
+export function openDm(workspaceId: number, userId: number): Promise<Dm> {
+  return request<Dm>(`/api/workspaces/${workspaceId}/dms`, { method: 'POST', body: { userId } })
+}
+
+export function getDm(conversationId: number): Promise<Dm> {
+  return request<Dm>(`/api/dms/${conversationId}`)
 }
 
 /** パブリックの全部と、参加しているプライベート。`#general` が先頭で、あとは名前の順 */

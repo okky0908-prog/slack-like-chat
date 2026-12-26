@@ -93,7 +93,11 @@ describe('D-01 ワークスペースを作る', () => {
 
   test('AC-F10-1 作ると_そのワークスペースのgeneralが開き_切替に名前が出る', async () => {
     const { api, dialog, user } = await openDialog()
-    api.on('POST /api/workspaces', { status: 201, body: DEV })
+    api.on('POST /api/workspaces', () => {
+      // 作ったあとの読み直しには、本物のサーバーと同じく、作ったものが入る
+      api.on('GET /api/workspaces', { status: 200, body: [DEV] })
+      return { status: 201, body: DEV }
+    })
 
     await user.type(dialog.getByLabelText('名前'), '開発')
     await user.click(dialog.getByRole('button', { name: '作る' }))

@@ -79,6 +79,8 @@ function signedIn(
     .on('GET /api/workspaces/7/sidebar', () => ({
       status: 200,
       body: {
+        dms: [],
+        users: {},
         channels: channels()
           .filter((c) => c.joined)
           .map(sidebarItem),
@@ -120,7 +122,10 @@ describe('サイドバーのチャンネル', () => {
     signedIn().on('GET /api/workspaces/7/sidebar', () =>
       fail
         ? problem(503, 'UNAVAILABLE')
-        : { status: 200, body: { channels: [GENERAL, DESIGN].map(sidebarItem) } },
+        : {
+            status: 200,
+            body: { channels: [GENERAL, DESIGN].map(sidebarItem), dms: [], users: {} },
+          },
     )
     const { user } = renderApp('/w/7/c/70')
 

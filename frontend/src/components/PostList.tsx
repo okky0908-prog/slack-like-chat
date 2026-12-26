@@ -3,6 +3,7 @@ import type { Me, Post, Users } from '../lib/api/client'
 import { formatDay } from '../lib/datetime'
 import type { UnsentPost } from '../lib/outbox'
 import type { PostWindow } from '../lib/realtime/posts'
+import type { Person } from './PersonDialog'
 import { PostEditor } from './PostEditor'
 import { PostItem } from './PostItem'
 import styles from './PostList.module.css'
@@ -13,7 +14,8 @@ const NEAR_BOTTOM = 40
 const NEAR_TOP = 200
 
 interface Props {
-  label: string
+  /** 最初の投稿の上に出す、始まりの文 */
+  intro: string
   me: Me
   window: PostWindow
   unsent: UnsentPost[]
@@ -30,6 +32,7 @@ interface Props {
   /** 編集をやめたとき、投稿がもう一覧になかった */
   onEditorGone: () => void
   onDelete: (post: Post) => void
+  onOpenPerson: (person: Person) => void
 }
 
 /**
@@ -37,7 +40,7 @@ interface Props {
  * 下まで見ているときは、届いた投稿に付いていく。上を見ているときは、上に続きを足しても下に届いても、見ている位置を変えない
  */
 export function PostList({
-  label,
+  intro,
   me,
   window,
   unsent,
@@ -51,6 +54,7 @@ export function PostList({
   onEdited,
   onEditorGone,
   onDelete,
+  onOpenPerson,
 }: Props) {
   const { posts, users, hasBefore } = window
   /** 編集を始めたときの投稿。途中で消えても、書いたものを失わないように、元の場所に欄を残す（AC-F32-5） */
@@ -193,7 +197,7 @@ export function PostList({
           </div>
         ) : (
           <div className={styles.intro}>
-            <p className={styles.introTitle}>{label} の始まりです</p>
+            <p className={styles.introTitle}>{intro}</p>
             {posts.length === 0 && unsent.length === 0 && (
               <p className={styles.muted}>まだ投稿がありません。最初のメッセージを送りましょう</p>
             )}
@@ -209,6 +213,7 @@ export function PostList({
               <PostItem
                 postId={post.id}
                 author={users[post.authorId]}
+                onOpenAuthor={() => onOpenPerson({ id: post.authorId, ...users[post.authorId] })}
                 createdAt={post.createdAt}
                 body={exists ? post.body : null}
                 edited={exists && post.editedAt !== null}

@@ -34,3 +34,8 @@ export async function removeWorkspace(queryClient: QueryClient, workspaceId: num
     list?.filter((w) => w.id !== workspaceId),
   )
 }
+
+/** URL の ID に当たる、参加しているワークスペース */
+export function findWorkspace(workspaces: Workspace[], id: string | undefined) {
+  return workspaces.find((w) => String(w.id) === id)
+}

@@ -215,7 +215,7 @@ test('AC-F32-1 AC-F32-2 AC-F41-1 編集と削除は相手の画面に再読み�
     await expect.poll(() => fromBottom(guest)).toBeLessThanOrEqual(1)
 
     // オーナーでない人には、他人の投稿の操作を出さない
-    await expect(post(guest, '60番').getByRole('button')).toHaveCount(0)
+    await expect(post(guest, '60番').getByRole('button', { name: '削除' })).toHaveCount(0)
 
     // 削除：相手が途中を読んでいるとき、それより上の投稿が消えても、見ている位置は動かない
     await log(guest).evaluate((e) => (e.scrollTop = e.scrollHeight - e.clientHeight - 200))

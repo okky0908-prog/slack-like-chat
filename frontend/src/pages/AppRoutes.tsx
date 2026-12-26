@@ -3,6 +3,7 @@ import { GuestOnly, RequireAuth } from '../components/MeGate'
 import { useSignOutOnUnauthorized } from '../lib/auth'
 import { AccountPage } from './AccountPage'
 import { ChannelsPage } from './ChannelsPage'
+import { DmPage } from './DmPage'
 import { HomePage } from './HomePage'
 import { InvitePage } from './InvitePage'
 import { LoginPage } from './LoginPage'
@@ -26,6 +27,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/w/:workspaceId" element={<WorkspaceIndexPage />} />
         <Route path="/w/:workspaceId/c/:channelId" element={<ChannelPage />} />
+        <Route path="/w/:workspaceId/d/:dmId" element={<DmPage />} />
         <Route path="/w/:workspaceId/channels" element={<ChannelsPage />} />
         <Route path="/w/:workspaceId/members" element={<MembersPage />} />
         <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsPage />} />

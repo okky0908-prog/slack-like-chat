@@ -4,6 +4,8 @@ import { useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PersonDialog } from '../components/PersonDialog'
+import personStyles from '../components/PersonDialog.module.css'
 import { TextField } from '../components/TextField'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
@@ -15,6 +17,7 @@ import {
   type Workspace,
 } from '../lib/api/client'
 import { useMe } from '../lib/auth'
+import { membersKey } from '../lib/dms'
 import { filterMembers } from '../lib/members'
 import { errorMessage, NOT_MEMBER_MESSAGE, NOT_OWNER_MESSAGE } from '../lib/messages'
 import { WORKSPACES_KEY } from '../lib/workspaces'
@@ -22,16 +25,17 @@ import { NotFoundPage } from './NotFoundPage'
 import styles from './MembersPage.module.css'
 import pageStyles from './WorkspacePages.module.css'
 
-/** S-23 の中身。オンライン状態は段階4 の6本目、行を押して開く D-08 は段階2 の8本目で足す */
+/** S-23 の中身。名前を押すと D-08。オンライン状態は段階4 で足す */
 function MembersScreen({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const me = useMe().data
   const heading = useRef<HTMLHeadingElement>(null)
-  const key = ['members', workspace.id]
+  const key = membersKey(workspace.id)
   const members = useQuery({ queryKey: key, queryFn: () => listMembers(workspace.id) })
   const [query, setQuery] = useState('')
   const [target, setTarget] = useState<Member | null>(null)
   const [notice, setNotice] = useState('')
+  const [person, setPerson] = useState<Member | null>(null)
   // 見出しへフォーカスを移すとき：画面を移ったとき（docs/screens.md 3.6）と、キックしたあと（押したボタンの行が消えるため）。
   // 描くたびに呼び、どちらかに当たるときだけ移す。キックのあとは、確認を閉じたあと（閉じると、開いたボタンへ戻そうとするため）
   const focusedFor = useRef<number | null>(null)
@@ -104,9 +108,14 @@ function MembersScreen({ workspace }: { workspace: Workspace }) {
                 <Avatar displayName={m.displayName} avatarUrl={m.avatarUrl} />
                 <div className={styles.who}>
                   <p>
-                    <span className={styles.name} data-testid="member-name">
+                    <button
+                      type="button"
+                      className={personStyles.nameButton}
+                      data-testid="member-name"
+                      onClick={() => setPerson(m)}
+                    >
                       {m.displayName}
-                    </span>{' '}
+                    </button>{' '}
                     <span className={pageStyles.muted}>@{m.username}</span>
                     {m.role === 'owner' && <span className={styles.badge}>オーナー</span>}
                   </p>
@@ -158,6 +167,9 @@ function MembersScreen({ workspace }: { workspace: Workspace }) {
         />
         {body}
       </div>
+      {person && (
+        <PersonDialog workspaceId={workspace.id} person={person} onClose={() => setPerson(null)} />
+      )}
       {target && (
         <ConfirmDialog
           title="メンバーをキックする"

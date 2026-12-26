@@ -1,6 +1,7 @@
 package com.okimoto.chat.post.repository;
 
 import static com.okimoto.chat.jooq.Tables.CONVERSATIONS;
+import static com.okimoto.chat.jooq.Tables.CONVERSATION_MEMBERS;
 import static com.okimoto.chat.jooq.Tables.POSTS;
 import static com.okimoto.chat.jooq.Tables.USERS;
 import static org.jooq.impl.DSL.field;
@@ -62,11 +63,21 @@ public class PostRepository {
     /** 見えるが、変えてよい人ではない */
     FORBIDDEN,
     /** 同じ {@code clientPostId} を、別の会話の投稿で使っている */
-    CONFLICT
+    CONFLICT,
+    /** DM の相手が、ワークスペースにいない（AC-F31-4） */
+    PARTNER_LEFT
   }
 
-  /** 投稿の結果。{@code CREATED}・{@code EXISTING} のときだけ {@code post} がある */
-  public record Creation(Outcome outcome, @Nullable Post post) {}
+  /**
+   * 投稿の結果。{@code CREATED}・{@code EXISTING} のときだけ {@code post} がある
+   *
+   * @param startedDmIn DM の最初の投稿なら、そのワークスペース。2人の一覧に、この DM が増える
+   */
+  public record Creation(Outcome outcome, @Nullable Post post, @Nullable Long startedDmIn) {
+    public Creation(Outcome outcome, @Nullable Post post) {
+      this(outcome, post, null);
+    }
+  }
 
   /** 編集・削除の結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある */
   public record Change(Outcome outcome, @Nullable Post post) {}
@@ -201,17 +212,19 @@ public class PostRepository {
         if (!visible(tx, conversationId, authorId)) {
           return new Creation(Outcome.NOT_FOUND, null);
         }
-        Long seq =
+        var conversation =
             tx.update(CONVERSATIONS)
                 .set(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.LAST_SEQ.plus(1))
                 .set(CONVERSATIONS.LAST_POST_AT, greatest(CONVERSATIONS.LAST_POST_AT, NOW))
                 .where(CONVERSATIONS.ID.eq(conversationId))
-                .returning(CONVERSATIONS.LAST_SEQ)
-                .fetchOne(CONVERSATIONS.LAST_SEQ);
+                .returning(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.KIND, CONVERSATIONS.WORKSPACE_ID)
+                .fetchOne();
         // ロックを待つ間に、会話が消えたり、参加者から外されたりしていないか。別の文で読まないと、待つ前の値のままになる（docs/database.md 6章）
-        if (seq == null || !visible(tx, conversationId, authorId)) {
+        if (conversation == null || !visible(tx, conversationId, authorId)) {
           throw new Cancelled(Outcome.NOT_FOUND);
         }
+        long seq = conversation.getLastSeq();
+        boolean isDm = conversation.getKind().equals("dm");
         PostsRecord inserted =
             tx.insertInto(
                     POSTS,
@@ -229,13 +242,32 @@ public class PostRepository {
         if (inserted == null) {
           throw new Cancelled(Outcome.EXISTING);
         }
-        return new Creation(Outcome.CREATED, toPost(inserted));
+        // 先にできていた投稿の送り直しは、相手がいなくなったあとでも返せるように、作れると分かってから確かめる
+        if (isDm && !partnerIsMember(tx, conversationId, authorId)) {
+          throw new Cancelled(Outcome.PARTNER_LEFT);
+        }
+        // 編集も削除も投稿のあとにしか起きないので、1番は最初の投稿
+        return new Creation(
+            Outcome.CREATED,
+            toPost(inserted),
+            isDm && seq == 1 ? conversation.getWorkspaceId() : null);
       });
     } catch (Cancelled e) {
       return e.outcome == Outcome.EXISTING
           ? existing(conversationId, authorId, clientPostId)
           : new Creation(e.outcome, null);
     }
+  }
+
+  private static boolean partnerIsMember(DSLContext tx, long conversationId, long authorId) {
+    return tx.fetchExists(
+        selectOne()
+            .from(CONVERSATION_MEMBERS)
+            .where(CONVERSATION_MEMBERS.CONVERSATION_ID.eq(conversationId))
+            .and(CONVERSATION_MEMBERS.USER_ID.ne(authorId))
+            .and(
+                VisibleConversations.visible(
+                    CONVERSATION_MEMBERS.CONVERSATION_ID, CONVERSATION_MEMBERS.USER_ID)));
   }
 
   private Creation existing(long conversationId, long authorId, UUID clientPostId) {

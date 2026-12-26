@@ -15,11 +15,19 @@ test('AC-F30-4 送り直すを続けて押しても_1回だけ送り_消えた�
   document.cookie = 'XSRF-TOKEN=t; path=/'
   const api = fakeApi().on('POST /api/conversations/3/posts', problem(503, 'UNAVAILABLE'))
   const queryClient = new QueryClient()
-  const { result } = renderHook(() => useOutbox(3, () => {}), {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    ),
-  })
+  const { result } = renderHook(
+    () =>
+      useOutbox(
+        3,
+        () => {},
+        () => {},
+      ),
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    },
+  )
   act(() => result.current.send('はい', 0))
   await waitFor(() => expect(result.current.unsent([], 1)[0]?.failed).toBe(true))
   const { clientPostId } = result.current.unsent([], 1)[0]

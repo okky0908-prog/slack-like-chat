@@ -24,7 +24,8 @@ function NoWorkspace() {
 }
 
 /**
- * トップ（`/`。docs/screens.md 2.1）。今も参加しているもののうち、このブラウザで最後に開いていたワークスペースへ移る。
+ * トップ（`/`。docs/screens.md 2.1）。今も参加しているもののうち、このブラウザで最後に開いていたワークスペースへ移る
+ * （どの会話を開くかは、`/w/:workspaceId` が決める）。
  * 参加しているものがなければ S-10 を出す
  */
 export function HomePage() {
@@ -33,11 +34,7 @@ export function HomePage() {
     <WithWorkspaces>
       {(workspaces) => {
         const workspace = me ? pickWorkspace(me.id, workspaces) : undefined
-        return workspace ? (
-          <Navigate to={`/w/${workspace.id}/c/${workspace.generalChannelId}`} replace />
-        ) : (
-          <NoWorkspace />
-        )
+        return workspace ? <Navigate to={`/w/${workspace.id}`} replace /> : <NoWorkspace />
       }}
     </WithWorkspaces>
   )
