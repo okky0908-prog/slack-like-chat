@@ -2,6 +2,7 @@ package com.okimoto.chat.post.repository;
 
 import static com.okimoto.chat.jooq.Tables.CONVERSATIONS;
 import static com.okimoto.chat.jooq.Tables.POSTS;
+import static com.okimoto.chat.jooq.Tables.USERS;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.greatest;
 import static org.jooq.impl.DSL.noCondition;
@@ -74,6 +75,9 @@ public class PostRepository {
     try {
       return db.transactionResult(configuration -> {
         DSLContext tx = configuration.dsl();
+        // 人の行を、会話の行より先に押さえる（docs/database.md 6章の順）。あとの追加で外部キーの確かめが人の行を押さえるので、
+        // 先に会話を押さえると、本人の同時の退会（人 → 会話の順）と互いに待ち合う
+        tx.selectOne().from(USERS).where(USERS.ID.eq(authorId)).forKeyShare().execute();
         // 見られない人には、会話の行をロックさせない
         if (!visible(tx, conversationId, authorId)) {
           return new Creation(Outcome.NOT_FOUND, null);

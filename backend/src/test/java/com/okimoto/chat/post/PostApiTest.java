@@ -596,6 +596,37 @@ class PostApiTest {
   }
 
   @Test
+  void 退会と同時に投稿しても_互いに待ち合わず_退会が先なら投稿できない() throws Exception {
+    // 退会と同じ順（人の行 → 会話の行）で押さえる接続を、別のスレッドで開いておく
+    Team team = team();
+    long member = userId(team.member());
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<Void> withdrawing =
+        CompletableFuture.runAsync(() ->
+            db.transaction(configuration -> {
+              DSLContext tx = configuration.dsl();
+              tx.execute("SELECT 1 FROM users WHERE id = ? FOR UPDATE", member);
+              locked.countDown();
+              release.await();
+              tx.execute("DELETE FROM workspace_members WHERE user_id = ?", member);
+              tx.execute("SELECT 1 FROM conversations WHERE id = ? FOR UPDATE", team.general());
+              tx.execute("DELETE FROM conversation_members WHERE user_id = ?", member);
+            }));
+    assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+    CompletableFuture<Response> posting =
+        CompletableFuture.supplyAsync(
+            () -> post(team.member(), team.general(), UUID.randomUUID(), "間に合わない"));
+    awaitLockWait("%");
+    release.countDown();
+
+    withdrawing.get(10, TimeUnit.SECONDS);
+    assertCode(posting.get(10, TimeUnit.SECONDS), 404, "NOT_FOUND");
+    assertThat(lastSeq(team.general())).isZero();
+  }
+
+  @Test
   void 一覧のSQLの数は_投稿の件数を変えても同じ() {
     Team team = team();
     long viewer = userId(team.member());
