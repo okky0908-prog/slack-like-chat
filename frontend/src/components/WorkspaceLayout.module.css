@@ -10,6 +10,18 @@
   grid-template-columns: 260px minmax(0, 1fr);
 }
 
+/* チャンネルの画面は、窓の高さに収める。投稿の一覧だけがスクロールし、入力欄はいつも下に見える */
+.fill {
+  height: calc(100dvh - var(--bar-height, 0px));
+  min-height: 0;
+}
+
+.fill .nav,
+.fill .main {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .sidebar {
   background: var(--side-bg);
   color: var(--side-text);

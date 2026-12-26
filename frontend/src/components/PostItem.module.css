@@ -1,0 +1,53 @@
+.post {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+}
+
+.post:hover {
+  background: var(--bg-soft);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.head time,
+.sending {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 送信中。薄くしても、文字の濃さは 4.5:1 以上を保つ（N-61） */
+.pale,
+.deleted {
+  color: var(--muted);
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+@media (width < 640px) {
+  .post {
+    padding: var(--space-2);
+  }
+}

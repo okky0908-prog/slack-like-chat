@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import type { Post } from '../api/client'
+import type { Post, PostPage } from '../api/client'
 import {
+  addBefore,
   failCatchUp,
   finishCatchUp,
+  openWindow,
+  refreshLatest,
   receiveChange,
   type PostChanged,
   type PostWindow,
@@ -258,4 +261,80 @@ test('一緒に届いた人の表示を_重ねる', () => {
   const result = receiveChange(window, { ...change(post(6)), users: { '7': alice, '8': bob } })
 
   expect(result.window.users).toEqual({ '7': alice, '8': bob })
+})
+
+/** サーバーから取った一覧 */
+function page(numbers: number[], overrides: Partial<PostPage> = {}): PostPage {
+  return {
+    posts: numbers.map((seq) => post(seq)),
+    users: {},
+    lastSeq: numbers.at(-1) ?? 0,
+    hasBefore: false,
+    hasAfter: false,
+    ...overrides,
+  }
+}
+
+test('開いたときは_一緒に返る lastSeq を反映済みの番号にする', () => {
+  const window = openWindow(page([4, 5], { lastSeq: 9, hasBefore: true }))
+
+  expect(seqs(window)).toEqual([4, 5])
+  expect(window).toMatchObject({ appliedSeq: 9, hasBefore: true, hasAfter: false, catchUp: null })
+})
+
+describe('続き（古い投稿）を読み込む', () => {
+  test('AC-F39-1 前に足し_番号は変えない。最初まで読んだら_もう続きがない', () => {
+    const window = shown({ posts: [post(4), post(5)], hasBefore: true })
+
+    const added = addBefore(window, page([1, 2, 3], { lastSeq: 9 }), 4)
+
+    expect(seqs(added)).toEqual([1, 2, 3, 4, 5])
+    expect(added).toMatchObject({ appliedSeq: 5, hasBefore: false })
+  })
+
+  test('待っている間に出ている投稿が入れ替わっていたら_足さない（あいだが抜けるため）', () => {
+    const window = shown({ posts: [post(80), post(81)], hasBefore: true })
+
+    // 4番より前を取っていた
+    expect(addBefore(window, page([1, 2, 3]), 4)).toBe(window)
+  })
+
+  test('人の表示は_画面にあるほうを残す（届いた知らせのほうが新しいため）', () => {
+    const named = (displayName: string) => ({ displayName, avatarUrl: null, deleted: false })
+    const window = shown({ posts: [post(4)], hasBefore: true, users: { '7': named('今') } })
+
+    const added = addBefore(
+      window,
+      page([1], { users: { '7': named('前'), '8': named('ボブ') } }),
+      4,
+    )
+
+    expect(added.users).toEqual({ '7': named('今'), '8': named('ボブ') })
+  })
+})
+
+describe('取りこぼしを_最新の一覧で補う', () => {
+  test('今の投稿と重なっていれば_足す', () => {
+    const result = refreshLatest(shown(), page([4, 5, 6, 7], { hasBefore: true }))
+
+    expect(seqs(result.window)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(result.window).toMatchObject({ appliedSeq: 7, hasBefore: false })
+  })
+
+  test('まだ1件もなければ_最新の一覧がそのまま出る', () => {
+    const result = refreshLatest(shown({ posts: [], appliedSeq: 0 }), page([1, 2]))
+
+    expect(seqs(result.window)).toEqual([1, 2])
+  })
+
+  test('重なっていなければ_最新に入れ替える（あいだの抜けを隠さないため）', () => {
+    const during = receiveChange(shown(), change(post(82))).window
+
+    const result = refreshLatest(during, page([80, 81], { hasBefore: true }))
+
+    // 取っている間に届いた 82 番も残る
+    expect(seqs(result.window)).toEqual([80, 81, 82])
+    expect(result.window).toMatchObject({ appliedSeq: 82, hasBefore: true, catchUp: null })
+    expect(result.fetchSince).toBeNull()
+  })
 })

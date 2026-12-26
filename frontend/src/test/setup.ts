@@ -9,6 +9,14 @@ import { stompClients } from './fakeStomp'
 // 本物の WebSocket につながない（docs/test-plan.md 8章）
 vi.mock('@stomp/stompjs', () => import('./fakeStomp'))
 
+// jsdom にない部品。大きさは変わらないので、何もしない
+// （vi.stubGlobal だと、テストの後始末の vi.unstubAllGlobals で消えるので、直接入れる）
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 afterEach(() => {
   cleanup()
   stompClients.length = 0

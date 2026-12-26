@@ -1,9 +1,15 @@
+/* 帯が出ている間、画面の高さいっぱいに使う部品（S-20）が、帯の分だけ縮むように伝える */
+:root:has(.bar) {
+  --bar-height: 31px;
+}
+
 /* 切断中の帯（モックアップの .offline-bar と同じ見た目）。スクロールしても見えるように、上に留める */
 .bar {
   position: sticky;
   top: 0;
   z-index: 20;
   display: block;
+  min-height: 31px;
   background: #1d1c1d;
   color: #ffffff;
   text-align: center;

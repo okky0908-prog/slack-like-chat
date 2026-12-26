@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ApiError, getMe, setUnauthorizedHandler, type Me } from './api/client'
+import { SEND_POST_KEY } from './outbox'
 
 /** 自分の情報のキャッシュのキー。ログインしていなければ値は null */
 export const ME_KEY = ['me'] as const
@@ -39,6 +40,11 @@ function forgetUserData(queryClient: QueryClient) {
   queryClient.removeQueries({
     predicate: (query) => query.queryKey[0] !== ME_KEY[0] && query.queryKey[0] !== SIGN_OUT_KEY[0],
   })
+  // 送れていない投稿も消す
+  const mutations = queryClient.getMutationCache()
+  for (const mutation of mutations.findAll({ mutationKey: SEND_POST_KEY })) {
+    mutations.remove(mutation)
+  }
 }
 
 /** ログイン・登録したときに、自分の情報を入れ替える */

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { ChannelDetailsDialog } from '../components/ChannelDetailsDialog'
+import { ConversationView } from '../components/ConversationView'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
 import { hasErrorCode, joinChannel, type Channel, type Workspace } from '../lib/api/client'
@@ -92,7 +93,7 @@ function useScreenHeading(title: string, conversationId: number) {
 }
 
 /**
- * S-20 の中身。投稿の一覧と入力欄は段階2 で作る。今は見出しと案内だけ。
+ * S-20 の中身。見出しと、投稿の一覧・入力欄（components/ConversationView）。
  * 見出しの説明と参加者の数は、チャンネルの一覧から読む（`#general` は、読み終わるまで名前だけを出す）
  */
 function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: OpenChannel }) {
@@ -153,10 +154,11 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
           }}
         />
       )}
-      <div className={styles.body}>
-        <p className={styles.introTitle}>{label} の始まりです</p>
-        <p className={styles.muted}>投稿の機能は、これから作ります</p>
-      </div>
+      <ConversationView
+        key={channel.conversationId}
+        conversationId={channel.conversationId}
+        label={label}
+      />
     </>
   )
 }

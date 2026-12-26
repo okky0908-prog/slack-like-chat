@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, getMe } from '../lib/api/client'
 import { expireLogin, isSigningOut } from '../lib/auth'
 import { SIDEBAR_KEY } from '../lib/channels'
+import { RealtimeContext, type RealtimeListener } from '../lib/realtime/context'
 import { startConnection, type ConnectionStatus } from '../lib/realtime/connection'
 import { openStomp } from '../lib/realtime/stomp'
 import styles from './RealtimeConnection.module.css'
@@ -19,11 +20,22 @@ async function isLoggedIn() {
 
 /**
  * ログインしている間の WebSocket を1本だけ持ち、切れている間は画面の上に帯を出す（docs/screens.md 3.4、N-62）。
- * ログインの要る画面をまとめて包む RequireAuth に置くので、画面を移っても、つないだままになる
+ * ログインの要る画面をまとめて包む RequireAuth に置くので、画面を移っても、つないだままになる。
+ * 届いた知らせは、中の画面が useRealtime で受け取る
  */
-export function RealtimeConnection() {
+export function RealtimeConnection({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
+  const listeners = useRef(new Set<RealtimeListener>())
+  const subscribe = useMemo(
+    () => (listener: RealtimeListener) => {
+      listeners.current.add(listener)
+      return () => {
+        listeners.current.delete(listener)
+      }
+    },
+    [],
+  )
 
   useEffect(
     () =>
@@ -32,12 +44,31 @@ export function RealtimeConnection() {
         isLoggedIn,
         isSigningOut: () => isSigningOut(queryClient),
         onStatus: setStatus,
-        onCatchUp: () => void queryClient.invalidateQueries({ queryKey: SIDEBAR_KEY }),
+        onEvent: (event) => {
+          for (const listener of listeners.current) {
+            listener.onEvent(event)
+          }
+        },
+        onCatchUp: () => {
+          void queryClient.invalidateQueries({ queryKey: SIDEBAR_KEY })
+          for (const listener of listeners.current) {
+            listener.onCatchUp()
+          }
+        },
         onSignedOut: () => expireLogin(queryClient),
       }),
     [queryClient],
   )
 
+  return (
+    <RealtimeContext value={subscribe}>
+      <ConnectionBar status={status} />
+      {children}
+    </RealtimeContext>
+  )
+}
+
+function ConnectionBar({ status }: { status: ConnectionStatus }) {
   if (status === 'offline') {
     return <output className={styles.bar}>つながっていません。つなぎ直しています</output>
   }

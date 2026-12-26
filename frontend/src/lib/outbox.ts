@@ -1,0 +1,115 @@
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
+import { sendPost, type Post, type Users } from './api/client'
+
+/** 投稿を送る操作の名前。ログアウトのときに、送れていない投稿を消すのにも使う（lib/auth） */
+export const SEND_POST_KEY = ['sendPost'] as const
+
+interface Outgoing {
+  /** 投稿ごとの ID。送り直しても同じものを使い、サーバーで1件にまとめる（AC-F30-4） */
+  clientPostId: string
+  body: string
+  /** 送ったときに反映済みだった番号。これより後の自分の投稿が、届いた本人とみなせる */
+  afterSeq: number
+}
+
+/** まだ一覧に入っていない、自分の投稿 */
+export interface UnsentPost {
+  clientPostId: string
+  body: string
+  /** 送ろうとした時刻（ISO 8601） */
+  submittedAt: string
+  failed: boolean
+}
+
+/**
+ * 送信中と、送信に失敗した投稿（docs/features.md F-30）。
+ * TanStack Query の操作の記録（mutation）に置くので、ほかのチャンネルへ行って戻っても残る。再読み込みすると消える
+ */
+export function useOutbox(
+  conversationId: number,
+  onSent: (result: { post: Post; users: Users }) => void,
+) {
+  const queryClient = useQueryClient()
+  const mutationKey = [...SEND_POST_KEY, conversationId]
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: ({ clientPostId, body }: Outgoing) =>
+      sendPost(conversationId, { clientPostId, body }),
+    // 書いた順に並ぶように、会話ごとに1件ずつ送る
+    scope: { id: `sendPost-${conversationId}` },
+    // 切れているときは待たずに失敗にし、送り直せるようにする
+    networkMode: 'always',
+    // 失敗した投稿を、時間がたっても消さない
+    gcTime: Infinity,
+    onSuccess: onSent,
+  })
+  const records = useMutationState({
+    filters: { mutationKey },
+    select: ({ state }) => ({
+      outgoing: state.variables as Outgoing,
+      submittedAt: state.submittedAt,
+      status: state.status,
+      sentId: (state.data as { post: Post } | undefined)?.post.id,
+    }),
+  })
+
+  function forget(clientPostId: string) {
+    const cache = queryClient.getMutationCache()
+    const mutation = cache.find({
+      mutationKey,
+      status: 'error',
+      predicate: (m) => (m.state.variables as Outgoing).clientPostId === clientPostId,
+    })
+    if (mutation) {
+      cache.remove(mutation)
+    }
+    return mutation?.state.variables as Outgoing | undefined
+  }
+
+  /**
+   * 一覧の下に出す投稿。応答より先に知らせが届くと、同じ投稿が一覧にも入るので、その間は出さない。
+   * 知らせには clientPostId がないので、送ったあとに増えた自分の投稿のうち、同じ本文のものを本人とみなす
+   */
+  function unsent(posts: Post[], me: number): UnsentPost[] {
+    const taken = new Set(records.map((r) => r.sentId))
+    return records.flatMap(({ outgoing, submittedAt, status }) => {
+      if (status === 'success') {
+        return []
+      }
+      const arrived =
+        status === 'pending' &&
+        posts.find(
+          (p) =>
+            p.authorId === me &&
+            p.seq > outgoing.afterSeq &&
+            p.body === outgoing.body &&
+            !taken.has(p.id),
+        )
+      if (arrived) {
+        taken.add(arrived.id)
+        return []
+      }
+      return [
+        {
+          clientPostId: outgoing.clientPostId,
+          body: outgoing.body,
+          submittedAt: new Date(submittedAt).toISOString(),
+          failed: status === 'error',
+        },
+      ]
+    })
+  }
+
+  return {
+    unsent,
+    send: (body: string, afterSeq: number) =>
+      mutate({ clientPostId: crypto.randomUUID(), body, afterSeq }),
+    resend: (clientPostId: string, afterSeq: number) => {
+      const outgoing = forget(clientPostId)
+      if (outgoing) {
+        mutate({ ...outgoing, afterSeq })
+      }
+    },
+    cancel: (clientPostId: string) => void forget(clientPostId),
+  }
+}

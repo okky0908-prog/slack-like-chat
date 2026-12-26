@@ -90,7 +90,10 @@ export function WorkspaceLayout({
     }
   }
   return (
-    <div className={styles.frame} data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+    <div
+      className={channelId === undefined ? styles.frame : `${styles.frame} ${styles.fill}`}
+      data-sidebar={sidebarOpen ? 'open' : 'closed'}
+    >
       {/*
         Esc は、サイドバーの中にフォーカスがあるときに受ける（押せる部品のキーが、ここまで上がってくる）。
         document で受けると、切替のメニューの Esc（document で受ける）と、どちらが先かが決まらない

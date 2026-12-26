@@ -50,10 +50,9 @@ export function RequireAuth() {
   }
   // 別の人に替わったら、つなぎ直す
   return (
-    <>
-      <RealtimeConnection key={me.data.id} />
+    <RealtimeConnection key={me.data.id}>
       <Outlet />
-    </>
+    </RealtimeConnection>
   )
 }
 
