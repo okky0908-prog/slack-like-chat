@@ -4,7 +4,7 @@ import { vi } from 'vitest'
  * テスト用の偽のサーバー。`fetch` を置き換え、「方法 道」ごとに決めた応答を返す。
  * 通信の部品（src/lib/api/client.ts）は本物を使うので、CSRF の値やエラーの形の扱いも一緒に確かめられる。
  *
- * - 応答を決めていない道は 404 を返す
+ * - 応答を決めていない道は 404 を返す。ただし、投稿の一覧は空を返す（チャンネルの画面を開くテストで、毎回決めなくて済むように）
  * - 送られたリクエストは `calls` に残る
  */
 export interface FakeResponse {
@@ -30,6 +30,15 @@ export function problem(status: number, code: string, extra: Record<string, unkn
   }
 }
 
+function unhandled(method: string, path: string): FakeResponse {
+  return method === 'GET' && /^\/api\/conversations\/\d+\/posts$/.test(path)
+    ? {
+        status: 200,
+        body: { posts: [], users: {}, lastSeq: 0, hasBefore: false, hasAfter: false },
+      }
+    : problem(404, 'NOT_FOUND')
+}
+
 export function fakeApi() {
   const handlers = new Map<string, Handler>()
   const calls: FakeCall[] = []
@@ -44,7 +53,7 @@ export function fakeApi() {
     const handler = handlers.get(`${method} ${path}`)
     // 応答を返さない（送っている途中のまま）ようにするときは、終わらない Promise を返す
     const response = await (handler === undefined
-      ? problem(404, 'NOT_FOUND')
+      ? unhandled(method, path)
       : typeof handler === 'function'
         ? handler(call)
         : handler)

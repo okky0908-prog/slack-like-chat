@@ -458,3 +458,27 @@ export interface UserSummary {
 
 /** 人の ID ごとの表示 */
 export type Users = Record<string, UserSummary>
+
+/** 投稿の一覧（docs/api.md 2.4）。古い順に50件まで */
+export interface PostPage {
+  posts: Post[]
+  users: Users
+  /** 会話の、最後に変わったときの番号。投稿より先に読んだ値 */
+  lastSeq: number
+  hasBefore: boolean
+  hasAfter: boolean
+}
+
+/** 最新の投稿。before を渡すと、その seq より前 */
+export function getPosts(conversationId: number, before?: number): Promise<PostPage> {
+  const query = before === undefined ? '' : `?before=${before}`
+  return request<PostPage>(`/api/conversations/${conversationId}/posts${query}`)
+}
+
+/** 投稿する。同じ clientPostId なら、何度送っても1件になる */
+export function sendPost(
+  conversationId: number,
+  input: { clientPostId: string; body: string },
+): Promise<{ post: Post; users: Users }> {
+  return request(`/api/conversations/${conversationId}/posts`, { method: 'POST', body: input })
+}

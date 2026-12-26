@@ -1,0 +1,210 @@
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Me } from '../lib/api/client'
+import { formatDay } from '../lib/datetime'
+import type { UnsentPost } from '../lib/outbox'
+import type { PostWindow } from '../lib/realtime/posts'
+import { PostItem } from './PostItem'
+import styles from './PostList.module.css'
+
+/** 下からこの距離までは、下まで見ているとみなす（px） */
+const NEAR_BOTTOM = 40
+/** 上からこの距離まで進んだら、続きを読み込む（px） */
+const NEAR_TOP = 200
+
+interface Props {
+  label: string
+  me: Me
+  window: PostWindow
+  unsent: UnsentPost[]
+  /** 自分が送った回数。増えたら下へ移る */
+  sends: number
+  loadingBefore: boolean
+  beforeFailed: boolean
+  onLoadBefore: () => void
+  onResend: (clientPostId: string) => void
+  onCancel: (clientPostId: string) => void
+}
+
+/**
+ * 投稿の一覧（docs/screens.md 3.2・S-20）。
+ * 下まで見ているときは、届いた投稿に付いていく。上を見ているときは、上に続きを足しても下に届いても、見ている位置を変えない
+ */
+export function PostList({
+  label,
+  me,
+  window,
+  unsent,
+  sends,
+  loadingBefore,
+  beforeFailed,
+  onLoadBefore,
+  onResend,
+  onCancel,
+}: Props) {
+  const { posts, users, hasBefore } = window
+  const list = useRef<HTMLDivElement>(null)
+  /** 下まで見ているか */
+  const following = useRef(true)
+  /** 前に描いたときの、一番上の投稿とその位置。描いたあとにずれた分を、スクロールで戻す */
+  const anchor = useRef<{ id: number; top: number } | null>(null)
+  const lastSeq = posts.at(-1)?.seq ?? 0
+  const seenSeq = useRef(lastSeq)
+  const seenSends = useRef(sends)
+  const [hasNew, setHasNew] = useState(false)
+
+  const position = (id: number) =>
+    list.current!.querySelector<HTMLElement>(`[data-post-id="${id}"]`)?.offsetTop
+  const toBottom = () => {
+    following.current = true
+    list.current!.scrollTop = list.current!.scrollHeight
+    setHasNew(false)
+  }
+
+  // 描くたびに、画面に出る前に位置を直す
+  useLayoutEffect(() => {
+    const element = list.current!
+    if (seenSends.current !== sends) {
+      seenSends.current = sends
+      following.current = true
+    }
+    if (following.current) {
+      element.scrollTop = element.scrollHeight
+    } else if (anchor.current !== null) {
+      const top = position(anchor.current.id)
+      if (top !== undefined) {
+        element.scrollTop += top - anchor.current.top
+      }
+    }
+    const first = posts.at(0)
+    anchor.current = first === undefined ? null : { id: first.id, top: position(first.id) ?? 0 }
+  })
+
+  useEffect(() => {
+    if (lastSeq > seenSeq.current) {
+      setHasNew(!following.current)
+    }
+    seenSeq.current = lastSeq
+  }, [lastSeq])
+
+  // 入力欄が伸びる・窓の大きさが変わると、一覧の高さが変わる。下まで見ていたら、下のままにする
+  useEffect(() => {
+    const element = list.current!
+    const observer = new ResizeObserver(() => {
+      if (following.current) {
+        element.scrollTop = element.scrollHeight
+      }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  // 50件でも枠が埋まらなければ、スクロールできないので、ここで続きを読む
+  useEffect(() => {
+    const element = list.current!
+    if (
+      hasBefore &&
+      !beforeFailed &&
+      element.clientHeight > 0 &&
+      element.scrollHeight <= element.clientHeight
+    ) {
+      onLoadBefore()
+    }
+  })
+
+  const onScroll = () => {
+    const element = list.current!
+    following.current =
+      element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM
+    if (following.current) {
+      setHasNew(false)
+    }
+    if (element.scrollTop < NEAR_TOP && hasBefore && !beforeFailed) {
+      onLoadBefore()
+    }
+  }
+
+  const days = [...posts.map((p) => p.createdAt), ...unsent.map((u) => u.submittedAt)].map((iso) =>
+    formatDay(iso),
+  )
+  const dayLine = (index: number) =>
+    days[index] !== days[index - 1] && (
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- hr には文字を入れられない
+      <div role="separator" aria-label={days[index]} className={styles.day}>
+        <span aria-hidden="true">{days[index]}</span>
+      </div>
+    )
+
+  return (
+    <div className={styles.frame}>
+      {/*
+        読み上げは、届いた投稿だけにする。続きを足す間は止める。
+        中に押せるものがなくてもキーボードでスクロールできるように、フォーカスを置けるようにする
+      */}
+      <div
+        ref={list}
+        role="log"
+        aria-label="投稿"
+        aria-live={loadingBefore ? 'off' : 'polite'}
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className={styles.list}
+        onScroll={onScroll}
+      >
+        {hasBefore ? (
+          <div className={styles.more}>
+            {beforeFailed ? (
+              <>
+                <span>続きを読めませんでした</span>
+                <button type="button" className="link-button" onClick={onLoadBefore}>
+                  もう一度試す
+                </button>
+              </>
+            ) : (
+              loadingBefore && '続きを読み込んでいます…'
+            )}
+          </div>
+        ) : (
+          <div className={styles.intro}>
+            <p className={styles.introTitle}>{label} の始まりです</p>
+            {posts.length === 0 && unsent.length === 0 && (
+              <p className={styles.muted}>まだ投稿がありません。最初のメッセージを送りましょう</p>
+            )}
+          </div>
+        )}
+        {posts.map((post, i) => (
+          <Fragment key={post.id}>
+            {dayLine(i)}
+            <PostItem
+              postId={post.id}
+              author={users[post.authorId]}
+              createdAt={post.createdAt}
+              body={post.deletedAt === null ? post.body : null}
+            />
+          </Fragment>
+        ))}
+        {unsent.map((item, i) => (
+          <Fragment key={item.clientPostId}>
+            {dayLine(posts.length + i)}
+            <PostItem
+              author={me}
+              createdAt={item.submittedAt}
+              body={item.body}
+              sending={!item.failed}
+              failed={
+                item.failed && {
+                  onResend: () => onResend(item.clientPostId),
+                  onCancel: () => onCancel(item.clientPostId),
+                }
+              }
+            />
+          </Fragment>
+        ))}
+      </div>
+      {hasNew && (
+        <button type="button" className={styles.newPosts} onClick={toBottom}>
+          <span aria-hidden="true">↓ </span>新しい投稿
+        </button>
+      )}
+    </div>
+  )
+}

@@ -1,4 +1,4 @@
-import type { Post, Users } from '../api/client'
+import type { Post, PostPage, Users } from '../api/client'
 
 /*
  * 届いた投稿の扱い（docs/api.md 5.1、docs/test-plan.md 5.2）。通信も画面も持たない計算だけ。
@@ -127,4 +127,44 @@ export function finishCatchUp(current: PostWindow, changes: Changes): SyncResult
 /** 差分を取れなかった。番号は進めないので、次の変更か、取りこぼしの確認（docs/api.md 5.2）で取り直す */
 export function failCatchUp(window: PostWindow): PostWindow {
   return { ...window, catchUp: null }
+}
+
+/** 開いたとき。最新の一覧から始める */
+export function openWindow(page: PostPage): PostWindow {
+  return {
+    posts: page.posts,
+    users: page.users,
+    appliedSeq: page.lastSeq,
+    hasBefore: page.hasBefore,
+    hasAfter: page.hasAfter,
+    catchUp: null,
+  }
+}
+
+/**
+ * 続き（古い投稿）を前に足す。`before` は、取り始めたときの一番古い投稿の seq。
+ * 待っている間に画面の投稿が入れ替わっていたら、あいだが抜けるので足さない
+ */
+export function addBefore(window: PostWindow, page: PostPage, before?: number): PostWindow {
+  if (window.posts.at(0)?.seq !== before) {
+    return window
+  }
+  return {
+    ...window,
+    posts: [...page.posts, ...window.posts],
+    users: { ...page.users, ...window.users },
+    hasBefore: page.hasBefore,
+  }
+}
+
+/**
+ * 取りこぼしを、最新の一覧で補う（差分の API は段階2 の9本目で作る。それまでの代わり）。
+ * 今の投稿とつながっていれば足し、離れていれば、抜けを隠さないように最新へ入れ替える
+ */
+export function refreshLatest(window: PostWindow, page: PostPage): SyncResult {
+  // 反映済みの番号までは、画面にそろっている。途中で届いた投稿は、あいだが抜けているかもしれないので当てにしない
+  const connected = page.posts.some((post) => post.seq <= window.appliedSeq)
+  return connected
+    ? finishCatchUp(window, page)
+    : finishCatchUp({ ...openWindow(page), catchUp: window.catchUp }, page)
 }
