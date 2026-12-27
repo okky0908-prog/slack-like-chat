@@ -98,7 +98,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 
 | 操作 | 内容 | 使える人 | 機能 |
 |---|---|---|---|
-| `GET /api/workspaces` | 参加しているもの。役割と `#general` を含む。未読の有無は、未読を作る段階4 の1本目で足す | 本人 | F-13 |
+| `GET /api/workspaces` | 参加しているもの。役割と `#general`、未読の有無を含む | 本人 | F-13 |
 | `POST /api/workspaces` | 作る。`#general` も作る | 全員 | F-10, F-26 |
 | `GET /api/workspaces/{w}/sidebar` | サイドバー（3.2） | メンバー | F-22, F-31, F-50, F-51, F-55 |
 | `PATCH /api/workspaces/{w}` | 名前の変更 | オーナー | F-16 |
@@ -113,7 +113,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 
 | 操作 | 送るもの | 返すもの |
 |---|---|---|
-| 一覧 | なし | `[{"id", "name", "role", "generalChannelId"}]`。参加した順。`role` は `owner` か `member`。`generalChannelId` は `#general` の会話の ID（開いたことのないワークスペースでは、ここを開く） |
+| 一覧 | なし | `[{"id", "name", "role", "generalChannelId", "hasUnread"}]`。参加した順。`hasUnread` は、参加しているチャンネルか DM の本体に未読があるか（AC-F13-2）。`role` は `owner` か `member`。`generalChannelId` は `#general` の会話の ID（開いたことのないワークスペースでは、ここを開く） |
 | 作る | `{"name"}`（1〜50文字。前後の空白は除く） | 201 と、一覧の1件と同じ形（`role` は `owner`）。決まりの外なら 400（項目 `name` の理由は `REQUIRED`・`TOO_LONG`・`INVALID_FORMAT`） |
 | 名前の変更 | `{"name"}`（作るときと同じ決まり） | 200 と、一覧の1件と同じ形。決まりの外なら 400 |
 | 削除 | `{"name"}`（今の名前。前後の空白は除いて比べる） | 204。チャンネル・招待リンク・メンバーも消える。名前が合わなければ 400（項目 `name` の理由は `MISMATCH`。入っていなければ `REQUIRED`） |
@@ -193,8 +193,8 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | 編集 | `{"body"}`。決まりは投稿と同じ | 200 と `{"post", "root", "users"}`（`root` は `null`）。本文が同じなら、何も変えずに 200（変更番号も進めず、知らせない）。決まりの外なら 400、他人の投稿なら 403、ない・見られない・消えた投稿なら 404 |
 | 削除 | なし | 200 と `{"post", "root", "users"}`（返信なら、数の減った元の投稿が `root`。`body` は `null`。切れている間も、自分の画面に反映するため）。ほかの人の投稿は、チャンネルに参加しているオーナーでなければ 403（DM ではオーナーも 403）。ない・見られない・もう消えた投稿なら 404 |
 | リアクション | なし。`{emoji}` は `thumbs_up` 👍・`heart` ❤️・`joy` 😂・`tada` 🎉・`open_mouth` 😮・`pray` 🙏 のどれか | 200 と `{"post", "root", "users"}`（`root` は `null`）。もう付いている・付いていないなら、何も変えずに 200（変更番号も進めず、知らせない）。ほかの名前なら 400（項目 `emoji`、`INVALID`）、ない・見られない・消えた投稿なら 404 |
-| 一覧 | `before`・`after`・`around` のどれか1つ（2つ以上は 400）。`before` はその番号より前、`after` はより後、`around` はその番号までの25件と、より後の25件 | `{"posts", "users", "lastSeq", "hasBefore", "hasAfter"}`。`posts` は古い順。`hasBefore`・`hasAfter` は、返した投稿より前・後にまだあるか。会話がない・参加していなければ 404 |
-| スレッド | 一覧と同じ | 一覧と同じ形に、元の投稿 `root` を足したもの。`posts` は消えていない返信。元の投稿がない・見られない・返信の ID・消えて返信も残っていなければ 404 |
+| 一覧 | `before`・`after`・`around` のどれか1つ（2つ以上は 400）。`before` はその番号より前、`after` はより後、`around` はその番号までの25件と、より後の25件 | `{"posts", "users", "lastSeq", "hasBefore", "hasAfter", "readSeq", "firstUnreadSeq"}`。`posts` は古い順。`readSeq` は読んだ位置、`firstUnreadSeq` は未読の始まりの投稿の `seq`（なければ `null`。返した50件より前のこともある）。`hasBefore`・`hasAfter` は、返した投稿より前・後にまだあるか。会話がない・参加していなければ 404 |
+| スレッド | 一覧と同じ | 一覧と同じ形（`readSeq`・`firstUnreadSeq` はない）に、元の投稿 `root` を足したもの。`posts` は消えていない返信。元の投稿がない・見られない・返信の ID・消えて返信も残っていなければ 404 |
 | 差分 | `since`（変更番号。なければ 400） | `{"tooMany", "posts", "users", "lastSeq"}`。`posts` は変わった順で、消えた投稿（`body` は `null`）と返信も含む。`tooMany` が `true` なら `posts` は空。会話がない・参加していなければ 404 |
 
 - 参加していないパブリックも、403 ではなく 404 にする（AC-C-2。参加者の一覧とは違う）
@@ -243,6 +243,8 @@ sequenceDiagram
 | `GET /api/workspaces/{w}/search` | 検索。`q`・`from`（人）・`in`（会話）・`after`・`before`（日時）・`olderThan`。合計の件数と20件 | F-38, F-43 |
 
 - 既読は、画面が約1秒ごとにまとめて送る（N-20）
+- `read` と `unread-from` は、変えたあとの `{"workspaceId", "conversationId", "readSeq", "lastSeq", "unreadCount", "rewound"}` を返す。`lastSeq` は未読を数えたときの会話の変更番号、`rewound` は「ここから未読にする」か。会話がない・参加していなければ 404。`unread-from` は、本体の消えていない投稿でなければ 404
+- `read` に会話の番号より大きい `seq` を送っても、会話の番号までにする。`unread-from` は、まだ読んでいない投稿を選んでも、手前の投稿を既読にしない（位置は後ろにだけ動く）
 - 検索の日付は、画面が見ている人の時間帯で「始まりの日の0時」「終わりの日の翌日の0時」に変えて送る。サーバーは `after` 以上、`before` 未満で探す
 - 検索が返すのは `{"total", "posts", "users", "hasMore"}`。`posts` は新しい順で、形は 3.1 と同じ（返信も含む）。続きは、`olderThan` に最後の投稿の ID を渡して取る（読んでいる間に投稿が増えても、ずれない）
 - 検索の条件が1つもない、`q` が100文字を超える、日時や番号として読めないものは 400。見られない場所を `in` に渡すと、ない場所と同じく0件。ワークスペースのメンバーでなければ 404
@@ -284,7 +286,7 @@ sequenceDiagram
 
 数は100で打ち切る（画面は「99+」と出す）。`lastSeq` は、取りこぼしの確認（5.2）にも使う。
 
-`channels` は参加しているチャンネルで、`#general` が先頭、あとは名前の順。`dms` は投稿のある DM で、最後の投稿が新しい順。`users` は DM の相手。各チャンネルの `hasUnread`・`mentionCount` と DM の `unreadCount` は未読とメンションを作る段階4、`activityUnreadCount` は段階4 で足す。
+`channels` は参加しているチャンネルで、`#general` が先頭、あとは名前の順。`dms` は投稿のある DM で、最後の投稿が新しい順。`users` は DM の相手。各チャンネルの `mentionCount` と `activityUnreadCount` は、メンションと返信の通知（段階4 の3本目）で足す。
 
 ## 4. WebSocket
 
@@ -322,10 +324,10 @@ sequenceDiagram
 |---|---|---|---|
 | `ready` | 購読を受け付けた。このあと取りこぼしを確かめる | その接続だけ | F-40 |
 | `resync` | サーバーが Redis につなぎ直した。取りこぼしを確かめる | そのサーバーにつながる接続すべて | F-40 |
-| `post.changed` | `conversationId`・`changeSeq`（今回の変更番号）・変わった投稿 `post`・`users`。返信とその削除では、返信の数の変わった元の投稿 `root` も | 参加者 | F-30〜F-33, F-35〜F-37, F-41 |
+| `post.changed` | `workspaceId`・`conversationId`・`changeSeq`（今回の変更番号）・変わった投稿 `post`・`users`。返信とその削除では、返信の数の変わった元の投稿 `root` も | 参加者 | F-30〜F-33, F-35〜F-37, F-41 |
 | `post.readCounts` | 投稿の ID と `readCount` の組 | **書いた人だけ** | F-62 |
 | `activity.changed` | 会話のメンションの数、メンションと返信の数 | 数が変わった本人 | F-51, F-53, F-54 |
-| `read.changed` | 会話（かスレッド）と、読んだ位置 | 本人の画面すべて（読んだ画面では位置が変わらない） | F-52 |
+| `read.changed` | `read`・`unread-from` の応答と同じ形（2.6） | 本人の画面すべて。`read` で位置が変わらなければ送らない | F-13, F-52 |
 | `typing` | `conversationId`・`rootPostId`・`userId` | 本人を除く参加者 | F-61 |
 | `presence.changed` | `userId`・`online` | 同じワークスペースの人 | F-60 |
 | `user.changed` | `userId`・`user`（`users` の1人分と同じ形。退会した人は「退会したユーザー」） | 同じワークスペースの人と本人 | F-03, F-04 |
@@ -415,7 +417,7 @@ sequenceDiagram
 
 開いているスレッドも、本体と同じ手順で、反映済みの番号を別に持つ。番号は会話で1つなので、ほかの投稿の知らせでも進める。
 
-未読の表示は、ほかの人の新しい投稿なら画面で足す。編集・削除などで数が変わるときは、サイドバーを1秒に1回までで取り直す。メンションと返信の数は `activity.changed` の値を使う。
+未読の表示は、ほかの人の新しい投稿なら画面で足す。サイドバーの `lastSeq` 以下の投稿は、もう数えてあるので足さない。番号が飛んだとき、未読のある会話の投稿が消えたとき、`read.changed` の `lastSeq` のほうが古いときは、手元で数えられないので、サイドバーを1秒に1回までで取り直す。開いていないワークスペースの未読の印は、`post.changed` の `workspaceId` で付け、消えるかもしれないときに `GET /api/workspaces` を取り直す。`read.changed` の `rewound` が `true` なら、開いている同じ会話は、開き直すまで既読を送らない。メンションと返信の数は `activity.changed` の値を使う。
 
 ### 5.2 取りこぼしの確認
 

@@ -5,5 +5,7 @@ package com.okimoto.chat.workspace.calc;
  *
  * @param role {@code owner} か {@code member}
  * @param generalChannelId {@code #general} の会話の ID。開いたことのないワークスペースでは、ここを開く
+ * @param hasUnread 参加しているチャンネルか DM の本体に、未読があるか（AC-F13-2）
  */
-public record WorkspaceSummary(long id, String name, String role, long generalChannelId) {}
+public record WorkspaceSummary(
+    long id, String name, String role, long generalChannelId, boolean hasUnread) {}

@@ -261,7 +261,10 @@ describe('ワークスペースの枠', () => {
 
   test('切替から_ワークスペースを作れる', async () => {
     const api = signedIn([DEV])
-    api.on('POST /api/workspaces', { status: 201, body: SALES })
+    api.on('POST /api/workspaces', () => {
+      api.on('GET /api/workspaces', { status: 200, body: [DEV, SALES] })
+      return { status: 201, body: SALES }
+    })
     const { user } = renderApp('/w/7/c/70')
     await findChannelHeading()
 

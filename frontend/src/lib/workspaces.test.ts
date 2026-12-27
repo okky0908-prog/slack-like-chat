@@ -3,8 +3,14 @@ import { describe, expect, test } from 'vitest'
 import type { Workspace } from './api/client'
 import { addWorkspace, removeWorkspace, replaceWorkspace, WORKSPACES_KEY } from './workspaces'
 
-const DEV = { id: 7, name: '開発', role: 'owner' as const, generalChannelId: 70 }
-const SALES = { id: 8, name: '営業', role: 'member' as const, generalChannelId: 80 }
+const DEV = { id: 7, name: '開発', role: 'owner' as const, generalChannelId: 70, hasUnread: false }
+const SALES = {
+  id: 8,
+  name: '営業',
+  role: 'member' as const,
+  generalChannelId: 80,
+  hasUnread: false,
+}
 
 describe('ワークスペースの一覧に足す', () => {
   test('一覧の最後に足す', async () => {

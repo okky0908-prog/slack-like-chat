@@ -19,6 +19,7 @@ import { CHANNEL_GONE_MESSAGE, errorMessage } from '../lib/messages'
 import styles from './ChannelsPage.module.css'
 import { NotFoundPage } from './NotFoundPage'
 import pageStyles from './WorkspacePages.module.css'
+import { setTitle } from '../lib/title'
 
 /**
  * S-22 の中身。オーナーには、各行に「詳細」（D-03）を出す（参加していないパブリックも、ここから編集・削除できる）。
@@ -40,7 +41,7 @@ function ChannelsScreen({ workspace }: { workspace: Workspace }) {
     }
   }, [details])
   useEffect(() => {
-    document.title = `チャンネルを探す | ${workspace.name} | Slack風チャット`
+    setTitle(`チャンネルを探す | ${workspace.name} | Slack風チャット`)
     // 画面を移ったら、見出しへフォーカスを移す（docs/screens.md 3.6）
     heading.current?.focus()
   }, [workspace.name])

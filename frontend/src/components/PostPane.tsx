@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   useCallback,
   useEffect,
@@ -15,12 +15,17 @@ import {
   getPosts,
   getReplies,
   hasErrorCode,
+  markRead,
+  markUnreadFrom,
   type PageRange,
   type Post,
   type PostResult,
+  type ReadState,
+  type Sidebar,
   type UserSummary,
 } from '../lib/api/client'
 import { useMe } from '../lib/auth'
+import { sidebarKey } from '../lib/channels'
 import { createConversation } from '../lib/conversation'
 import type { DraftPlace } from '../lib/drafts'
 import {
@@ -30,6 +35,8 @@ import {
   THREAD_GONE_MESSAGE,
 } from '../lib/messages'
 import { useOutbox } from '../lib/outbox'
+import { createReader } from '../lib/reads'
+import { clearUnread } from '../lib/unread'
 import { useUploads } from '../lib/uploads'
 import { useRealtime } from '../lib/realtime/context'
 import type { PostChanged } from '../lib/realtime/posts'
@@ -105,6 +112,33 @@ export function PostPane({
   )
   const state = useSyncExternalStore(conversation.subscribe, conversation.getState)
   useEffect(() => conversation.load(), [conversation])
+  // 読んだ位置を送る（F-52）。スレッドの既読は、返信の通知と一緒に作る
+  const queryClient = useQueryClient()
+  const [reader] = useState(() => createReader((seq) => markRead(conversationId, seq)))
+  useEffect(() => reader.flush, [reader])
+  const { readSeq } = state
+  const onSeen = (seq: number, isEnd: boolean) => {
+    if (rootId !== undefined || reader.isPaused()) {
+      return
+    }
+    reader.start(readSeq)
+    reader.see(seq)
+    if (isEnd) {
+      queryClient.setQueryData<Sidebar>(
+        sidebarKey(workspaceId),
+        (sidebar) => sidebar && clearUnread(sidebar, conversationId),
+      )
+    }
+  }
+  const rewind = useMutation({
+    mutationFn: async (post: Post) => {
+      await reader.pause()
+      await markUnreadFrom(conversationId, post.id)
+    },
+    networkMode: 'always',
+    onSuccess: (_, post) => conversation.setUnreadFrom(post.seq),
+    onError: () => reader.resume(),
+  })
   useRealtime({
     onEvent: (event) => {
       if (event.type === 'post.changed') {
@@ -112,12 +146,21 @@ export function PostPane({
         if (change.conversationId === conversationId) {
           conversation.receive(change)
         }
+      } else if (event.type === 'read.changed') {
+        // この画面か別の画面で「ここから未読にする」を選んだ
+        const { conversationId: id, rewound } = event.data as ReadState
+        if (id === conversationId && rewound) {
+          void reader.pause()
+        }
       } else if (event.type === 'user.changed') {
         const { userId, user } = event.data as { userId: number; user: UserSummary }
         conversation.changeUser(userId, user)
       }
     },
-    onCatchUp: conversation.catchUp,
+    onCatchUp: () => {
+      conversation.catchUp()
+      reader.retry()
+    },
   })
   // 自分の操作の応答も、届いた知らせと同じに扱う。切れていても、自分の画面には出る
   const applyResult = ({ post, root, users }: PostResult) =>
@@ -211,6 +254,9 @@ export function PostPane({
             window={window}
             unsent={outbox.unsent(window.posts, me.id)}
             targetId={target?.id}
+            unreadFrom={state.unreadFrom}
+            onSeen={onSeen}
+            onUnreadFrom={rootId === undefined ? rewind.mutate : undefined}
             sends={sends + state.jumps}
             loadingBefore={state.loadingBefore}
             beforeFailed={state.beforeError !== null}
@@ -256,6 +302,11 @@ export function PostPane({
               </>
             )}
           </div>
+        )}
+        {rewind.error && (
+          <p role="alert" className={styles.failed}>
+            {postErrorMessage(rewind.error)}
+          </p>
         )}
         {canWrite && me ? (
           <Composer

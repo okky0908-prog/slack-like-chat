@@ -21,6 +21,7 @@ import { findWorkspace } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './SearchPage.module.css'
 import pageStyles from './WorkspacePages.module.css'
+import { setTitle } from '../lib/title'
 
 /** 探せる場所（参加しているチャンネルと DM） */
 function placesOf(sidebar: Sidebar | undefined) {
@@ -46,7 +47,7 @@ function SearchScreen({ workspace }: { workspace: Workspace }) {
   const navigate = useNavigate()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = `検索 | ${workspace.name} | Slack風チャット`
+    setTitle(`検索 | ${workspace.name} | Slack風チャット`)
     // 画面を移ったら、見出しへフォーカスを移す（docs/screens.md 3.6）
     heading.current?.focus()
   }, [workspace.name])

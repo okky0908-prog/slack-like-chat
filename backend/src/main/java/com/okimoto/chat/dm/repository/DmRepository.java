@@ -11,6 +11,7 @@ import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
 import static org.jooq.impl.DSL.when;
 
+import com.okimoto.chat.common.repository.Unread;
 import com.okimoto.chat.common.repository.VisibleConversations;
 import com.okimoto.chat.dm.calc.Dm;
 import com.okimoto.chat.dm.calc.SidebarDm;
@@ -142,6 +143,7 @@ public class DmRepository {
     return db.select(
             DMS.CONVERSATION_ID,
             partner(viewerId),
+            Unread.total(CONVERSATION_MEMBERS),
             CONVERSATIONS.LAST_POST_AT,
             CONVERSATIONS.LAST_SEQ)
         .from(CONVERSATION_MEMBERS)
@@ -153,6 +155,7 @@ public class DmRepository {
         .and(DMS.WORKSPACE_ID.eq(workspaceId))
         .and(CONVERSATIONS.LAST_POST_AT.isNotNull())
         .orderBy(CONVERSATIONS.LAST_POST_AT.desc(), DMS.CONVERSATION_ID.desc())
-        .fetch(r -> new SidebarDm(r.value1(), r.value2(), r.value3().toInstant(), r.value4()));
+        .fetch(r ->
+            new SidebarDm(r.value1(), r.value2(), r.value3(), r.value4().toInstant(), r.value5()));
   }
 }

@@ -1,12 +1,15 @@
 import { useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import type { Workspace } from '../lib/api/client'
+import type { ReadState, Workspace } from '../lib/api/client'
 import { ME_KEY, useMe } from '../lib/auth'
 import { CHANNEL_MEMBERS_KEY, CHANNELS_KEY, SIDEBAR_KEY } from '../lib/channels'
 import { DM_KEY, MEMBERS_KEY } from '../lib/dms'
+import { throttle } from '../lib/reads'
 import { useRealtime } from '../lib/realtime/context'
-import { removeWorkspace, WORKSPACES_KEY } from '../lib/workspaces'
+import type { PostChanged } from '../lib/realtime/posts'
+import { isUnreadGone, isUnreadPost } from '../lib/unread'
+import { markWorkspaceUnread, removeWorkspace, WORKSPACES_KEY } from '../lib/workspaces'
 import styles from './RealtimeConnection.module.css'
 
 /** 見られなくなった知らせの中身（docs/api.md 4.3） */
@@ -97,8 +100,47 @@ export function RealtimeUpdates() {
     refresh(REFRESH_KEYS['conversation.removed'])
   }
 
+  // 開いているワークスペースの未読は、サイドバーで数える（lib/dms）。ここでは、ほかのワークスペースの印だけを直す（AC-F13-2）
+  const openId = Number(/^\/w\/(\d+)/.exec(pathname)?.[1])
+  const [refreshWorkspaces] = useState(() =>
+    throttle(() => void queryClient.invalidateQueries({ queryKey: WORKSPACES_KEY })),
+  )
+  function onPost({ workspaceId, post }: PostChanged) {
+    if (workspaceId === undefined || workspaceId === openId) {
+      return
+    }
+    if (isUnreadPost(post, me?.id)) {
+      markWorkspaceUnread(queryClient, workspaceId)
+    } else if (isUnreadGone(post, me?.id)) {
+      refreshWorkspaces()
+    }
+  }
+  function onRead({ workspaceId, unreadCount }: ReadState) {
+    if (workspaceId === openId) {
+      return
+    }
+    if (unreadCount > 0) {
+      markWorkspaceUnread(queryClient, workspaceId)
+    } else {
+      refreshWorkspaces()
+    }
+  }
+  // 別のワークスペースへ移ったら、今まで開いていたものの印を取り直す
+  const lastOpenId = useRef(openId)
+  useEffect(() => {
+    if (openId > 0 && lastOpenId.current > 0 && lastOpenId.current !== openId) {
+      refreshWorkspaces()
+    }
+    lastOpenId.current = openId || lastOpenId.current
+  }, [openId, refreshWorkspaces])
+
   useRealtime({
     onEvent: ({ type, data }) => {
+      if (type === 'post.changed') {
+        onPost(data as PostChanged)
+      } else if (type === 'read.changed') {
+        onRead(data as ReadState)
+      }
       if (type === 'workspace.removed') {
         void onWorkspaceRemoved(data as Removed)
       } else if (type === 'conversation.removed') {

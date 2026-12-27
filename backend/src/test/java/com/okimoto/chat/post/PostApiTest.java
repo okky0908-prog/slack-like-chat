@@ -281,7 +281,9 @@ class PostApiTest {
 
     JsonNode seenByOwner = list(team.owner(), team.general(), "");
     assertThat(seqs(seenByOwner)).isEqualTo(range(1, 40));
-    assertThat(list(team.member(), team.general(), "")).isEqualTo(seenByOwner);
+    JsonNode seenByMember = list(team.member(), team.general(), "");
+    assertThat(seenByMember.get("posts")).isEqualTo(seenByOwner.get("posts"));
+    assertThat(seenByMember.get("users")).isEqualTo(seenByOwner.get("users"));
     assertThat(lastSeq(team.general())).isEqualTo(40);
     // 日時も、番号の順から戻らない（ロックを待っても、書いた時刻を入れる）
     List<Instant> times = new ArrayList<>();

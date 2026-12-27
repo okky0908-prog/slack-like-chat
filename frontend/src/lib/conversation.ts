@@ -26,6 +26,10 @@ export interface ConversationState {
   afterError: unknown
   /** 最新へ移った回数。増えたら、画面は一番下を出す */
   jumps: number
+  /** 開いたときに読んでいた位置 */
+  readSeq: number
+  /** 「ここから未読」の線を引く場所（この seq から後の、初めの投稿の上）。開いている間は動かさない */
+  unreadFrom: number | null
 }
 
 /** 1つの会話の本体か、1つのスレッドの投稿。取得と、届いた知らせを組み合わせる。計算は realtime/posts.ts */
@@ -44,6 +48,8 @@ export interface Conversation {
   receive: (change: PostChanged) => void
   /** 人の表示名・アバターが変わった。過去の投稿の表示も変わる（AC-F03-1） */
   changeUser: (userId: number, user: UserSummary) => void
+  /** 「ここから未読にする」を選んだ */
+  setUnreadFrom: (seq: number) => void
   /** 取りこぼしたかもしれない（つながった、など）ので、差分を取る */
   catchUp: () => void
 }
@@ -51,7 +57,7 @@ export interface Conversation {
 /** 続きの一覧が古いときに、取り直す回数。サーバーの番号は減らないので、ふつうは1〜2回で終わる */
 const MAX_ATTEMPTS = 3
 
-/** @param target 初めに出す場所（seq）。その前後を取る。なければ最新 */
+/** @param target 初めに出す場所（seq）。その前後を取る。なければ、未読の始まりか最新 */
 export function createConversation(
   getPosts: (range?: PageRange) => Promise<PostPage & { root?: Post }>,
   getChanges: (since: number) => Promise<PostChanges>,
@@ -65,6 +71,8 @@ export function createConversation(
     loadingAfter: false,
     afterError: null,
     jumps: 0,
+    readSeq: 0,
+    unreadFrom: null,
   }
   const listeners = new Set<() => void>()
   let loading = false
@@ -132,7 +140,15 @@ export function createConversation(
     set({ error: null })
     try {
       const page = await getPosts(around(target))
-      set({ window: openWindow(page) })
+      const { readSeq = 0, firstUnreadSeq: unreadFrom = null } = page
+      // 最新の一覧より前から未読なら、未読の始まりから読めるようにする（docs/screens.md S-20）
+      const isAbove =
+        target === undefined &&
+        unreadFrom !== null &&
+        page.hasBefore &&
+        page.posts.every((p) => p.seq > unreadFrom)
+      const opened = isAbove ? await getPosts(around(unreadFrom)) : page
+      set({ window: openWindow(opened), readSeq, unreadFrom })
     } catch (error) {
       set({ error })
     }
@@ -241,6 +257,7 @@ export function createConversation(
     showLatest: () => void jump(),
     receive,
     changeUser,
+    setUnreadFrom: (unreadFrom) => set({ unreadFrom }),
     catchUp,
   }
 }

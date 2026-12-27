@@ -51,8 +51,20 @@ const DM = {
   users: { '2': USERS['2'] },
 }
 const LISTED: SidebarDm[] = [
-  { conversationId: 81, partnerId: 3, lastPostAt: '2026-12-27T01:00:00Z', lastSeq: 1 },
-  { conversationId: 80, partnerId: 2, lastPostAt: '2026-12-27T00:00:00Z', lastSeq: 1 },
+  {
+    conversationId: 81,
+    partnerId: 3,
+    unreadCount: 0,
+    lastPostAt: '2026-12-27T01:00:00Z',
+    lastSeq: 1,
+  },
+  {
+    conversationId: 80,
+    partnerId: 2,
+    unreadCount: 0,
+    lastPostAt: '2026-12-27T00:00:00Z',
+    lastSeq: 1,
+  },
 ]
 const GENERAL = {
   conversationId: 70,
@@ -103,7 +115,7 @@ const listed = async () => {
   const list = await screen.findByRole('list', { name: 'ダイレクトメッセージ' })
   return within(list)
     .getAllByRole('link')
-    .map((e) => e.lastElementChild!.textContent)
+    .map((e) => e.children[1].textContent)
 }
 const input = () => screen.queryByRole('textbox', { name: 'メッセージを入力' })
 const card = () => screen.findByRole('dialog', { name: 'ボブ' })

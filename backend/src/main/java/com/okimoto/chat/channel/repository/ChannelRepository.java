@@ -15,6 +15,7 @@ import com.okimoto.chat.channel.calc.ChannelListing;
 import com.okimoto.chat.channel.calc.ChannelRules;
 import com.okimoto.chat.channel.calc.SidebarChannel;
 import com.okimoto.chat.channel.calc.VanishingChannel;
+import com.okimoto.chat.common.repository.Unread;
 import com.okimoto.chat.jooq.tables.ConversationMembers;
 import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.repository.Memberships;
@@ -167,6 +168,7 @@ public class ChannelRepository {
                 CHANNELS.IS_PRIVATE,
                 CHANNELS.IS_GENERAL,
                 CONVERSATION_MEMBERS.IS_MUTED,
+                field(Unread.any(CONVERSATION_MEMBERS)),
                 CONVERSATIONS.LAST_SEQ)
             .from(CHANNELS)
             .join(CONVERSATIONS)
@@ -177,7 +179,13 @@ public class ChannelRepository {
             .and(CONVERSATION_MEMBERS.USER_ID.eq(viewerId))
             .fetch(r ->
                 new SidebarChannel(
-                    r.value1(), r.value2(), r.value3(), r.value4(), r.value5(), r.value6()));
+                    r.value1(),
+                    r.value2(),
+                    r.value3(),
+                    r.value4(),
+                    r.value5(),
+                    r.value6(),
+                    r.value7()));
     return Optional.of(
         ChannelRules.sorted(
             rows, SidebarChannel::name, SidebarChannel::isGeneral, SidebarChannel::conversationId));

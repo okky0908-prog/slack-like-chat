@@ -11,6 +11,8 @@ import { Link, NavLink, useLocation } from 'react-router'
 import type { SidebarChannel, Workspace } from '../lib/api/client'
 import { channelLabel, useSidebar } from '../lib/channels'
 import { useSidebarUpdates } from '../lib/dms'
+import { useTitleCount } from '../lib/title'
+import { tabCount, unreadLabel } from '../lib/unread'
 import { Avatar } from './Avatar'
 import { CreateChannelDialog } from './CreateChannelDialog'
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
@@ -21,7 +23,7 @@ import styles from './WorkspaceLayout.module.css'
 
 /**
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
- * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は段階4 で足す。
+ * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は、チャンネルは太字、DM は数で出す。
  * 640px 未満（docs/screens.md 1章）は、サイドバーと本体を1つずつ出す。サイドバーは本体の左上のボタンで開き、
  * 閉じるボタン・Esc・リンクで閉じ、ほかの画面へ移ったときも閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
  * リンクで別の画面へ移るときは、移った先の見出しへフォーカスが移るので、開くボタンへは戻さない
@@ -42,12 +44,19 @@ export function WorkspaceLayout({
   const [creatingChannel, setCreatingChannel] = useState(false)
   const sidebar = useSidebar(workspace.id)
   useSidebarUpdates(workspace.id)
+  useTitleCount(tabCount(sidebar.data))
+  // 開いているワークスペースは、いつも新しいサイドバーで見る
+  const hasUnread = (w: Workspace) =>
+    w.id === workspace.id && sidebar.data
+      ? sidebar.data.channels.some((c) => c.hasUnread) || tabCount(sidebar.data) > 0
+      : w.hasUnread
   const general: SidebarChannel = {
     conversationId: workspace.generalChannelId,
     name: 'general',
     isPrivate: false,
     isGeneral: true,
     isMuted: false,
+    hasUnread: false,
     lastSeq: 0,
   }
   const channels = sidebar.data?.channels ?? [general]
@@ -128,7 +137,7 @@ export function WorkspaceLayout({
                         closeOnLink(event)
                       }}
                     >
-                      {w.name}
+                      <UnreadName name={w.name} unread={hasUnread(w)} mark />
                     </Link>
                   </li>
                 ))}
@@ -204,7 +213,7 @@ export function WorkspaceLayout({
                   aria-current={conversationId === c.conversationId ? 'page' : undefined}
                   onClick={closeOnLink}
                 >
-                  {channelLabel(c)}
+                  <UnreadName name={channelLabel(c)} unread={c.hasUnread} />
                 </Link>
               </li>
             ))}
@@ -249,6 +258,16 @@ export function WorkspaceLayout({
                     >
                       <Avatar {...partner} size={20} />
                       <span className={styles.partner}>{partner.displayName}</span>
+                      {d.unreadCount > 0 && (
+                        <>
+                          <span className={styles.badge} aria-hidden="true">
+                            {unreadLabel(d.unreadCount)}
+                          </span>
+                          <span className="visually-hidden">
+                            {`未読 ${unreadLabel(d.unreadCount)}件`}
+                          </span>
+                        </>
+                      )}
                     </Link>
                   </li>
                 )
@@ -283,6 +302,23 @@ export function WorkspaceLayout({
         <CreateWorkspaceDialog onClose={() => setCreating(false)} returnFocus={switcher} />
       )}
     </div>
+  )
+}
+
+/** 未読があれば太字にする。読み上げでは、文字で伝える。`mark` なら、丸い印も出す */
+function UnreadName({ name, unread, mark }: { name: string; unread: boolean; mark?: boolean }) {
+  return unread ? (
+    <>
+      <span className={styles.unread}>{name}</span>
+      {mark && (
+        <span className={styles.mark} aria-hidden="true">
+          ●
+        </span>
+      )}
+      <span className="visually-hidden">（未読あり）</span>
+    </>
+  ) : (
+    name
   )
 }
 

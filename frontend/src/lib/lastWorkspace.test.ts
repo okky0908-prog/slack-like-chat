@@ -7,8 +7,14 @@ import {
   rememberWorkspace,
 } from './lastWorkspace'
 
-const DEV = { id: 7, name: '開発', role: 'owner' as const, generalChannelId: 70 }
-const SALES = { id: 8, name: '営業', role: 'member' as const, generalChannelId: 80 }
+const DEV = { id: 7, name: '開発', role: 'owner' as const, generalChannelId: 70, hasUnread: false }
+const SALES = {
+  id: 8,
+  name: '営業',
+  role: 'member' as const,
+  generalChannelId: 80,
+  hasUnread: false,
+}
 
 beforeEach(() => {
   localStorage.clear()

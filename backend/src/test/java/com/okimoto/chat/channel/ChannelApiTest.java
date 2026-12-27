@@ -487,16 +487,16 @@ class ChannelApiTest {
         .isEqualTo(
             "[{\"conversationId\":"
                 + workspace.general()
-                + ",\"name\":\"general\",\"isPrivate\":false,\"isGeneral\":true,\"isMuted\":false,\"lastSeq\":0},"
+                + ",\"name\":\"general\",\"isPrivate\":false,\"isGeneral\":true,\"isMuted\":false,\"hasUnread\":false,\"lastSeq\":0},"
                 + "{\"conversationId\":"
                 + beta
-                + ",\"name\":\"beta\",\"isPrivate\":false,\"isGeneral\":false,\"isMuted\":false,\"lastSeq\":0},"
+                + ",\"name\":\"beta\",\"isPrivate\":false,\"isGeneral\":false,\"isMuted\":false,\"hasUnread\":false,\"lastSeq\":0},"
                 + "{\"conversationId\":"
                 + secret
-                + ",\"name\":\"secret\",\"isPrivate\":true,\"isGeneral\":false,\"isMuted\":true,\"lastSeq\":0},"
+                + ",\"name\":\"secret\",\"isPrivate\":true,\"isGeneral\":false,\"isMuted\":true,\"hasUnread\":false,\"lastSeq\":0},"
                 + "{\"conversationId\":"
                 + zeta
-                + ",\"name\":\"zeta\",\"isPrivate\":false,\"isGeneral\":false,\"isMuted\":false,\"lastSeq\":3}]");
+                + ",\"name\":\"zeta\",\"isPrivate\":false,\"isGeneral\":false,\"isMuted\":false,\"hasUnread\":false,\"lastSeq\":3}]");
     assertThat(sidebarNames(member, workspace)).containsExactly("general", "zeta");
     assertCode(stranger.get("/api/workspaces/" + workspace.id() + "/sidebar"), 404, "NOT_FOUND");
   }

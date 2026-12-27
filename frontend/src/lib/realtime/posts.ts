@@ -7,6 +7,8 @@ import type { Post, PostPage, Users } from '../api/client'
 
 /** `post.changed` の data（docs/api.md 4.3） */
 export interface PostChanged {
+  /** 自分の操作の応答から作ったものにはない */
+  workspaceId?: number
   conversationId: number
   changeSeq: number
   post: Post
