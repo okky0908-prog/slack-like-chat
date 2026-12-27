@@ -266,8 +266,6 @@ test('AC-F13-2 開いていないワークスペースに投稿が届くと_切�
   expect(screen.getByRole('link', { name: '開発' })).toBeInTheDocument()
 
   const before = api.calls.filter((c) => c.path === '/api/workspaces').length
-  // もう印が付いていれば、聞き直さない
-  lastStomp().message('post.changed', changed(90, post(6), 8))
   api.on('GET /api/workspaces', workspaces(false))
   lastStomp().message('read.changed', {
     workspaceId: 8,

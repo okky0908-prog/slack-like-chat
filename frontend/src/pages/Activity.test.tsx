@@ -225,6 +225,22 @@ test('AC-F13-2 AC-F55-2 開いていないワークスペースで知らされ�
   await user.click(await switcher())
   expect(await link('営業（未読あり）')).toBeInTheDocument()
   expect(api.calls.some((c) => c.path.startsWith('/api/workspaces/8/'))).toBe(false)
+  // 開いているワークスペースの数は変えない
+  expect(await link(/メンションと返信$/)).toBeInTheDocument()
+
+  // もう印が付いていれば、投稿が届いても聞き直さない
+  const asked = () => api.calls.filter((c) => c.path === '/api/workspaces').length
+  const before = asked()
+  const { post } = item('mention', true, 500, { conversationId: 90 })
+  lastStomp().message('post.changed', {
+    workspaceId: 8,
+    conversationId: 90,
+    changeSeq: 500,
+    post,
+    users: USERS,
+  })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(asked()).toBe(before)
 
   activityChanged(8, 0)
   expect(await link('営業')).toBeInTheDocument()
