@@ -290,6 +290,9 @@ class ActivityApiTest {
     // 会話の番号は超えない
     assertThat(read.get("readSeq").asLong()).isEqualTo(two);
     assertThat(read.get("firstUnreadSeq").isNull()).isTrue();
+    // 0より前にもならない
+    threadRead(team.bob(), root, -5);
+    assertThat(team.bob().browser().get(path).json().get("readSeq").asLong()).isZero();
   }
 
   @Test

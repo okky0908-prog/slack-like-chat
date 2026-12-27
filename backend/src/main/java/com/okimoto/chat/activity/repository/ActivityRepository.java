@@ -141,7 +141,7 @@ public class ActivityRepository {
    */
   public record ThreadRead(Place place, boolean changed) {}
 
-  /** スレッドを {@code seq} まで読んだ。位置は前に戻らず、会話の番号を超えない。元の投稿がない・見られないなら空 */
+  /** スレッドを {@code seq} まで読んだ。位置は前に戻らず、0から会話の番号までに収める。元の投稿がない・見られないなら空 */
   public Optional<ThreadRead> readThread(long rootId, long userId, long seq) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
@@ -156,7 +156,7 @@ public class ActivityRepository {
       if (found == null) {
         return Optional.empty();
       }
-      long position = Math.min(seq, found.value3());
+      long position = Math.clamp(seq, 0, found.value3());
       tx.insertInto(
               THREAD_MEMBERS,
               THREAD_MEMBERS.ROOT_POST_ID,

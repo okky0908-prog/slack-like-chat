@@ -246,7 +246,7 @@ sequenceDiagram
 - `read` と `unread-from` は、変えたあとの `{"workspaceId", "conversationId", "readSeq", "lastSeq", "unreadCount", "rewound"}` を返す。`lastSeq` は未読を数えたときの会話の変更番号、`rewound` は「ここから未読にする」か。会話がない・参加していなければ 404。`unread-from` は、本体の消えていない投稿でなければ 404
 - `read` に会話の番号より大きい `seq` を送っても、会話の番号までにする。`unread-from` は、まだ読んでいない投稿を選んでも、手前の投稿を既読にしない（位置は後ろにだけ動く）
 - `activity` は `{"items", "users", "hasMore"}` を、新しい順に返す。`items` の1件は `{"kind", "isUnread", "post"}` で、`kind` は `mention` か `reply`。続きは、`olderThan` に最後の投稿の ID を渡して取る。取っただけでは既読にならない。ワークスペースのメンバーでなければ 404
-- `thread-read` と `activity/{p}/read` は 204。`thread-read` は、`seq` がなければ 400、元の投稿がない・見られない・返信の ID なら 404。`activity/{p}/read` は、知らせた投稿でない・もう既読なら何もしない（404 にしない）
+- `thread-read` と `activity/{p}/read` は 204。`thread-read` は、`seq` を0から会話の番号までに収める。なければ 400、元の投稿がない・見られない・返信の ID なら 404。`activity/{p}/read` は、知らせた投稿でない・もう既読なら何もしない（404 にしない）
 - 検索の日付は、画面が見ている人の時間帯で「始まりの日の0時」「終わりの日の翌日の0時」に変えて送る。サーバーは `after` 以上、`before` 未満で探す
 - 検索が返すのは `{"total", "posts", "users", "hasMore"}`。`posts` は新しい順で、形は 3.1 と同じ（返信も含む）。続きは、`olderThan` に最後の投稿の ID を渡して取る（読んでいる間に投稿が増えても、ずれない）
 - 検索の条件が1つもない、`q` が100文字を超える、日時や番号として読めないものは 400。見られない場所を `in` に渡すと、ない場所と同じく0件。ワークスペースのメンバーでなければ 404
