@@ -42,6 +42,7 @@ import { applyRead, clearUnread, isEditedMention } from '../lib/unread'
 import { useUploads } from '../lib/uploads'
 import { useRealtime } from '../lib/realtime/context'
 import type { PostChanged } from '../lib/realtime/posts'
+import { useSendTyping, useTypingLabel } from '../lib/typing'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Composer } from './Composer'
 import styles from './PostPane.module.css'
@@ -201,6 +202,9 @@ export function PostPane({
   })
   const input = useRef<HTMLTextAreaElement>(null)
   const uploads = useUploads(conversationId)
+  const place = { conversationId, rootPostId: rootId }
+  const sendTyping = useSendTyping()
+  const typing = useTypingLabel(place, me?.id)
   // 自分が送るたびに増やす。上を見ていても、下へ移るため
   const [sends, setSends] = useState(0)
   const focusInput = useCallback(() => input.current?.focus(), [])
@@ -336,17 +340,22 @@ export function PostPane({
           </p>
         )}
         {canWrite && me ? (
-          <Composer
-            place={{ userId: me.id, workspaceId, kind, conversationId, rootId }}
-            label={rootId === undefined ? 'メッセージを入力' : '返信を入力'}
-            inputRef={input}
-            uploads={uploads}
-            onSend={(body, attachments) => {
-              outbox.send(body, attachments, appliedSeq)
-              conversation.showLatest()
-              setSends((n) => n + 1)
-            }}
-          />
+          <>
+            {/* 数が多いので読み上げない（docs/screens.md 3.6）。出入りで一覧の高さが動かないよう、場所は空けておく */}
+            <p className={styles.typing}>{typing}</p>
+            <Composer
+              place={{ userId: me.id, workspaceId, kind, conversationId, rootId }}
+              label={rootId === undefined ? 'メッセージを入力' : '返信を入力'}
+              inputRef={input}
+              uploads={uploads}
+              onSend={(body, attachments) => {
+                outbox.send(body, attachments, appliedSeq)
+                conversation.showLatest()
+                setSends((n) => n + 1)
+              }}
+              onTyping={() => sendTyping(place)}
+            />
+          </>
         ) : (
           closedReason !== null && <p className={styles.closed}>{closedReason}</p>
         )}

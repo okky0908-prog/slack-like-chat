@@ -104,7 +104,8 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | `PATCH /api/workspaces/{w}` | 名前の変更 | オーナー | F-16 |
 | `POST /api/workspaces/{w}/deletion` | 削除。確認のため名前を送り、サーバーでも比べる | オーナー | F-16 |
 | `PUT /api/workspaces/{w}/owner` | 譲渡 | オーナー | F-16 |
-| `GET /api/workspaces/{w}/members` | メンバーの全員と、オンライン状態。絞り込みは画面で行う | メンバー | F-14, F-60 |
+| `GET /api/workspaces/{w}/members` | メンバーの全員。絞り込みは画面で行う | メンバー | F-14 |
+| `GET /api/workspaces/{w}/presence` | メンバーのうち、オンラインの人 | メンバー | F-14, F-60 |
 | `DELETE /api/workspaces/{w}/members/me` | 退出 | メンバー | F-16 |
 | `DELETE /api/workspaces/{w}/members/{u}` | キック | オーナー | F-15 |
 | `GET`・`POST`・`DELETE /api/workspaces/{w}/invite` | 招待リンクを見る・発行し直す・無効にする | オーナー | F-11 |
@@ -119,7 +120,8 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | 削除 | `{"name"}`（今の名前。前後の空白は除いて比べる） | 204。チャンネル・招待リンク・メンバーも消える。名前が合わなければ 400（項目 `name` の理由は `MISMATCH`。入っていなければ `REQUIRED`） |
 | 譲渡 | `{"userId"}`（メンバーの1人） | 204。元のオーナーはメンバーになる。相手がメンバーでなければ 404、`userId` がなければ 400（`REQUIRED`）。自分を選ぶと、何も変えずに 204 |
 | 退出 | なし | 204。ワークスペースのチャンネルからも抜け、参加者がいなくなったプライベートチャンネルは消える。オーナーは 409 `OWNER_MUST_TRANSFER` |
-| メンバー一覧 | なし | `[{"id", "username", "displayName", "statusText", "avatarUrl", "role"}]`。オーナーが先頭で、あとは表示名の順（日本語の辞書の順。英字はかなより前。大文字と小文字、ひらがなとカタカナは区別しない。同じなら ID の順）。`avatarUrl` は自分の情報（2.1）と同じ形。オンライン状態は段階4 の6本目で足す |
+| メンバー一覧 | なし | `[{"id", "username", "displayName", "statusText", "avatarUrl", "role"}]`。オーナーが先頭で、あとは表示名の順（日本語の辞書の順。英字はかなより前。大文字と小文字、ひらがなとカタカナは区別しない。同じなら ID の順）。`avatarUrl` は自分の情報（2.1）と同じ形 |
+| オンラインの人 | なし | `{"userIds": [...]}`。入っていないメンバーはオフライン。Redis を使えないときは空（表示が古くなるだけで、ほかの操作は止めない）。あとの変化は `presence.changed`（4.3）で届く。画面は、つなぎ直したときと、メンバーが変わったときに読み直す |
 | キック | なし | 204。キックした人はワークスペースのチャンネルからも外れ（参加者がいなくなったプライベートチャンネルは消える）、今の招待リンクは無効になる。相手がメンバーでなければ 404、自分は 403 |
 | 招待リンクを見る | なし | `{"token", "expiresAt"}`。発行していない・期限が切れた・無効にしたときは 204 |
 | 招待リンクを発行し直す | なし | 200 と、見るときと同じ形。前のリンクは使えなくなる |
@@ -316,7 +318,7 @@ sequenceDiagram
 
 | 送り先 | data | 決まり |
 |---|---|---|
-| `/app/typing` | `conversationId`・`rootPostId`（スレッドなら） | 3秒に1回まで。それより多いもの、参加していない場所のものは捨てる |
+| `/app/typing` | `conversationId`・`rootPostId`（スレッドなら） | 接続ごとに3秒に1回まで。それより多いもの、参加していない場所のもの、形の違うものは捨てる（接続は切らない）。画面は、届くまでの揺れで捨てられないよう3.2秒あける |
 
 1件は1KB まで。知らない形のものは捨てる。接続の維持の確認は、STOMP の心拍で行うので送らない。
 
@@ -330,8 +332,8 @@ sequenceDiagram
 | `post.readCounts` | 投稿の ID と `readCount` の組 | **書いた人だけ** | F-62 |
 | `activity.changed` | `workspaceId`・`conversationId`・`mentionCount`（この会話の本体）・`activityUnreadCount`（ワークスペース）。変わったあとの数 | 一覧か数が変わった本人 | F-51, F-53, F-54 |
 | `read.changed` | `read`・`unread-from` の応答と同じ形（2.6） | 本人の画面すべて。`read` で位置が変わらなければ送らない。スレッドの既読では送らない | F-13, F-52 |
-| `typing` | `conversationId`・`rootPostId`・`userId` | 本人を除く参加者 | F-61 |
-| `presence.changed` | `userId`・`online` | 同じワークスペースの人 | F-60 |
+| `typing` | `conversationId`・`rootPostId`（スレッドなら）・`userId`・`user`（名前とアバター） | 参加者。本人にも届くので、画面が自分の分を捨てる | F-61 |
+| `presence.changed` | `userId`・`online` | 同じワークスペースの人（1つもつながっていなかった人がつながったとき、期限が切れたときだけ） | F-60 |
 | `user.changed` | `userId`・`user`（`users` の1人分と同じ形。退会した人は「退会したユーザー」） | 同じワークスペースの人と本人 | F-03, F-04 |
 | `workspace.changed` | `workspaceId`（画面は取り直す） | メンバー | F-16 |
 | `workspace.membersChanged` | `workspaceId`（画面は取り直す） | メンバー | F-12, F-14, F-15 |
@@ -396,7 +398,7 @@ sequenceDiagram
 | 何も届かなくなったら、画面が20秒で気づく | 最後に届いてから20.0秒と20.2秒で帯が出て、通信を戻すと約1秒でつながった。`@stomp/stompjs` の見張りは10秒ごとにしか確かめず、気づくのが最大30秒後になるので、画面で自分で数える（`frontend/src/lib/realtime/stomp.ts`） |
 | 裏のタブで心拍が遅れない | 遅れない。裏のタブで約2分半測り、ふつうのタイマーは60秒間隔まで遅らされたが、Web Worker の心拍は10.0秒ごとのままで、一度も切れなかった。Chromium がタイマーを強く遅らせ始めるまでの時間（ふつうは5分）を、起動の設定で5秒に縮めて確かめた。10分以上の放置そのものは試していない |
 
-「60秒以内にオフライン」は、オンライン状態の PR（[10.7](test-plan.md#107-段階4通知既読オンライン状態入力中f-50f-62) の6）で確かめる。
+「60秒以内にオフライン」は、画面を閉じたときと、送るものが届かなくなったときの両方を、E2E（`frontend/e2e/presence.spec.ts`）で確かめている。
 
 ## 5. 画面の側の手順
 

@@ -4,9 +4,11 @@ import { Link, useNavigate } from 'react-router'
 import { hasErrorCode, listMembers, openDm, type UserSummary } from '../lib/api/client'
 import { useMe } from '../lib/auth'
 import { dmKey, membersKey } from '../lib/dms'
+import { useIsOnline } from '../lib/presence'
 import { errorMessage, NOT_MEMBER_MESSAGE } from '../lib/messages'
 import formStyles from './AuthLayout.module.css'
 import { Avatar } from './Avatar'
+import { OnlineMark } from './OnlineMark'
 import { Dialog } from './Dialog'
 import dialogStyles from './Dialog.module.css'
 import styles from './PersonDialog.module.css'
@@ -18,7 +20,7 @@ export interface Person extends Pick<UserSummary, 'displayName' | 'avatarUrl'> {
 
 /**
  * D-08 人の紹介（docs/screens.md 4章）。ユーザーID とステータスは、メンバー一覧から読む。
- * 一覧にいなければ、いなくなった人なので、名前だけを出す。オンライン状態は段階4 で足す
+ * 一覧にいなければ、いなくなった人なので、名前だけを出す
  */
 export function PersonDialog({
   workspaceId,
@@ -30,6 +32,7 @@ export function PersonDialog({
   onClose: () => void
 }) {
   const me = useMe().data
+  const isOnline = useIsOnline(workspaceId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const close = useRef<HTMLButtonElement>(null)
@@ -54,6 +57,9 @@ export function PersonDialog({
           {member ? (
             <>
               <p className={styles.muted}>@{member.username}</p>
+              <p className={styles.muted}>
+                <OnlineMark online={isOnline(member.id)} text />
+              </p>
               {member.statusText && <p>{member.statusText}</p>}
             </>
           ) : (

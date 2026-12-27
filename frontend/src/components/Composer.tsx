@@ -15,6 +15,7 @@ export function Composer({
   inputRef,
   uploads,
   onSend,
+  onTyping,
 }: {
   place: DraftPlace
   /** 入力欄の名前 */
@@ -22,6 +23,8 @@ export function Composer({
   inputRef: RefObject<HTMLTextAreaElement | null>
   uploads: Uploads
   onSend: (body: string, attachments: Attachment[]) => void
+  /** 文字を打った（空にしたときは呼ばない） */
+  onTyping: () => void
 }) {
   const [body, setBody] = useState(() => loadDraft(place))
   const picker = useRef<HTMLInputElement>(null)
@@ -80,7 +83,12 @@ export function Composer({
           inputRef={inputRef}
           label={label}
           value={body}
-          onChange={change}
+          onChange={(value) => {
+            change(value)
+            if (value !== '') {
+              onTyping()
+            }
+          }}
           onEnter={send}
           onPasteFiles={uploads.add}
         />

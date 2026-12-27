@@ -6,6 +6,7 @@ import { ACTIVITY_KEY, activityKey } from '../lib/activity'
 import { ME_KEY, useMe } from '../lib/auth'
 import { CHANNEL_MEMBERS_KEY, CHANNELS_KEY, SIDEBAR_KEY } from '../lib/channels'
 import { DM_KEY, MEMBERS_KEY } from '../lib/dms'
+import { changePresence, PRESENCE_KEY } from '../lib/presence'
 import { throttle } from '../lib/reads'
 import { useRealtime } from '../lib/realtime/context'
 import type { PostChanged } from '../lib/realtime/posts'
@@ -39,6 +40,7 @@ const CATCH_UP_KEYS: QueryKey[] = [
   MEMBERS_KEY,
   DM_KEY,
   ACTIVITY_KEY,
+  PRESENCE_KEY,
 ]
 
 /** 知らせの種類ごとの、取り直すもの。投稿の中の人の表示は、components/ConversationView が直す */
@@ -46,7 +48,13 @@ const REFRESH_KEYS: Record<string, QueryKey[]> = {
   'user.changed': [SIDEBAR_KEY, CHANNEL_MEMBERS_KEY, MEMBERS_KEY, DM_KEY, ACTIVITY_KEY],
   'workspace.changed': [WORKSPACES_KEY, CHANNEL_MEMBERS_KEY, MEMBERS_KEY],
   // DM は、相手がいなくなると書けなくなる（AC-F31-4）
-  'workspace.membersChanged': [MEMBERS_KEY, CHANNELS_KEY, CHANNEL_MEMBERS_KEY, DM_KEY],
+  'workspace.membersChanged': [
+    MEMBERS_KEY,
+    CHANNELS_KEY,
+    CHANNEL_MEMBERS_KEY,
+    DM_KEY,
+    PRESENCE_KEY,
+  ],
   'workspace.channelsChanged': [CHANNELS_KEY],
   // ミュートを切り替えると、ワークスペースの未読の印も変わる
   'conversation.changed': [WORKSPACES_KEY, SIDEBAR_KEY, CHANNELS_KEY, CHANNEL_MEMBERS_KEY],
@@ -153,6 +161,8 @@ export function RealtimeUpdates() {
         onRead(data as ReadState)
       } else if (type === 'activity.changed') {
         onActivity(data as ActivityCounts)
+      } else if (type === 'presence.changed') {
+        void changePresence(queryClient, data as { userId: number; online: boolean })
       }
       if (type === 'workspace.removed') {
         void onWorkspaceRemoved(data as Removed)

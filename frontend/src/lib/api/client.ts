@@ -404,6 +404,11 @@ export function listChannels(workspaceId: number): Promise<Channel[]> {
   return request<Channel[]>(`/api/workspaces/${workspaceId}/channels`)
 }
 
+/** ワークスペースのメンバーのうち、オンラインの人 */
+export function getPresence(workspaceId: number): Promise<{ userIds: number[] }> {
+  return request(`/api/workspaces/${workspaceId}/presence`)
+}
+
 export function getSidebar(workspaceId: number): Promise<Sidebar> {
   return request<Sidebar>(`/api/workspaces/${workspaceId}/sidebar`)
 }

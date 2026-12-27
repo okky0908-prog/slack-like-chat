@@ -36,6 +36,7 @@ test('UC-05 AC-F14-3 AC-F31-1 AC-F31-4 メンバー一覧から DM を始める�
     await page.getByRole('button', { name: guest, exact: true }).click()
     const card = page.getByRole('dialog', { name: guest })
     await expect(card).toContainText(`@${guest}`)
+    await expect(card).toContainText('オンライン')
     await expectAccessibleScreen(page)
     await card.getByRole('button', { name: 'メッセージを送る' }).click()
     await expect(page.getByRole('heading', { level: 1, name: guest })).toBeFocused()
