@@ -4,7 +4,9 @@ import static com.okimoto.chat.jooq.Tables.CONVERSATIONS;
 import static com.okimoto.chat.jooq.Tables.CONVERSATION_MEMBERS;
 import static com.okimoto.chat.jooq.Tables.POSTS;
 import static com.okimoto.chat.jooq.Tables.POST_MENTIONS;
+import static com.okimoto.chat.jooq.Tables.REACTIONS;
 import static com.okimoto.chat.jooq.Tables.USERS;
+import static org.jooq.impl.DSL.arrayAgg;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.greatest;
@@ -23,12 +25,14 @@ import com.okimoto.chat.post.calc.Mentions;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRange.From;
+import com.okimoto.chat.post.calc.Reaction;
 import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.repository.Memberships;
 import com.okimoto.chat.workspace.repository.Memberships.Lock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,9 +73,9 @@ public class PostRepository {
     CREATED,
     /** 同じ {@code clientPostId} の投稿が、先にできていた（送り直し） */
     EXISTING,
-    /** 編集した・削除した */
+    /** 編集した・削除した・リアクションを変えた */
     CHANGED,
-    /** 本文が同じなので、編集しなかった */
+    /** 本文やリアクションがもう同じなので、変えなかった */
     UNCHANGED,
     /** 会話や投稿がない・見られない。消えた投稿も同じ */
     NOT_FOUND,
@@ -103,7 +107,7 @@ public class PostRepository {
   }
 
   /**
-   * 編集・削除の結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある
+   * 編集・削除・リアクションの結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある
    *
    * @param root 返信を消したときの、返信の数の変わった元の投稿
    */
@@ -119,35 +123,44 @@ public class PostRepository {
    * @param isEmpty 本文が空か。空にできるのは、添付のある投稿だけ
    */
   public Change edit(long postId, long userId, String body, boolean isEmpty) {
+    Set<String> mentioned = Mentions.usernames(body);
     return change(
         postId,
         userId,
-        false,
-        Mentions.usernames(body),
+        Permitted.AUTHOR,
+        mentioned,
         (tx, changeSeq) -> {
           if (isEmpty && !AttachmentRepository.existsOn(tx, postId)) {
             throw new Cancelled(Outcome.BODY_REQUIRED);
           }
-          return tx.update(POSTS)
-              .set(POSTS.BODY, body)
-              .set(POSTS.EDITED_AT, NOW)
-              .set(POSTS.CHANGE_SEQ, changeSeq)
-              .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
-              .and(POSTS.BODY.ne(body))
-              .returning()
-              .fetchOne();
+          PostsRecord edited =
+              tx.update(POSTS)
+                  .set(POSTS.BODY, body)
+                  .set(POSTS.EDITED_AT, NOW)
+                  .set(POSTS.CHANGE_SEQ, changeSeq)
+                  .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+                  .and(POSTS.BODY.ne(body))
+                  .returning()
+                  .fetchOne();
+          if (edited != null) {
+            deleteMentions(tx, postId);
+            addMentions(tx, edited.getConversationId(), postId, mentioned);
+          }
+          return edited;
         });
   }
 
-  /** 投稿を消す（AC-F32-2・AC-F41-1）。行は残し、本文と添付を消す。返ったときには確定している */
+  /** 投稿を消す（AC-F32-2・AC-F41-1）。行は残し、本文・メンション・添付・リアクションを消す。返ったときには確定している */
   public Change delete(long postId, long userId) {
     return change(
         postId,
         userId,
-        true,
+        Permitted.AUTHOR_OR_OWNER,
         Set.of(),
         (tx, changeSeq) -> {
+          deleteMentions(tx, postId);
           AttachmentRepository.deleteOf(tx, postId);
+          tx.deleteFrom(REACTIONS).where(REACTIONS.POST_ID.eq(postId)).execute();
           return tx.update(POSTS)
               .setNull(POSTS.BODY)
               .set(POSTS.DELETED_AT, NOW)
@@ -158,6 +171,48 @@ public class PostRepository {
         });
   }
 
+  /**
+   * リアクションを付けるか外す（F-36）。もうそうなっていれば {@code UNCHANGED}。返ったときには確定している
+   *
+   * @param emoji {@link Reaction#EMOJIS} のどれか
+   * @param on 付けるなら true、外すなら false
+   */
+  public Change react(long postId, long userId, String emoji, boolean on) {
+    return change(
+        postId,
+        userId,
+        Permitted.PARTICIPANT,
+        Set.of(),
+        (tx, changeSeq) -> {
+          int count =
+              on
+                  ? tx.insertInto(REACTIONS, REACTIONS.POST_ID, REACTIONS.EMOJI, REACTIONS.USER_ID)
+                      .values(postId, emoji, userId)
+                      .onConflictDoNothing()
+                      .execute()
+                  : tx.deleteFrom(REACTIONS)
+                      .where(REACTIONS.POST_ID.eq(postId))
+                      .and(REACTIONS.EMOJI.eq(emoji))
+                      .and(REACTIONS.USER_ID.eq(userId))
+                      .execute();
+          return count == 0
+              ? null
+              : tx.update(POSTS)
+                  .set(POSTS.CHANGE_SEQ, changeSeq)
+                  .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+                  .returning()
+                  .fetchOne();
+        });
+  }
+
+  /** 投稿を変えてよい人 */
+  private enum Permitted {
+    AUTHOR,
+    /** 書いた人と、チャンネルに参加しているオーナー */
+    AUTHOR_OR_OWNER,
+    PARTICIPANT
+  }
+
   /** 投稿の行を変える。変えるものがなければ null */
   private interface RowChange {
     @Nullable PostsRecord apply(DSLContext tx, long changeSeq);
@@ -166,11 +221,10 @@ public class PostRepository {
   /**
    * 変えてよい人かを確かめ、会話の番号を進めてから、投稿の行を変える（docs/database.md 5章・6章）
    *
-   * @param byOwner 他人の投稿でも、チャンネルに参加しているオーナーなら変えてよい
    * @param mentioned 変えたあとの本文の、メンションの書き方のユーザーID
    */
   private Change change(
-      long postId, long userId, boolean byOwner, Set<String> mentioned, RowChange rowChange) {
+      long postId, long userId, Permitted permitted, Set<String> mentioned, RowChange rowChange) {
     try {
       return db.transactionResult(configuration -> {
         DSLContext tx = configuration.dsl();
@@ -190,10 +244,13 @@ public class PostRepository {
           return new Change(Outcome.NOT_FOUND, null);
         }
         long conversationId = found.value1();
-        if (found.value4() != userId) {
+        if (permitted == Permitted.PARTICIPANT) {
+          // 人の行を、会話の行より先に押さえる。理由は create と同じ
+          tx.selectOne().from(USERS).where(USERS.ID.eq(userId)).forKeyShare().execute();
+        } else if (found.value4() != userId) {
           // ワークスペースの行を、会話の行より先に押さえる。同時の譲渡と順番を決める
           boolean allowed =
-              byOwner
+              permitted == Permitted.AUTHOR_OR_OWNER
                   && found.value3().equals("channel")
                   && Memberships.of(tx, found.value2(), userId, Lock.SHARE) == Membership.OWNER;
           if (!allowed) {
@@ -215,8 +272,6 @@ public class PostRepository {
         if (changed == null) {
           throw new Cancelled(Outcome.UNCHANGED);
         }
-        tx.deleteFrom(POST_MENTIONS).where(POST_MENTIONS.POST_ID.eq(postId)).execute();
-        addMentions(tx, conversationId, postId, mentioned);
         boolean isDeletedReply = changed.getParentId() != null && changed.getDeletedAt() != null;
         return new Change(
             Outcome.CHANGED,
@@ -260,7 +315,7 @@ public class PostRepository {
     return toPost(tx, root);
   }
 
-  /** 行が変わらなかった理由を分ける：本文が同じか、ロックを待つ間に消えたか */
+  /** 行が変わらなかった理由を分ける：もう同じか、ロックを待つ間に消えたか */
   private Change unchanged(long postId) {
     PostsRecord found =
         db.selectFrom(POSTS).where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull())).fetchOne();
@@ -395,6 +450,10 @@ public class PostRepository {
           .forKeyShare()
           .execute();
     }
+  }
+
+  private static void deleteMentions(DSLContext tx, long postId) {
+    tx.deleteFrom(POST_MENTIONS).where(POST_MENTIONS.POST_ID.eq(postId)).execute();
   }
 
   /** 参加者だけを、メンションとして残す（AC-F37-3）。会話の行をロックしたあとに呼ぶ */
@@ -591,7 +650,7 @@ public class PostRepository {
     return toPosts(db, List.of(row)).getFirst();
   }
 
-  /** メンションと添付は、投稿の数によらず1回ずつの問い合わせで読む */
+  /** メンション・添付・リアクションは、投稿の数によらず1回ずつの問い合わせで読む */
   private static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
     List<Long> ids = rows.stream().map(PostsRecord::getId).toList();
     Map<Long, List<Attachment>> attachments = AttachmentRepository.ofPosts(db, ids);
@@ -604,17 +663,37 @@ public class PostRepository {
             .orderBy(USERS.ID)
             .fetchGroups(
                 POST_MENTIONS.POST_ID, found -> new Mention(found.value2(), found.value3()));
+    Map<Long, List<Reaction>> reactions = reactionsOf(db, ids);
     return rows.stream()
         .map(row ->
             toPost(
                 row,
                 mentions.getOrDefault(row.getId(), List.of()),
-                attachments.getOrDefault(row.getId(), List.of())))
+                attachments.getOrDefault(row.getId(), List.of()),
+                reactions.getOrDefault(row.getId(), List.of())))
         .toList();
   }
 
+  /** 投稿ごとの、候補の順のリアクション。付いていない投稿は入らない */
+  private static Map<Long, List<Reaction>> reactionsOf(DSLContext db, List<Long> postIds) {
+    return db.select(
+            REACTIONS.POST_ID,
+            REACTIONS.EMOJI,
+            arrayAgg(REACTIONS.USER_ID).orderBy(REACTIONS.USER_ID))
+        .from(REACTIONS)
+        .where(REACTIONS.POST_ID.in(postIds))
+        .groupBy(REACTIONS.POST_ID, REACTIONS.EMOJI)
+        .fetch()
+        .sortAsc(REACTIONS.EMOJI, Comparator.comparingInt(Reaction.EMOJIS::indexOf))
+        .intoGroups(
+            REACTIONS.POST_ID, found -> new Reaction(found.value2(), List.of(found.value3())));
+  }
+
   private static Post toPost(
-      PostsRecord row, List<Mention> mentions, List<Attachment> attachments) {
+      PostsRecord row,
+      List<Mention> mentions,
+      List<Attachment> attachments,
+      List<Reaction> reactions) {
     return new Post(
         row.getId(),
         row.getConversationId(),
@@ -625,6 +704,7 @@ public class PostRepository {
         row.getBody(),
         mentions,
         attachments,
+        reactions,
         row.getReplyCount(),
         instant(row.getLastReplyAt()),
         Objects.requireNonNull(instant(row.getCreatedAt())),

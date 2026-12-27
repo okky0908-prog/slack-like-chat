@@ -478,6 +478,14 @@ export interface Attachment {
   height: number | null
 }
 
+/** 投稿に付いた、1種類の絵文字 */
+export interface Reaction {
+  /** 名前（lib/reactions.ts） */
+  emoji: string
+  /** 付けた人。1人以上 */
+  userIds: number[]
+}
+
 export interface Post {
   id: number
   conversationId: number
@@ -493,6 +501,8 @@ export interface Post {
   mentions: Mention[]
   /** 付けた順 */
   attachments: Attachment[]
+  /** 候補の順 */
+  reactions: Reaction[]
   replyCount: number
   lastReplyAt: string | null
   createdAt: string
@@ -543,6 +553,11 @@ export interface PostResult {
 export function getPosts(conversationId: number, before?: number): Promise<PostPage> {
   const query = before === undefined ? '' : `?before=${before}`
   return request<PostPage>(`/api/conversations/${conversationId}/posts${query}`)
+}
+
+/** リアクションを付ける（on）か外す。何度送っても結果は同じ。変わったあとの投稿が返る */
+export function setReaction(postId: number, emoji: string, on: boolean): Promise<PostResult> {
+  return request(`/api/posts/${postId}/reactions/${emoji}`, { method: on ? 'PUT' : 'DELETE' })
 }
 
 /** 取りこぼした変更。多すぎたら tooMany で、posts は空（最新を取り直す） */

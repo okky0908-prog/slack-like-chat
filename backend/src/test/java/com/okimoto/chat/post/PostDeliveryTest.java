@@ -170,6 +170,38 @@ class PostDeliveryTest {
   }
 
   @Test
+  void AC_F36_1_AC_F36_3_リアクションは別のサーバーに届き_変わらない操作では届かない() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long general = workspace.get("generalChannelId").asLong();
+    TestWorkspaces.join(owner, workspace.get("id").asLong(), member);
+    String heart =
+        "/api/posts/"
+            + post(owner, general, "react-to-me").get("post").get("id").asLong()
+            + "/reactions/heart";
+    try (StompTestClient other = connect(member, servers.second())) {
+
+      JsonNode added = owner.put(heart, Map.of()).json();
+      other.awaitMessage("\"changeSeq\":2");
+      owner.put(heart, Map.of());
+      JsonNode removed = owner.delete(heart).json();
+      other.awaitMessage("\"changeSeq\":3");
+
+      List<JsonNode> events =
+          other.messages().stream()
+              .filter(m -> m.contains("post.changed"))
+              .map(m -> JSON.readTree(m).get("data"))
+              .toList();
+      assertThat(events).hasSize(2);
+      assertThat(events.get(0).get("post")).isEqualTo(added.get("post"));
+      assertThat(events.get(0).get("post").get("reactions")).hasSize(1);
+      assertThat(events.get(1).get("post")).isEqualTo(removed.get("post"));
+      assertThat(events.get(1).get("post").get("reactions")).isEmpty();
+    }
+  }
+
+  @Test
   void AC_F31_1_DMの最初の投稿で_2人だけに会話が増えたことを知らせ_2件目では知らせない() throws Exception {
     TestBrowser owner = signedUp();
     TestBrowser alice = signedUp();

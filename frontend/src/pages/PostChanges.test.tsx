@@ -23,6 +23,7 @@ function post(seq: number, overrides: Partial<Post> = {}): Post {
     body: `${seq}番の投稿`,
     mentions: [],
     attachments: [],
+    reactions: [],
     replyCount: 0,
     lastReplyAt: null,
     createdAt: '2026-12-27T01:02:00Z',
@@ -119,7 +120,7 @@ describe('操作のボタン', () => {
 
     expect(item(0).getByRole('button', { name: '編集' })).toBeInTheDocument()
     expect(item(0).getByRole('button', { name: '削除' })).toBeInTheDocument()
-    expect(operations(1)).toEqual(['返信する', '…'])
+    expect(operations(1)).toEqual(['リアクション', '返信する', '…'])
     // 消えた投稿は、返信を読むだけ
     expect(operations(2)).toEqual(['返信 1件'])
   })

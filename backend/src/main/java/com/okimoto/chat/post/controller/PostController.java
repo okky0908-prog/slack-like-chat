@@ -24,11 +24,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 投稿・返信・編集・削除と、投稿とスレッドの一覧（docs/api.md 2.4） */
+/** 投稿・返信・編集・削除・リアクションと、投稿とスレッドの一覧（docs/api.md 2.4） */
 @RestController
 public class PostController {
 
@@ -112,6 +113,20 @@ public class PostController {
   @DeleteMapping("/api/posts/{postId}")
   PostResponse delete(@PathVariable long postId, Authentication authentication) {
     return response(posts.delete(postId, userId(authentication)));
+  }
+
+  /** リアクションを付ける。何度送っても結果は同じ */
+  @PutMapping("/api/posts/{postId}/reactions/{emoji}")
+  PostResponse addReaction(
+      @PathVariable long postId, @PathVariable String emoji, Authentication authentication) {
+    return response(posts.react(postId, userId(authentication), emoji, true));
+  }
+
+  /** リアクションを外す。何度送っても結果は同じ */
+  @DeleteMapping("/api/posts/{postId}/reactions/{emoji}")
+  PostResponse removeReaction(
+      @PathVariable long postId, @PathVariable String emoji, Authentication authentication) {
+    return response(posts.react(postId, userId(authentication), emoji, false));
   }
 
   private static PostResponse response(Changed changed) {

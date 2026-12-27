@@ -159,7 +159,7 @@ erDiagram
 
 ### reactions
 
-`post_id, emoji, user_id` が主キー。`emoji` は6個の決まった名前だけ。
+`post_id, emoji, user_id` が主キー。`emoji` は6個の決まった名前だけ（[API 設計 2.4](api.md#24-投稿)）。
 
 ### attachments・file_deletions
 

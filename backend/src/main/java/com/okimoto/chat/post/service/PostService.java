@@ -7,6 +7,7 @@ import com.okimoto.chat.post.calc.Mention;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRules;
+import com.okimoto.chat.post.calc.Reaction;
 import com.okimoto.chat.post.repository.PostRepository;
 import com.okimoto.chat.post.repository.PostRepository.Change;
 import com.okimoto.chat.post.repository.PostRepository.Changes;
@@ -29,7 +30,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** 投稿・編集・削除と、投稿とスレッドの一覧（docs/api.md 2.4、docs/features.md F-30・F-32・F-33・F-39・F-41） */
+/** 投稿・編集・削除・リアクションと、投稿とスレッドの一覧（docs/api.md 2.4、docs/features.md F-30・F-32・F-33・F-36・F-39・F-41） */
 @Service
 public class PostService {
 
@@ -123,7 +124,7 @@ public class PostService {
     return new Created(isNew, post, result.root(), users);
   }
 
-  /** 編集・削除のあとの投稿と、投稿に出てくる人。返信を消したときは、返信の数の変わった元の投稿（{@code root}）も */
+  /** 編集・削除・リアクションのあとの投稿と、投稿に出てくる人。返信を消したときは、返信の数の変わった元の投稿（{@code root}）も */
   public record Changed(Post post, @Nullable Post root, Map<Long, UserSummary> users) {}
 
   /**
@@ -148,6 +149,19 @@ public class PostService {
    */
   public Changed delete(long postId, long userId) {
     return changed(posts.delete(postId, userId));
+  }
+
+  /**
+   * リアクションを付けるか外し、確定したあとに参加者へ知らせる（F-36）。もうそうなっていれば、何も変えず、知らせもしない
+   *
+   * @param on 付けるなら true、外すなら false
+   * @throws ApiException 候補のほかの絵文字（400）。ない・見られない・消えた投稿（404）
+   */
+  public Changed react(long postId, long userId, String emoji, boolean on) {
+    if (!Reaction.EMOJIS.contains(emoji)) {
+      throw ApiException.validation(List.of(new FieldError("emoji", "INVALID")));
+    }
+    return changed(posts.react(postId, userId, emoji, on));
   }
 
   private Changed changed(Change result) {
@@ -260,9 +274,13 @@ public class PostService {
     return users;
   }
 
-  /** 投稿に出てくる人：書いた人と、メンションされた人 */
+  /** 投稿に出てくる人：書いた人、メンションされた人、リアクションを付けた人 */
   private static Stream<Long> people(Post post) {
-    return Stream.concat(Stream.of(post.authorId()), post.mentions().stream().map(Mention::userId));
+    return Stream.of(
+            Stream.of(post.authorId()),
+            post.mentions().stream().map(Mention::userId),
+            post.reactions().stream().flatMap(r -> r.userIds().stream()))
+        .flatMap(people -> people);
   }
 
   private static ApiException notFound() {

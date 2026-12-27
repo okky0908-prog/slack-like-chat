@@ -219,7 +219,7 @@ export function PostPane({
               focusInput()
             }}
             isOwner={isOwner}
-            onEdited={applyResult}
+            onChanged={applyResult}
             onEditorGone={focusInput}
             onOpenPerson={setPerson}
             onOpenThread={onOpenThread}

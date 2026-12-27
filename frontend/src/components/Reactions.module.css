@@ -1,0 +1,89 @@
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: 13px;
+}
+
+.reaction {
+  min-height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 var(--space-2);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+/* 自分が付けたもの。色だけに頼らず、太字でも見分ける */
+.reaction[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: #e8efff;
+  font-weight: 700;
+}
+
+.reactions :global(.link-button) {
+  margin-left: var(--space-1);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  margin-top: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 2px;
+  background: var(--bg);
+}
+
+.picker button {
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+.picker button:hover {
+  background: var(--bg-soft);
+}
+
+.picker button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: #e8efff;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.groups {
+  display: grid;
+  gap: var(--space-4);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.groups h3 {
+  font-size: 14px;
+}
+
+.people {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
