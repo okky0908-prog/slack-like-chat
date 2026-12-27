@@ -21,6 +21,7 @@ import com.okimoto.chat.post.repository.PostRepository.Outcome;
 import com.okimoto.chat.profile.calc.Profile;
 import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.read.repository.ReadRepository;
 import com.okimoto.chat.realtime.redis.EventPublisher;
 import java.time.Instant;
 import java.util.List;
@@ -55,7 +56,8 @@ class PostServiceTest {
   private final PostRepository posts = mock(PostRepository.class);
   private final ProfileService profiles = mock(ProfileService.class);
   private final EventPublisher events = mock(EventPublisher.class);
-  private final PostService service = new PostService(posts, profiles, events);
+  private final PostService service =
+      new PostService(posts, profiles, events, mock(ReadRepository.class));
 
   @BeforeEach
   void 書いた人() {
@@ -72,6 +74,7 @@ class PostServiceTest {
   @Test
   void AC_F30_1_保存が確定してから_会話の参加者に変更番号と投稿と人を知らせる() {
     repositoryReturns(Outcome.CREATED);
+    when(posts.workspaceId(3)).thenReturn(5L);
 
     var created = service.create(3, 7, CLIENT_ID, null, "こんにちは", null);
 
@@ -84,6 +87,8 @@ class PostServiceTest {
             3,
             "post.changed",
             Map.of(
+                "workspaceId",
+                5L,
                 "conversationId",
                 3L,
                 "changeSeq",

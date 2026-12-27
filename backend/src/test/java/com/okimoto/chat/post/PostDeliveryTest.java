@@ -91,6 +91,8 @@ class PostDeliveryTest {
       JsonNode data = events.getFirst().get("data");
       assertThat(data.get("conversationId").asLong()).isEqualTo(general);
       assertThat(data.get("changeSeq").asLong()).isEqualTo(1);
+      // 開いていないワークスペースの未読の印に使う（AC-F13-2）
+      assertThat(data.get("workspaceId").asLong()).isEqualTo(workspace.get("id").asLong());
       // REST と同じ形で届く
       assertThat(data.get("post")).isEqualTo(response.get("post"));
       assertThat(data.get("users")).isEqualTo(response.get("users"));
@@ -166,6 +168,49 @@ class PostDeliveryTest {
       assertThat(events.get(1).get("post")).isEqualTo(deleted.get("post"));
       assertThat(events.get(1).get("root")).isEqualTo(deleted.get("root"));
       assertThat(events.get(1).get("root").get("replyCount").asInt()).isZero();
+    }
+  }
+
+  @Test
+  void AC_F52_1_AC_F52_4_読んだ位置は_同じ人の別の端末にだけ届き_変わらなければ届かない() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long general = workspace.get("generalChannelId").asLong();
+    TestWorkspaces.join(owner, workspace.get("id").asLong(), member);
+    long first = post(owner, general, "first").get("post").get("id").asLong();
+    post(owner, general, "second");
+    String path = "/api/conversations/" + general;
+    try (StompTestClient device = connect(member, servers.second());
+        StompTestClient writer = connect(owner, servers.second())) {
+
+      assertThat(member.put(path + "/read", Map.of("seq", 2)).status()).isEqualTo(200);
+      assertThat(member.put(path + "/read", Map.of("seq", 1)).status()).isEqualTo(200);
+      assertThat(member.put(path + "/unread-from", Map.of("postId", first)).status())
+          .isEqualTo(200);
+      post(owner, general, "mark");
+      device.awaitMessage("mark");
+      writer.awaitMessage("mark");
+
+      List<JsonNode> events =
+          device.messages().stream()
+              .filter(m -> m.contains("read.changed"))
+              .map(m -> JSON.readTree(m).get("data"))
+              .toList();
+      assertThat(events).hasSize(2);
+      JsonNode read = events.getFirst();
+      assertThat(read.get("workspaceId").asLong()).isEqualTo(workspace.get("id").asLong());
+      assertThat(read.get("conversationId").asLong()).isEqualTo(general);
+      assertThat(read.get("readSeq").asLong()).isEqualTo(2);
+      assertThat(read.get("lastSeq").asLong()).isEqualTo(2);
+      assertThat(read.get("unreadCount").asInt()).isZero();
+      assertThat(read.get("rewound").asBoolean()).isFalse();
+      JsonNode back = events.getLast();
+      assertThat(back.get("readSeq").asLong()).isZero();
+      assertThat(back.get("unreadCount").asInt()).isEqualTo(2);
+      assertThat(back.get("rewound").asBoolean()).isTrue();
+      // 読んだことは、ほかの人には知らせない
+      assertThat(writer.messages()).noneMatch(m -> m.contains("read.changed"));
     }
   }
 

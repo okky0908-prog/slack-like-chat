@@ -619,6 +619,14 @@ public class PostRepository {
     return Optional.of(new Changes(tooMany, tooMany ? List.of() : toPosts(db, rows), lastSeq));
   }
 
+  /** 会話のワークスペース。会話が消えていれば null */
+  public @Nullable Long workspaceId(long conversationId) {
+    return db.select(CONVERSATIONS.WORKSPACE_ID)
+        .from(CONVERSATIONS)
+        .where(CONVERSATIONS.ID.eq(conversationId))
+        .fetchOne(CONVERSATIONS.WORKSPACE_ID);
+  }
+
   /** 会話の変更番号。見られなければ null */
   private @Nullable Long visibleLastSeq(long conversationId, long viewerId) {
     return db.select(CONVERSATIONS.LAST_SEQ)

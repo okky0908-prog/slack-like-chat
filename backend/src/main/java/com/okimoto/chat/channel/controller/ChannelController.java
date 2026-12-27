@@ -47,7 +47,7 @@ public class ChannelController {
         workspaceId, userId(authentication), body.name(), body.description(), body.isPrivate());
   }
 
-  /** サイドバー。未読の数は、未読を作る段階4 で足す */
+  /** サイドバー */
   @GetMapping("/api/workspaces/{workspaceId}/sidebar")
   Sidebar sidebar(@PathVariable long workspaceId, Authentication authentication) {
     long userId = userId(authentication);

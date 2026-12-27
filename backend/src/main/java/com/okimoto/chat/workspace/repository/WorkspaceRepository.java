@@ -6,10 +6,14 @@ import static com.okimoto.chat.jooq.Tables.CONVERSATION_MEMBERS;
 import static com.okimoto.chat.jooq.Tables.USERS;
 import static com.okimoto.chat.jooq.Tables.WORKSPACES;
 import static com.okimoto.chat.jooq.Tables.WORKSPACE_MEMBERS;
+import static org.jooq.impl.DSL.exists;
+import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
+import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.when;
 
 import com.okimoto.chat.channel.repository.Participants;
+import com.okimoto.chat.common.repository.Unread;
 import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.calc.OwnedWorkspace;
 import com.okimoto.chat.workspace.calc.WorkspaceRules;
@@ -18,6 +22,7 @@ import com.okimoto.chat.workspace.repository.Memberships.Lock;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
@@ -87,7 +92,7 @@ public class WorkspaceRepository {
               CONVERSATION_MEMBERS.MAX_READ_SEQ)
           .values(general, ownerId, 0L, 0L, 0L)
           .execute();
-      return Optional.of(new WorkspaceSummary(id, name, OWNER, general));
+      return Optional.of(new WorkspaceSummary(id, name, OWNER, general, false));
     });
   }
 
@@ -97,7 +102,8 @@ public class WorkspaceRepository {
             WORKSPACES.ID,
             WORKSPACES.NAME,
             when(WORKSPACES.OWNER_ID.eq(userId), inline(OWNER)).otherwise(inline(MEMBER)),
-            CHANNELS.CONVERSATION_ID)
+            CHANNELS.CONVERSATION_ID,
+            hasUnread(userId))
         .from(WORKSPACE_MEMBERS)
         .join(WORKSPACES)
         .on(WORKSPACES.ID.eq(WORKSPACE_MEMBERS.WORKSPACE_ID))
@@ -105,7 +111,21 @@ public class WorkspaceRepository {
         .on(CHANNELS.WORKSPACE_ID.eq(WORKSPACES.ID).and(CHANNELS.IS_GENERAL))
         .where(WORKSPACE_MEMBERS.USER_ID.eq(userId))
         .orderBy(WORKSPACE_MEMBERS.CREATED_AT, WORKSPACES.ID)
-        .fetch(r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4()));
+        .fetch(
+            r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4(), r.value5()));
+  }
+
+  /** 参加している会話のどれかに、未読があるか */
+  private static Field<Boolean> hasUnread(long userId) {
+    return field(
+        exists(
+            selectOne()
+                .from(CONVERSATION_MEMBERS)
+                .join(CONVERSATIONS)
+                .on(CONVERSATIONS.ID.eq(CONVERSATION_MEMBERS.CONVERSATION_ID))
+                .where(CONVERSATION_MEMBERS.USER_ID.eq(userId))
+                .and(CONVERSATIONS.WORKSPACE_ID.eq(WORKSPACES.ID))
+                .and(Unread.any(CONVERSATION_MEMBERS))));
   }
 
   /** 一覧の1件と同じ形。トランザクションの中でも使う */
@@ -114,12 +134,14 @@ public class WorkspaceRepository {
             WORKSPACES.ID,
             WORKSPACES.NAME,
             when(WORKSPACES.OWNER_ID.eq(userId), inline(OWNER)).otherwise(inline(MEMBER)),
-            CHANNELS.CONVERSATION_ID)
+            CHANNELS.CONVERSATION_ID,
+            hasUnread(userId))
         .from(WORKSPACES)
         .join(CHANNELS)
         .on(CHANNELS.WORKSPACE_ID.eq(WORKSPACES.ID).and(CHANNELS.IS_GENERAL))
         .where(WORKSPACES.ID.eq(workspaceId))
-        .fetchSingle(r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4()));
+        .fetchSingle(
+            r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4(), r.value5()));
   }
 
   /**

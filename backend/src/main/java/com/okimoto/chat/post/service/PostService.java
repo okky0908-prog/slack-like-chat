@@ -17,6 +17,8 @@ import com.okimoto.chat.post.repository.PostRepository.Page;
 import com.okimoto.chat.post.repository.PostRepository.ThreadPage;
 import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.read.repository.ReadRepository;
+import com.okimoto.chat.read.repository.ReadRepository.Position;
 import com.okimoto.chat.realtime.redis.EventPublisher;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,9 +45,12 @@ public class PostService {
   private final PostRepository posts;
   private final ProfileService profiles;
   private final EventPublisher events;
+  private final ReadRepository reads;
 
-  public PostService(PostRepository posts, ProfileService profiles, EventPublisher events) {
+  public PostService(
+      PostRepository posts, ProfileService profiles, EventPublisher events, ReadRepository reads) {
     this.posts = posts;
+    this.reads = reads;
     this.profiles = profiles;
     this.events = events;
   }
@@ -192,6 +197,10 @@ public class PostService {
     if (root != null) {
       data.put("root", root);
     }
+    Long workspaceId = posts.workspaceId(post.conversationId());
+    if (workspaceId != null) {
+      data.put("workspaceId", workspaceId);
+    }
     events.publishToConversation(post.conversationId(), "post.changed", data);
   }
 
@@ -209,13 +218,18 @@ public class PostService {
     return new Changed(post, null, users(List.of(post)));
   }
 
-  /** 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page} と同じ */
+  /**
+   * 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page}、{@code readSeq}・{@code
+   * firstUnreadSeq} は {@link Position} と同じ
+   */
   public record PostList(
       List<Post> posts,
       Map<Long, UserSummary> users,
       long lastSeq,
       boolean hasBefore,
-      boolean hasAfter) {}
+      boolean hasAfter,
+      long readSeq,
+      @Nullable Long firstUnreadSeq) {}
 
   /**
    * 本体の投稿を50件まで
@@ -223,10 +237,18 @@ public class PostService {
    * @throws ApiException 会話がない・見られない（404）
    */
   public PostList list(long conversationId, long userId, PostRange range) {
+    // 投稿より先に読む。後に読むと、間に入って一覧にない投稿を、未読の始まりとして返してしまう
+    Position position = reads.position(conversationId, userId).orElseThrow(PostService::notFound);
     Page page =
         posts.page(conversationId, userId, range, PAGE_SIZE).orElseThrow(PostService::notFound);
     return new PostList(
-        page.posts(), users(page.posts()), page.lastSeq(), page.hasBefore(), page.hasAfter());
+        page.posts(),
+        users(page.posts()),
+        page.lastSeq(),
+        page.hasBefore(),
+        page.hasAfter(),
+        position.readSeq(),
+        position.firstUnreadSeq());
   }
 
   /** スレッド。{@code root} は元の投稿、ほかは返信の一覧で {@link PostList} と同じ */
