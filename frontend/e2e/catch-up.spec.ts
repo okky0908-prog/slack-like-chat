@@ -201,8 +201,11 @@ test('AC-F40-2 つながったまま知らせが届かなくても_60秒ごと�
     const guest = await context.newPage()
     const socket = await controlSocket(guest)
     await guest.clock.install()
+    // つながったときの確認が終わってから投稿する。終わる前だと、その確認で出てしまう
+    const checked = guest.waitForResponse((r) => r.url().includes('/changes?'))
     await join(guest, link)
     await socket.ready()
+    await checked
     socket.mute()
     await act(page, [{ post: '届かない' }])
     await expect(bodies(page)).toHaveText(['届かない'])
@@ -290,7 +293,10 @@ test('N-10 AC-F40-1 つながっているサーバーが止まると_もう片�
 }) => {
   test.setTimeout(180_000)
   const servers = (...args: string[]) =>
-    execFileSync('docker', ['compose', '--profile', 'servers', ...args], { cwd: '..', stdio: 'pipe' })
+    execFileSync('docker', ['compose', '--profile', 'servers', ...args], {
+      cwd: '..',
+      stdio: 'pipe',
+    })
   const context = await browser.newContext()
   try {
     const link = await createWorkspace(page)
@@ -303,15 +309,31 @@ test('N-10 AC-F40-1 つながっているサーバーが止まると_もう片�
     )
     await join(other, link)
 
+    // 止めた直後は、振り分け役が、つなげなかった要求に 504 を返すことがある（サーバーには届いていない）。人が送り直すのと同じにする
+    const postUntilSaved = (body: string) =>
+      expect(() => act(page, [{ post: body }])).toPass({ timeout: 20_000 })
+
     // 1台目を止めると、どちらの画面も2台目につながる。1台目を戻してから2台目を止めると、必ずつなぎ直しになる
     servers('stop', 'api1')
-    await act(page, [{ post: '1台目が止まっている' }])
+    await postUntilSaved('1台目が止まっている')
     await expect(bodies(other)).toHaveText(['1台目が止まっている'], { timeout: 30_000 })
     servers('up', '-d', '--wait', '--no-recreate', 'api1')
+    // 戻った1台目が振り分け先に入るまで待つ（lb/nginx.conf の名前の引き直しは5秒ごと）
+    const upstreams = new Set<string>()
+    await expect
+      .poll(
+        async () => {
+          const response = await page.request.get('/api/health')
+          upstreams.add(response.headers()['x-upstream'])
+          return [...upstreams].filter((address) => !address.includes(',')).length
+        },
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThanOrEqual(2)
     await expect(other.getByText(OFFLINE)).toBeHidden({ timeout: 30_000 })
     const before = readies
     servers('stop', 'api2')
-    await act(page, [{ post: '2台目が止まっている' }])
+    await postUntilSaved('2台目が止まっている')
     await expect.poll(() => readies, { timeout: 30_000 }).toBeGreaterThan(before)
     await expect(other.getByText(OFFLINE)).toBeHidden()
     await expect(bodies(other)).toHaveText(['1台目が止まっている', '2台目が止まっている'])

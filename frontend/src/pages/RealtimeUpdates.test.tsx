@@ -76,9 +76,9 @@ function server() {
   return api
 }
 
-async function open(path: string, heading: string | RegExp) {
+async function open(path: string, heading: string | RegExp, options = {}) {
   const api = server()
-  const app = renderApp(path)
+  const app = renderApp(path, options)
   await screen.findByRole('heading', { level: 1, name: heading })
   await within(screen.getByRole('navigation', { name: 'サイドバー' })).findByText('# design')
   lastStomp().connected()
@@ -138,6 +138,19 @@ describe('見られなくなったとき', () => {
 
     await waitFor(() => expect(location()).toBe('/w/8/c/80'))
   })
+
+  // 退出すると、操作の応答と知らせの両方がトップへ移る。2回目が、次のワークスペースへ移る途中に重なることがある
+  test.each(['/', '/w/8'])(
+    'AC-F16-4 %s が描かれた直後に_もう一度そこへ移っても_白い画面で止まらず_次のワークスペースが開く',
+    async (path) => {
+      const { api } = await open('/w/7/c/71', '# design', { repeat: path })
+      api.on('GET /api/workspaces', { status: 200, body: [SALES] })
+
+      arrives('workspace.removed', removedWorkspace('left', 1))
+
+      await waitFor(() => expect(location()).toBe('/w/8/c/80'))
+    },
+  )
 
   test('番号の始まりが同じだけの_別のチャンネルの知らせでは移らない', async () => {
     const { api } = await open('/w/7/c/71', '# design')

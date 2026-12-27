@@ -72,6 +72,8 @@ export function PostList({
   const following = useRef(true)
   /** 見えている中で一番上の投稿と、その位置。描いたあとにずれた分を、スクロールで戻す */
   const anchor = useRef<{ id: number; top: number } | null>(null)
+  /** 最後に見た・直したあとのスクロールの位置 */
+  const seenTop = useRef(0)
   const lastSeq = posts.at(-1)?.seq ?? 0
   const seenSeq = useRef(lastSeq)
   const seenSends = useRef(sends)
@@ -79,22 +81,33 @@ export function PostList({
 
   const rememberAnchor = () => {
     const { scrollTop } = list.current!
+    seenTop.current = scrollTop
     const articles = [...list.current!.querySelectorAll<HTMLElement>('[data-post-id]')]
     const first = articles.find((e) => e.offsetTop + e.offsetHeight > scrollTop)
     anchor.current =
       first === undefined ? null : { id: Number(first.dataset.postId), top: first.offsetTop }
+  }
+  const isNearBottom = () => {
+    const { scrollHeight, scrollTop, clientHeight } = list.current!
+    return scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM
   }
   const position = (id: number) =>
     list.current!.querySelector<HTMLElement>(`[data-post-id="${id}"]`)?.offsetTop
   const toBottom = () => {
     following.current = true
     list.current!.scrollTop = list.current!.scrollHeight
+    seenTop.current = list.current!.scrollTop
     setHasNew(false)
   }
 
   // 描くたびに、画面に出る前に位置を直す
   useLayoutEffect(() => {
     const element = list.current!
+    // 上へ動かしてから scroll の通知が来るまでの間に描き直しても、下へ引き戻さない。
+    // 投稿が減って位置が詰まったときは、下に着いたままなので付いていく
+    if (element.scrollTop < seenTop.current && !isNearBottom()) {
+      following.current = false
+    }
     if (seenSends.current !== sends) {
       seenSends.current = sends
       following.current = true
@@ -123,6 +136,7 @@ export function PostList({
     const observer = new ResizeObserver(() => {
       if (following.current) {
         element.scrollTop = element.scrollHeight
+        seenTop.current = element.scrollTop
       }
     })
     observer.observe(element)
@@ -144,8 +158,7 @@ export function PostList({
 
   const onScroll = () => {
     const element = list.current!
-    following.current =
-      element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM
+    following.current = isNearBottom()
     if (following.current) {
       setHasNew(false)
     }
