@@ -522,7 +522,9 @@ describe('640px 未満のサイドバーが_開いたまま残らない', () => 
     await user.type(dialog.getByLabelText('名前'), 'new')
     await user.click(dialog.getByRole('button', { name: '作る' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: '# new' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: '# new' })).toHaveFocus(),
+    )
     expect(openButton()).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -536,7 +538,9 @@ describe('640px 未満のサイドバーが_開いたまま残らない', () => 
 
     await navigate(-1)
 
-    expect(await screen.findByRole('heading', { level: 1, name: '# design' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: '# design' })).toHaveFocus(),
+    )
     expect(openButton()).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -552,7 +556,9 @@ describe('640px 未満のサイドバーが_開いたまま残らない', () => 
     await screen.findByRole('heading', { level: 1, name: '# design' })
     await navigate(1)
 
-    expect(await screen.findByRole('heading', { level: 1, name: '🔒 secret' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: '🔒 secret' })).toHaveFocus(),
+    )
     expect(openButton()).toHaveAttribute('aria-expanded', 'false')
   })
 })

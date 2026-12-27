@@ -4,6 +4,7 @@ import { useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { OnlineMark } from '../components/OnlineMark'
 import { PersonDialog } from '../components/PersonDialog'
 import personStyles from '../components/PersonDialog.module.css'
 import { TextField } from '../components/TextField'
@@ -20,16 +21,18 @@ import { useMe } from '../lib/auth'
 import { membersKey } from '../lib/dms'
 import { filterMembers } from '../lib/members'
 import { errorMessage, NOT_MEMBER_MESSAGE, NOT_OWNER_MESSAGE } from '../lib/messages'
+import { useIsOnline } from '../lib/presence'
 import { WORKSPACES_KEY } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './MembersPage.module.css'
 import pageStyles from './WorkspacePages.module.css'
 import { setTitle } from '../lib/title'
 
-/** S-23 の中身。名前を押すと D-08。オンライン状態は段階4 で足す */
+/** S-23 の中身。名前を押すと D-08 */
 function MembersScreen({ workspace }: { workspace: Workspace }) {
   const queryClient = useQueryClient()
   const me = useMe().data
+  const isOnline = useIsOnline(workspace.id)
   const heading = useRef<HTMLHeadingElement>(null)
   const key = membersKey(workspace.id)
   const members = useQuery({ queryKey: key, queryFn: () => listMembers(workspace.id) })
@@ -109,6 +112,7 @@ function MembersScreen({ workspace }: { workspace: Workspace }) {
                 <Avatar displayName={m.displayName} avatarUrl={m.avatarUrl} />
                 <div className={styles.who}>
                   <p>
+                    <OnlineMark online={isOnline(m.id)} />
                     <button
                       type="button"
                       className={personStyles.nameButton}

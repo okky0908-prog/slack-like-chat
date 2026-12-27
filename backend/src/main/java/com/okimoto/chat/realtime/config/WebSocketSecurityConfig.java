@@ -28,7 +28,7 @@ public class WebSocketSecurityConfig {
         .authenticated()
         .simpSubscribeDestMatchers(ReadyNotifier.EVENTS)
         .authenticated()
-        // 画面から送れるのは入力中だけ（中身の確かめは段階4）
+        // 画面から送れるのは入力中だけ。参加している場所かは、typing.service.TypingService が確かめる
         .simpMessageDestMatchers("/app/typing")
         .authenticated()
         .anyMessage()

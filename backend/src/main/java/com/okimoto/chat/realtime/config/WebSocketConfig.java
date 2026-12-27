@@ -80,6 +80,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
   @Override
   public void configureWebSocketTransport(WebSocketTransportRegistration transport) {
+    // 画面から届くのは、CONNECT・購読・入力中だけ（docs/api.md 4.2）
+    transport.setMessageSizeLimit(1024);
     transport.addDecoratorFactory(handler -> new ConnectionTrackingHandler(handler, registry));
   }
 

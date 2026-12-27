@@ -38,6 +38,13 @@ export class Client {
     return { id: 'sub-0', unsubscribe: () => {} }
   }
 
+  /** 画面が送ったもの */
+  readonly published: { destination: string; body: unknown }[] = []
+
+  publish({ destination, body }: { destination: string; body: string }) {
+    this.published.push({ destination, body: JSON.parse(body) })
+  }
+
   /** サーバーから CONNECTED が届いた */
   connected() {
     act(() => this.config.onConnect?.({} as never))

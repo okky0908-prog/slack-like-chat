@@ -97,7 +97,7 @@ test('チャンネルの見出しから開け_初めは何も探さず_見出し
 
   await user.click(await screen.findByRole('link', { name: '検索' }))
 
-  expect(await screen.findByRole('heading', { level: 1, name: '検索' })).toHaveFocus()
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '検索' })).toHaveFocus())
   expect(screen.getByText('本文の言葉で探せます')).toBeInTheDocument()
   expect(searches(api)).toEqual([])
 })

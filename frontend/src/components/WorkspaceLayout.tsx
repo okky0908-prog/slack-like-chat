@@ -11,6 +11,7 @@ import { Link, NavLink, useLocation } from 'react-router'
 import type { SidebarChannel, Workspace } from '../lib/api/client'
 import { channelLabel, useSidebar } from '../lib/channels'
 import { useSidebarUpdates } from '../lib/dms'
+import { useIsOnline } from '../lib/presence'
 import { useTitleCount } from '../lib/title'
 import { tabCount, unreadLabel } from '../lib/unread'
 import { Avatar } from './Avatar'
@@ -19,11 +20,12 @@ import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
 import { MeMenu } from './MeMenu'
 import { MenuButton } from './MenuButton'
 import menuStyles from './MenuButton.module.css'
+import { OnlineMark } from './OnlineMark'
 import styles from './WorkspaceLayout.module.css'
 
 /**
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
- * サイドバーには、「メンションと返信」と、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は、チャンネルは太字とメンションの数、ほかは数で出す。ミュート中のチャンネルは薄くし、メンションの数だけを出す。
+ * サイドバーには、「メンションと返信」と、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は、チャンネルは太字とメンションの数、ほかは数で出す。DM には、相手のオンライン状態の印も出す。ミュート中のチャンネルは薄くし、メンションの数だけを出す。
  * 640px 未満（docs/screens.md 1章）は、サイドバーと本体を1つずつ出す。サイドバーは本体の左上のボタンで開き、
  * 閉じるボタン・Esc・リンクで閉じ、ほかの画面へ移ったときも閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
  * リンクで別の画面へ移るときは、移った先の見出しへフォーカスが移るので、開くボタンへは戻さない
@@ -44,6 +46,7 @@ export function WorkspaceLayout({
   const [creatingChannel, setCreatingChannel] = useState(false)
   const sidebar = useSidebar(workspace.id)
   useSidebarUpdates(workspace.id)
+  const isOnline = useIsOnline(workspace.id)
   useTitleCount(tabCount(sidebar.data))
   // 開いているワークスペースは、いつも新しいサイドバーで見る
   const hasUnread = (w: Workspace) =>
@@ -272,6 +275,7 @@ export function WorkspaceLayout({
                       aria-current={conversationId === d.conversationId ? 'page' : undefined}
                       onClick={closeOnLink}
                     >
+                      <OnlineMark online={isOnline(d.partnerId)} />
                       <Avatar {...partner} size={20} />
                       <span className={styles.partner}>{partner.displayName}</span>
                       <Count label="未読" count={d.unreadCount} />

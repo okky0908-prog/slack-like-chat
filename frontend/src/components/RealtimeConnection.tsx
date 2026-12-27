@@ -4,7 +4,8 @@ import { ApiError, getMe } from '../lib/api/client'
 import { expireLogin, isSigningOut } from '../lib/auth'
 import { RealtimeContext, type RealtimeListener } from '../lib/realtime/context'
 import { startConnection, type ConnectionStatus } from '../lib/realtime/connection'
-import { openStomp } from '../lib/realtime/stomp'
+import { openStomp, type StompSocket } from '../lib/realtime/stomp'
+import { TypingContext, useTypingSender } from '../lib/typing'
 import styles from './RealtimeConnection.module.css'
 import { RealtimeUpdates } from './RealtimeUpdates'
 
@@ -29,6 +30,8 @@ async function isLoggedIn() {
 export function RealtimeConnection({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
+  const socket = useRef<StompSocket | null>(null)
+  const sendTyping = useTypingSender(socket)
   const listeners = useRef(new Set<RealtimeListener>())
   const subscribe = useMemo(
     () => (listener: RealtimeListener) => {
@@ -55,7 +58,7 @@ export function RealtimeConnection({ children }: { children: ReactNode }) {
     const timer = setInterval(catchUp, CATCH_UP_INTERVAL_MS)
     document.addEventListener('visibilitychange', onVisibilityChange)
     const stop = startConnection({
-      open: openStomp,
+      open: (handlers) => (socket.current = openStomp(handlers)),
       isLoggedIn,
       isSigningOut: () => isSigningOut(queryClient),
       onStatus: setStatus,
@@ -78,7 +81,7 @@ export function RealtimeConnection({ children }: { children: ReactNode }) {
     <RealtimeContext value={subscribe}>
       <ConnectionBar status={status} />
       <RealtimeUpdates />
-      {children}
+      <TypingContext value={sendTyping}>{children}</TypingContext>
     </RealtimeContext>
   )
 }

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { Avatar } from '../components/Avatar'
 import { ConversationView } from '../components/ConversationView'
+import { OnlineMark } from '../components/OnlineMark'
 import { PersonDialog } from '../components/PersonDialog'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
@@ -12,16 +13,18 @@ import { useMe } from '../lib/auth'
 import { dmKey, membersKey } from '../lib/dms'
 import { rememberChannel, rememberWorkspace } from '../lib/lastWorkspace'
 import { DM_PARTNER_LEFT_MESSAGE, errorMessage } from '../lib/messages'
+import { useIsOnline } from '../lib/presence'
 import { useScreenHeading } from '../lib/screenHeading'
 import { findWorkspace } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './WorkspacePages.module.css'
 
-/** S-21 の中身。見出しは相手のアバター・表示名（押すと D-08）・ステータス。あとは S-20 と同じ */
+/** S-21 の中身。見出しは相手のアバター・表示名（押すと D-08）・オンライン状態・ステータス。あとは S-20 と同じ */
 function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
   const me = useMe().data
   const queryClient = useQueryClient()
   const partner = dm.users[dm.partnerId]
+  const isOnline = useIsOnline(workspace.id)
   const heading = useScreenHeading(
     `${partner.displayName} | ${workspace.name} | Slack風チャット`,
     dm.conversationId,
@@ -61,6 +64,11 @@ function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
                 {partner.displayName}
               </button>
             </h1>
+            {!dm.partnerLeft && (
+              <p className={styles.headDescription}>
+                <OnlineMark online={isOnline(dm.partnerId)} text />
+              </p>
+            )}
             {statusText && <p className={styles.headDescription}>{statusText}</p>}
             <Link className={styles.searchLink} to={`/w/${workspace.id}/search`}>
               検索

@@ -13,9 +13,16 @@ function socketUrl() {
   return `${window.location.origin.replace(/^http/, 'ws')}/ws`
 }
 
+/** 画面からも送れる接続 */
+export interface StompSocket extends Socket {
+  /** つながっていなければ、何もしない */
+  send: (destination: string, body: unknown) => void
+}
+
 /** STOMP で1本つなぐ（docs/api.md 4.1）。つなぎ直しはしない（connection.ts が決める） */
-export function openStomp(handlers: SocketHandlers): Socket {
+export function openStomp(handlers: SocketHandlers): StompSocket {
   let closed = false
+  let connected = false
   let silence: ReturnType<typeof setTimeout> | undefined
 
   const close = (force: boolean) => {
@@ -58,6 +65,7 @@ export function openStomp(handlers: SocketHandlers): Socket {
     // 裏のタブではブラウザがタイマーを遅らせるので、心拍は Web Worker で送る
     heartbeatStrategy: TickerStrategy.Worker,
     onConnect: () => {
+      connected = true
       heard()
       client.subscribe('/user/queue/events', (message) =>
         handlers.onEvent(JSON.parse(message.body) as RealtimeEvent),
@@ -69,5 +77,17 @@ export function openStomp(handlers: SocketHandlers): Socket {
   })
   client.activate()
 
-  return { close: () => close(false), abort: () => close(true) }
+  return {
+    close: () => close(false),
+    abort: () => close(true),
+    send: (destination, body) => {
+      if (connected && !closed) {
+        client.publish({
+          destination,
+          body: JSON.stringify(body),
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+    },
+  }
 }
