@@ -324,6 +324,7 @@ describe('一覧と表示の更新', () => {
             seq: 1,
             changeSeq: 1,
             body: 'こんにちは',
+            mentions: [],
             replyCount: 0,
             lastReplyAt: null,
             createdAt: '2026-12-27T00:00:00Z',

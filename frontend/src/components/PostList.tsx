@@ -196,6 +196,7 @@ export function PostList({
         onOpenAuthor={() => onOpenPerson({ id: post.authorId, ...users[post.authorId] })}
         createdAt={post.createdAt}
         body={exists ? post.body : null}
+        mentions={post.mentions}
         edited={exists && post.editedAt !== null}
         editor={
           started && (

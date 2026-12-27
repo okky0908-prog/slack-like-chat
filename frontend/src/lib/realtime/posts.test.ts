@@ -22,6 +22,7 @@ function post(seq: number, overrides: Partial<Post> = {}): Post {
     seq,
     changeSeq: seq,
     body: `${seq}番`,
+    mentions: [],
     replyCount: 0,
     lastReplyAt: null,
     createdAt: '2026-12-27T00:00:00Z',

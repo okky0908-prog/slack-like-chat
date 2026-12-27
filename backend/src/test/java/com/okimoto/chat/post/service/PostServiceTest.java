@@ -23,6 +23,7 @@ import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
 import com.okimoto.chat.realtime.redis.EventPublisher;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +35,7 @@ class PostServiceTest {
 
   private static final UUID CLIENT_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
   private static final Post POST =
-      new Post(120, 3, null, 7, 45, 45, "こんにちは", 0, null, Instant.EPOCH, null, null);
+      new Post(120, 3, null, 7, 45, 45, "こんにちは", List.of(), 0, null, Instant.EPOCH, null, null);
 
   private final PostRepository posts = mock(PostRepository.class);
   private final ProfileService profiles = mock(ProfileService.class);

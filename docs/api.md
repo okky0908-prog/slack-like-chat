@@ -261,7 +261,8 @@ sequenceDiagram
 ```
 
 - 人の名前は投稿に埋め込まず、応答の `users`（ID ごとの `{"displayName", "avatarUrl", "deleted"}`）にまとめる。表示名が変わったとき、1か所を直せば済む。`avatarUrl` は自分の情報（2.1）と同じ形。退会した人の `displayName` は「退会したユーザー」にして返す
-- `mentions`・`attachments`・`reactions` は段階3、`readCount` は段階4 で足す
+- `mentions` は、本文でメンションされた参加者（F-37）。`username` は、本文と照らし合わせるための小文字。人の表示は `users` に入れる
+- `attachments`・`reactions` は段階3 の残りの PR、`readCount` は段階4 で足す
 - `readCount` は、自分の投稿にだけ入れる。WebSocket で配る投稿には入れない
 - リアクションは付けた人の ID で返す。数・自分が付けたか・名前の一覧を、画面で作れる
 - 消えた投稿は `body` を `null`、付いていたものを空にして返す

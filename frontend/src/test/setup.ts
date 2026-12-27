@@ -35,3 +35,6 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
     }
   }
 }
+
+// jsdom にはない
+Element.prototype.scrollIntoView = () => {}

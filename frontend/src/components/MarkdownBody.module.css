@@ -1,0 +1,127 @@
+.plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown > * {
+  margin: 0;
+}
+
+.markdown > * + * {
+  margin-top: var(--space-2);
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  font-size: 1em;
+  line-height: 1.4;
+}
+
+.markdown h3 {
+  font-size: 1.3em;
+}
+
+.markdown h4 {
+  font-size: 1.15em;
+}
+
+.markdown :is(ul, ol) {
+  margin-bottom: 0;
+  padding-left: var(--space-5);
+}
+
+.markdown li :is(ul, ol) {
+  margin-top: 0;
+}
+
+/* チェックの印を、箇条書きの印の代わりにする */
+.markdown :global(.task-list-item) {
+  margin-left: -18px;
+  list-style: none;
+}
+
+.markdown blockquote {
+  margin-inline: 0;
+  border-left: 4px solid var(--line);
+  padding-left: var(--space-3);
+}
+
+.markdown :is(code, pre) {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.markdown code {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-soft);
+  padding: 0 var(--space-1);
+}
+
+.markdown pre {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  padding: var(--space-2);
+}
+
+.markdown pre code {
+  border: 0;
+  background: none;
+  padding: 0;
+  overflow-wrap: normal;
+}
+
+/* 表を囲む枠 */
+.markdown div {
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+/* 日本語はどこでも折り返せるので、最小の幅がないと、列が1文字の幅までつぶれる */
+.markdown :is(th, td) {
+  min-width: 5em;
+  border: 1px solid var(--line);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.mention {
+  border: 0;
+  border-radius: 4px;
+  background: #e8effd;
+  color: var(--link);
+  padding: 0 2px;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mention:hover {
+  text-decoration: underline;
+}
+
+/* 自分へのメンション。色だけに頼らず、太字と枠でも見分ける（N-61） */
+.mention[data-me] {
+  outline: 1px solid #b45309;
+  background: #fef3c7;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.mention[data-me]:focus-visible {
+  outline: 3px solid #f59e0b;
+}

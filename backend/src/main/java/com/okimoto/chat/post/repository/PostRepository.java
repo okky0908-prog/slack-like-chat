@@ -3,6 +3,7 @@ package com.okimoto.chat.post.repository;
 import static com.okimoto.chat.jooq.Tables.CONVERSATIONS;
 import static com.okimoto.chat.jooq.Tables.CONVERSATION_MEMBERS;
 import static com.okimoto.chat.jooq.Tables.POSTS;
+import static com.okimoto.chat.jooq.Tables.POST_MENTIONS;
 import static com.okimoto.chat.jooq.Tables.USERS;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
@@ -15,6 +16,8 @@ import static org.jooq.impl.DSL.val;
 import com.okimoto.chat.common.repository.VisibleConversations;
 import com.okimoto.chat.jooq.tables.Posts;
 import com.okimoto.chat.jooq.tables.records.PostsRecord;
+import com.okimoto.chat.post.calc.Mention;
+import com.okimoto.chat.post.calc.Mentions;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRange.From;
@@ -25,8 +28,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -108,6 +113,7 @@ public class PostRepository {
         postId,
         userId,
         false,
+        Mentions.usernames(body),
         (tx, changeSeq) ->
             tx.update(POSTS)
                 .set(POSTS.BODY, body)
@@ -125,6 +131,7 @@ public class PostRepository {
         postId,
         userId,
         true,
+        Set.of(),
         (tx, changeSeq) ->
             tx.update(POSTS)
                 .setNull(POSTS.BODY)
@@ -144,8 +151,10 @@ public class PostRepository {
    * 変えてよい人かを確かめ、会話の番号を進めてから、投稿の行を変える（docs/database.md 5章・6章）
    *
    * @param byOwner 他人の投稿でも、チャンネルに参加しているオーナーなら変えてよい
+   * @param mentioned 変えたあとの本文の、メンションの書き方のユーザーID
    */
-  private Change change(long postId, long userId, boolean byOwner, RowChange rowChange) {
+  private Change change(
+      long postId, long userId, boolean byOwner, Set<String> mentioned, RowChange rowChange) {
     try {
       return db.transactionResult(configuration -> {
         DSLContext tx = configuration.dsl();
@@ -175,6 +184,7 @@ public class PostRepository {
             return new Change(Outcome.FORBIDDEN, null);
           }
         }
+        lockMentioned(tx, conversationId, mentioned);
         Long changeSeq =
             tx.update(CONVERSATIONS)
                 .set(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.LAST_SEQ.plus(1))
@@ -189,10 +199,12 @@ public class PostRepository {
         if (changed == null) {
           throw new Cancelled(Outcome.UNCHANGED);
         }
+        tx.deleteFrom(POST_MENTIONS).where(POST_MENTIONS.POST_ID.eq(postId)).execute();
+        addMentions(tx, conversationId, postId, mentioned);
         boolean isDeletedReply = changed.getParentId() != null && changed.getDeletedAt() != null;
         return new Change(
             Outcome.CHANGED,
-            toPost(changed),
+            toPost(tx, changed),
             isDeletedReply ? recountReplies(tx, changed.getParentId(), changeSeq) : null);
       });
     } catch (Cancelled e) {
@@ -205,26 +217,31 @@ public class PostRepository {
    * 返信の数に比例して遅くならないように、数え直さない。会話の行をロックしたあとに呼ぶので、同時の返信・削除と混ざらない
    */
   private static Post countReply(DSLContext tx, long rootId, PostsRecord reply) {
-    return tx.update(POSTS)
-        .set(POSTS.REPLY_COUNT, POSTS.REPLY_COUNT.plus(1))
-        .set(POSTS.LAST_REPLY_AT, reply.getCreatedAt())
-        .set(POSTS.CHANGE_SEQ, reply.getSeq())
-        .where(POSTS.ID.eq(rootId))
-        .returning()
-        .fetchSingle(PostRepository::toPost);
+    PostsRecord root =
+        tx.update(POSTS)
+            .set(POSTS.REPLY_COUNT, POSTS.REPLY_COUNT.plus(1))
+            .set(POSTS.LAST_REPLY_AT, reply.getCreatedAt())
+            .set(POSTS.CHANGE_SEQ, reply.getSeq())
+            .where(POSTS.ID.eq(rootId))
+            .returning()
+            .fetchSingle();
+    return toPost(tx, root);
   }
 
   /** 返信を消したあと。最後の返信が消えたかもしれないので、数え直す。ほかは {@link #countReply} と同じ */
   private static Post recountReplies(DSLContext tx, long rootId, long changeSeq) {
     Posts reply = POSTS.as("reply");
     Condition isLeft = reply.PARENT_ID.eq(rootId).and(reply.DELETED_AT.isNull());
-    return tx.update(POSTS)
-        .set(POSTS.REPLY_COUNT, field(select(count()).from(reply).where(isLeft)))
-        .set(POSTS.LAST_REPLY_AT, field(select(max(reply.CREATED_AT)).from(reply).where(isLeft)))
-        .set(POSTS.CHANGE_SEQ, changeSeq)
-        .where(POSTS.ID.eq(rootId))
-        .returning()
-        .fetchSingle(PostRepository::toPost);
+    PostsRecord root =
+        tx.update(POSTS)
+            .set(POSTS.REPLY_COUNT, field(select(count()).from(reply).where(isLeft)))
+            .set(
+                POSTS.LAST_REPLY_AT, field(select(max(reply.CREATED_AT)).from(reply).where(isLeft)))
+            .set(POSTS.CHANGE_SEQ, changeSeq)
+            .where(POSTS.ID.eq(rootId))
+            .returning()
+            .fetchSingle();
+    return toPost(tx, root);
   }
 
   /** 行が変わらなかった理由を分ける：本文が同じか、ロックを待つ間に消えたか */
@@ -233,7 +250,7 @@ public class PostRepository {
         db.selectFrom(POSTS).where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull())).fetchOne();
     return found == null
         ? new Change(Outcome.NOT_FOUND, null)
-        : new Change(Outcome.UNCHANGED, toPost(found));
+        : new Change(Outcome.UNCHANGED, toPost(db, found));
   }
 
   /** 進めた変更番号ごと取り消す */
@@ -256,6 +273,7 @@ public class PostRepository {
    */
   public Creation create(
       long conversationId, long authorId, UUID clientPostId, @Nullable Long parentId, String body) {
+    Set<String> mentioned = Mentions.usernames(body);
     try {
       return db.transactionResult(configuration -> {
         DSLContext tx = configuration.dsl();
@@ -266,6 +284,7 @@ public class PostRepository {
         if (!visible(tx, conversationId, authorId)) {
           return new Creation(Outcome.NOT_FOUND, null);
         }
+        lockMentioned(tx, conversationId, mentioned);
         var conversation =
             tx.update(CONVERSATIONS)
                 .set(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.LAST_SEQ.plus(1))
@@ -314,10 +333,11 @@ public class PostRepository {
         if (isDm && !partnerIsMember(tx, conversationId, authorId)) {
           throw new Cancelled(Outcome.PARTNER_LEFT);
         }
+        addMentions(tx, conversationId, inserted.getId(), mentioned);
         // 編集も削除も投稿のあとにしか起きないので、1番は最初の投稿
         return new Creation(
             Outcome.CREATED,
-            toPost(inserted),
+            toPost(tx, inserted),
             parentId == null ? null : countReply(tx, parentId, inserted),
             isDm && seq == 1 ? conversation.getWorkspaceId() : null);
       });
@@ -334,6 +354,41 @@ public class PostRepository {
         .where(POSTS.ID.eq(postId).and(POSTS.PARENT_ID.isNull()))
         .and(POSTS.CONVERSATION_ID.eq(conversationId))
         .fetchOne();
+  }
+
+  /**
+   * メンションされる人の行を、会話の行より先に押さえる（docs/database.md 6章の順）。メンションの行を足すときに、外部キーの確かめが人の行を押さえるので、
+   * 先に会話を押さえると、その人の同時の退会（人 → 会話の順）と互いに待ち合う
+   */
+  private static void lockMentioned(DSLContext tx, long conversationId, Set<String> usernames) {
+    if (!usernames.isEmpty()) {
+      tx.select(USERS.ID)
+          .from(USERS)
+          .where(isParticipant(conversationId, usernames))
+          .orderBy(USERS.ID)
+          .forKeyShare()
+          .execute();
+    }
+  }
+
+  /** 参加者だけを、メンションとして残す（AC-F37-3）。会話の行をロックしたあとに呼ぶ */
+  private static void addMentions(
+      DSLContext tx, long conversationId, long postId, Set<String> usernames) {
+    if (!usernames.isEmpty()) {
+      tx.insertInto(POST_MENTIONS, POST_MENTIONS.POST_ID, POST_MENTIONS.USER_ID)
+          .select(
+              select(val(postId), USERS.ID)
+                  .from(USERS)
+                  .where(isParticipant(conversationId, usernames)))
+          .execute();
+    }
+  }
+
+  private static Condition isParticipant(long conversationId, Set<String> usernames) {
+    return USERS
+        .USERNAME
+        .in(usernames)
+        .and(VisibleConversations.visible(val(conversationId), USERS.ID));
   }
 
   private static boolean partnerIsMember(DSLContext tx, long conversationId, long authorId) {
@@ -363,7 +418,8 @@ public class PostRepository {
       return new Creation(Outcome.CONFLICT, null);
     }
     PostsRecord root = parentId == null ? null : root(db, conversationId, parentId);
-    return new Creation(Outcome.EXISTING, toPost(found), root == null ? null : toPost(root), null);
+    return new Creation(
+        Outcome.EXISTING, toPost(db, found), root == null ? null : toPost(db, root), null);
   }
 
   /**
@@ -413,7 +469,7 @@ public class PostRepository {
     }
     return Optional.of(
         new ThreadPage(
-            toPost(found.value1()), page(repliesOf(rootId), found.value2(), range, size)));
+            toPost(db, found.value1()), page(repliesOf(rootId), found.value2(), range, size)));
   }
 
   /**
@@ -458,15 +514,15 @@ public class PostRepository {
       return Optional.empty();
     }
     // 1件多く読み、超えたかを知る
-    List<Post> posts =
+    List<PostsRecord> rows =
         db.selectFrom(POSTS)
             .where(POSTS.CONVERSATION_ID.eq(conversationId))
             .and(POSTS.CHANGE_SEQ.gt(since))
             .orderBy(POSTS.CHANGE_SEQ)
             .limit(limit + 1)
-            .fetch(PostRepository::toPost);
-    boolean tooMany = posts.size() > limit;
-    return Optional.of(new Changes(tooMany, tooMany ? List.of() : posts, lastSeq));
+            .fetch();
+    boolean tooMany = rows.size() > limit;
+    return Optional.of(new Changes(tooMany, tooMany ? List.of() : toPosts(db, rows), lastSeq));
   }
 
   /** 会話の変更番号。見られなければ null */
@@ -494,13 +550,10 @@ public class PostRepository {
 
   /** 1件多く読み、その先があるかを知る */
   private Slice slice(Condition scope, SortField<Long> order, int size) {
-    List<Post> rows =
-        db.selectFrom(POSTS)
-            .where(scope)
-            .orderBy(order)
-            .limit(size + 1)
-            .fetch(PostRepository::toPost);
-    return rows.size() > size ? new Slice(rows.subList(0, size), true) : new Slice(rows, false);
+    List<PostsRecord> rows =
+        db.selectFrom(POSTS).where(scope).orderBy(order).limit(size + 1).fetch();
+    boolean more = rows.size() > size;
+    return new Slice(toPosts(db, more ? rows.subList(0, size) : rows), more);
   }
 
   private static boolean visible(DSLContext tx, long conversationId, long userId) {
@@ -508,7 +561,27 @@ public class PostRepository {
         selectOne().where(VisibleConversations.visible(val(conversationId), val(userId))));
   }
 
-  private static Post toPost(PostsRecord row) {
+  private static Post toPost(DSLContext db, PostsRecord row) {
+    return toPosts(db, List.of(row)).getFirst();
+  }
+
+  /** メンションは、投稿の数によらず1回の問い合わせで読む */
+  private static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
+    Map<Long, List<Mention>> mentions =
+        db.select(POST_MENTIONS.POST_ID, USERS.ID, USERS.USERNAME)
+            .from(POST_MENTIONS)
+            .join(USERS)
+            .on(USERS.ID.eq(POST_MENTIONS.USER_ID))
+            .where(POST_MENTIONS.POST_ID.in(rows.stream().map(PostsRecord::getId).toList()))
+            .orderBy(USERS.ID)
+            .fetchGroups(
+                POST_MENTIONS.POST_ID, found -> new Mention(found.value2(), found.value3()));
+    return rows.stream()
+        .map(row -> toPost(row, mentions.getOrDefault(row.getId(), List.of())))
+        .toList();
+  }
+
+  private static Post toPost(PostsRecord row, List<Mention> mentions) {
     return new Post(
         row.getId(),
         row.getConversationId(),
@@ -517,6 +590,7 @@ public class PostRepository {
         row.getSeq(),
         row.getChangeSeq(),
         row.getBody(),
+        mentions,
         row.getReplyCount(),
         instant(row.getLastReplyAt()),
         Objects.requireNonNull(instant(row.getCreatedAt())),
