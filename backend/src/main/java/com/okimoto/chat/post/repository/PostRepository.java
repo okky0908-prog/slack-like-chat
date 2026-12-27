@@ -201,9 +201,20 @@ public class PostRepository {
   }
 
   /**
-   * 元の投稿の、返信の数と最後の返信の日時を数え直す。変更番号は、返信の変更と同じにする（docs/database.md 5章の3）。
-   * 会話の行をロックしたあとに呼ぶので、同時の返信・削除と混ざらない
+   * 元の投稿の、返信の数を1つ増やす。変更番号は、返信と同じにする（docs/database.md 5章の3）。
+   * 返信の数に比例して遅くならないように、数え直さない。会話の行をロックしたあとに呼ぶので、同時の返信・削除と混ざらない
    */
+  private static Post countReply(DSLContext tx, long rootId, PostsRecord reply) {
+    return tx.update(POSTS)
+        .set(POSTS.REPLY_COUNT, POSTS.REPLY_COUNT.plus(1))
+        .set(POSTS.LAST_REPLY_AT, reply.getCreatedAt())
+        .set(POSTS.CHANGE_SEQ, reply.getSeq())
+        .where(POSTS.ID.eq(rootId))
+        .returning()
+        .fetchSingle(PostRepository::toPost);
+  }
+
+  /** 返信を消したあと。最後の返信が消えたかもしれないので、数え直す。ほかは {@link #countReply} と同じ */
   private static Post recountReplies(DSLContext tx, long rootId, long changeSeq) {
     Posts reply = POSTS.as("reply");
     Condition isLeft = reply.PARENT_ID.eq(rootId).and(reply.DELETED_AT.isNull());
@@ -307,7 +318,7 @@ public class PostRepository {
         return new Creation(
             Outcome.CREATED,
             toPost(inserted),
-            parentId == null ? null : recountReplies(tx, parentId, seq),
+            parentId == null ? null : countReply(tx, parentId, inserted),
             isDm && seq == 1 ? conversation.getWorkspaceId() : null);
       });
     } catch (Cancelled e) {

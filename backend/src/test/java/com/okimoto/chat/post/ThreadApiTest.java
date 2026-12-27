@@ -370,7 +370,8 @@ class ThreadApiTest {
     long root = id(posted(team.owner(), team.general(), null, "元の投稿"));
     CountDownLatch locked = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
-    // 削除を確定させないまま返信を始め、ロックで待たせてから確定させる
+    // 削除を確定させないまま返信を始め、ロックで待たせてから確定させる。
+    // 本物の削除も会話の行をロックすることは、PostChangeApiTest の同時の操作のテストで確かめている
     CompletableFuture<Void> deleting =
         CompletableFuture.runAsync(() ->
             db.transaction(configuration -> {
