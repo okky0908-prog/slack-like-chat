@@ -4,6 +4,7 @@ import com.okimoto.chat.read.repository.ReadCountRepository;
 import com.okimoto.chat.realtime.redis.EventPublisher;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -49,16 +50,15 @@ public class ReadCountNotifier {
   @Scheduled(fixedDelay = 1_000)
   void send() {
     for (Place place : waiting.keySet()) {
-      Range range = waiting.remove(place);
-      if (range != null) {
-        counts
-            .byAuthor(place.conversationId(), place.rootId(), range.after(), range.to(), MAX_POSTS)
-            .forEach((author, readCounts) ->
-                events.publish(
-                    List.of(author),
-                    "post.readCounts",
-                    Map.of("conversationId", place.conversationId(), "readCounts", readCounts)));
-      }
+      // 取り除くのはここだけなので、必ずある
+      Range range = Objects.requireNonNull(waiting.remove(place));
+      counts
+          .byAuthor(place.conversationId(), place.rootId(), range.after(), range.to(), MAX_POSTS)
+          .forEach((author, readCounts) ->
+              events.publish(
+                  List.of(author),
+                  "post.readCounts",
+                  Map.of("conversationId", place.conversationId(), "readCounts", readCounts)));
     }
   }
 }

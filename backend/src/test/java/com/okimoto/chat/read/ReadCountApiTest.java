@@ -2,6 +2,7 @@ package com.okimoto.chat.read;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.okimoto.chat.read.repository.ReadRepository;
 import com.okimoto.chat.support.TestBrowser;
 import com.okimoto.chat.support.TestBrowser.Response;
 import com.okimoto.chat.support.TestWorkspaces;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -27,6 +29,7 @@ class ReadCountApiTest {
   private static final AtomicLong NAMES = new AtomicLong();
 
   @LocalServerPort private int port;
+  @Autowired private ReadRepository reads;
 
   private record Person(TestBrowser browser, long id) {}
 
@@ -203,6 +206,30 @@ class ReadCountApiTest {
   }
 
   @Test
+  void AC_F62_4_DM_の相手がワークスペースからいなくなると_数えない() {
+    // DM の参加の行は、キックしても残る
+    Team team = team();
+    long dm =
+        team.owner()
+            .browser()
+            .post(
+                "/api/workspaces/" + team.workspace() + "/dms", Map.of("userId", team.alice().id()))
+            .json()
+            .get("conversationId")
+            .asLong();
+    long post = posted(team.owner(), dm, "x");
+    read(team.alice(), dm, seq(team.owner(), post));
+    assertThat(count(list(team.owner(), dm), post)).isEqualTo(1);
+
+    team.owner()
+        .browser()
+        .delete("/api/workspaces/" + team.workspace() + "/members/" + team.alice().id());
+
+    assertThat(count(list(team.owner(), dm), post)).isZero();
+    assertThat(readerIds(team.owner(), post)).isEmpty();
+  }
+
+  @Test
   void AC_F62_6_返信は_スレッドを開いて読んだ人だけを数え_差分でも返す() {
     Team team = team();
     long root = posted(team.owner(), team.general(), "x");
@@ -230,5 +257,20 @@ class ReadCountApiTest {
     assertThat(changes.get("posts").size()).isZero();
     assertThat(count(changes, root)).isEqualTo(1);
     assertThat(count(changes, reply)).isEqualTo(1);
+  }
+
+  @Test
+  void もう読んだ所は_数え直しの範囲に入れない() {
+    Team team = team();
+    long post = posted(team.owner(), team.general(), "x");
+    long seq = seq(team.owner(), post);
+    long general = team.general();
+    long alice = team.alice().id();
+    assertThat(reads.read(general, alice, seq).orElseThrow().before()).isLessThan(seq);
+
+    assertThat(reads.read(general, alice, seq).orElseThrow().before()).isEqualTo(seq);
+    // 未読に戻しても、一番進んだ位置は変わらない
+    reads.unreadFrom(general, alice, post);
+    assertThat(reads.read(general, alice, seq).orElseThrow().before()).isEqualTo(seq);
   }
 }
