@@ -7,9 +7,10 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react'
-import { deletePost, getPosts, type Post, type Users } from '../lib/api/client'
+import { deletePost, getChanges, getPosts, type Post, type Users } from '../lib/api/client'
 import { useMe } from '../lib/auth'
 import { createConversation } from '../lib/conversation'
+import type { DraftPlace } from '../lib/drafts'
 import { errorMessage, postErrorMessage } from '../lib/messages'
 import { useOutbox } from '../lib/outbox'
 import { useRealtime } from '../lib/realtime/context'
@@ -25,6 +26,7 @@ import { PostList } from './PostList'
  * 投稿は開くたびに取り直し、開いている間は届いた知らせで直す（docs/api.md 5章）
  */
 export function ConversationView({
+  kind,
   conversationId,
   workspaceId,
   intro,
@@ -33,6 +35,8 @@ export function ConversationView({
   closed = null,
   onSendFailed = () => {},
 }: {
+  /** チャンネルか DM か */
+  kind: DraftPlace['kind']
   conversationId: number
   workspaceId: number
   /** 最初の投稿の上に出す、始まりの文 */
@@ -47,7 +51,10 @@ export function ConversationView({
 }) {
   const me = useMe().data
   const [conversation] = useState(() =>
-    createConversation((before) => getPosts(conversationId, before)),
+    createConversation(
+      (before) => getPosts(conversationId, before),
+      (since) => getChanges(conversationId, since),
+    ),
   )
   const state = useSyncExternalStore(conversation.subscribe, conversation.getState)
   useEffect(() => conversation.load(), [conversation])
@@ -142,8 +149,9 @@ export function ConversationView({
           )}
         </div>
       )}
-      {closed === null ? (
+      {closed === null && me ? (
         <Composer
+          place={{ userId: me.id, workspaceId, kind, conversationId }}
           inputRef={input}
           onSend={(body) => {
             outbox.send(body, appliedSeq)

@@ -8,6 +8,9 @@ import { startConnection, type ConnectionStatus } from '../lib/realtime/connecti
 import { openStomp } from '../lib/realtime/stomp'
 import styles from './RealtimeConnection.module.css'
 
+/** つながったまま知らせが届かなかったときの備えに、取りこぼしを確かめる間隔（AC-F40-2） */
+const CATCH_UP_INTERVAL_MS = 60_000
+
 /** ログインが続いているか。通信できないなど、確かめられないときは続いているとみなす */
 async function isLoggedIn() {
   try {
@@ -37,28 +40,40 @@ export function RealtimeConnection({ children }: { children: ReactNode }) {
     [],
   )
 
-  useEffect(
-    () =>
-      startConnection({
-        open: openStomp,
-        isLoggedIn,
-        isSigningOut: () => isSigningOut(queryClient),
-        onStatus: setStatus,
-        onEvent: (event) => {
-          for (const listener of listeners.current) {
-            listener.onEvent(event)
-          }
-        },
-        onCatchUp: () => {
-          void queryClient.invalidateQueries({ queryKey: SIDEBAR_KEY })
-          for (const listener of listeners.current) {
-            listener.onCatchUp()
-          }
-        },
-        onSignedOut: () => expireLogin(queryClient),
-      }),
-    [queryClient],
-  )
+  useEffect(() => {
+    const catchUp = () => {
+      void queryClient.invalidateQueries({ queryKey: SIDEBAR_KEY })
+      for (const listener of listeners.current) {
+        listener.onCatchUp()
+      }
+    }
+    // 裏のタブでは知らせもタイマーも遅れるので、表に戻ったらすぐ確かめる
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        catchUp()
+      }
+    }
+    const timer = setInterval(catchUp, CATCH_UP_INTERVAL_MS)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    const stop = startConnection({
+      open: openStomp,
+      isLoggedIn,
+      isSigningOut: () => isSigningOut(queryClient),
+      onStatus: setStatus,
+      onEvent: (event) => {
+        for (const listener of listeners.current) {
+          listener.onEvent(event)
+        }
+      },
+      onCatchUp: catchUp,
+      onSignedOut: () => expireLogin(queryClient),
+    })
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      stop()
+    }
+  }, [queryClient])
 
   return (
     <RealtimeContext value={subscribe}>

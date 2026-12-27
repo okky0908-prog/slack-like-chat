@@ -27,7 +27,7 @@ export interface PostWindow {
   catchUp: PostChanged[] | null
 }
 
-/** 差分（`GET /api/conversations/{c}/changes?since=`） */
+/** 差分（`GET /api/conversations/{c}/changes?since=`）か、最新の一覧 */
 export interface Changes {
   posts: Post[]
   users: Users
@@ -158,13 +158,9 @@ export function addBefore(window: PostWindow, page: PostPage, before?: number): 
 }
 
 /**
- * 取りこぼしを、最新の一覧で補う（差分の API は段階2 の9本目で作る。それまでの代わり）。
- * 今の投稿とつながっていれば足し、離れていれば、抜けを隠さないように最新へ入れ替える
+ * 差分が多すぎて取れなかったので、最新の一覧に入れ替える。取っている間に届いたものは重ねる。
+ * 前から出している投稿とつながっていても残さない（その間の編集・削除が抜けているかもしれないため）
  */
-export function refreshLatest(window: PostWindow, page: PostPage): SyncResult {
-  // 反映済みの番号までは、画面にそろっている。途中で届いた投稿は、あいだが抜けているかもしれないので当てにしない
-  const connected = page.posts.some((post) => post.seq <= window.appliedSeq)
-  return connected
-    ? finishCatchUp(window, page)
-    : finishCatchUp({ ...openWindow(page), catchUp: window.catchUp }, page)
+export function replaceWithLatest(window: PostWindow, page: PostPage): SyncResult {
+  return finishCatchUp({ ...openWindow(page), catchUp: window.catchUp }, page)
 }

@@ -62,6 +62,7 @@ function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
         />
       )}
       <ConversationView
+        kind="d"
         conversationId={dm.conversationId}
         workspaceId={workspace.id}
         intro={`${partner.displayName} さんとのやり取りの始まりです`}

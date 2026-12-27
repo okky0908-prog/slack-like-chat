@@ -3,7 +3,7 @@ import type { RealtimeEvent } from './connection'
 
 export interface RealtimeListener {
   onEvent: (event: RealtimeEvent) => void
-  /** つながった・サーバーが取りこぼしを知らせた。取り直しが要る（docs/api.md 5.2） */
+  /** 取りこぼしたかもしれない：つながった・サーバーが知らせた・60秒たった・タブが表に戻った（docs/api.md 5.2） */
   onCatchUp: () => void
 }
 

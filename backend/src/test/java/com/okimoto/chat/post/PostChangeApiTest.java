@@ -118,6 +118,76 @@ class PostChangeApiTest {
         .isEqualTo(true);
   }
 
+  private static JsonNode changes(TestBrowser browser, long conversation, long since) {
+    Response response =
+        browser.get("/api/conversations/" + conversation + "/changes?since=" + since);
+    assertThat(response.status()).isEqualTo(200);
+    return response.json();
+  }
+
+  @Test
+  void AC_F40_1_その番号より後の投稿と編集と削除が_変わった順に_1件ずつ返る() {
+    Team team = team();
+    long untouched = posted(team.owner(), team.general(), "そのまま");
+    long edited = posted(team.owner(), team.general(), "編集前");
+    long deleted = posted(team.owner(), team.general(), "消す");
+    long since = lastSeq(team.general());
+    long added = posted(team.owner(), team.general(), "増えた");
+    edit(team.owner(), edited, "1回目");
+    delete(team.owner(), deleted);
+    edit(team.owner(), edited, "2回目");
+
+    JsonNode changes = changes(team.member(), team.general(), since);
+
+    List<Long> ids = new ArrayList<>();
+    changes.get("posts").forEach(p -> ids.add(p.get("id").asLong()));
+    assertThat(ids).containsExactly(added, deleted, edited).doesNotContain(untouched);
+    // 消えた投稿は、本文を渡さない
+    assertThat(changes.get("posts").get(1).get("body").isNull()).isTrue();
+    assertThat(changes.get("posts").get(1).get("deletedAt").isNull()).isFalse();
+    assertThat(changes.get("posts").get(2).get("body").asString()).isEqualTo("2回目");
+    assertThat(changes.get("users").has(String.valueOf(userId(team.owner())))).isTrue();
+    assertThat(changes.get("lastSeq").asLong()).isEqualTo(lastSeq(team.general()));
+    assertThat(changes.get("tooMany").asBoolean()).isFalse();
+
+    JsonNode none = changes(team.member(), team.general(), lastSeq(team.general()));
+    assertThat(none.get("posts").isEmpty()).isTrue();
+    assertThat(none.get("lastSeq").asLong()).isEqualTo(lastSeq(team.general()));
+  }
+
+  @Test
+  void AC_F40_3_切れている間に外された人_キックされた人には_その間の投稿を渡さない() {
+    Team team = team();
+    long secret =
+        team.owner()
+            .post(
+                "/api/workspaces/" + team.workspace() + "/channels",
+                Map.of("name", "secret", "isPrivate", true))
+            .json()
+            .get("conversationId")
+            .asLong();
+    long member = userId(team.member());
+    team.owner().post("/api/channels/" + secret + "/members", Map.of("userIds", List.of(member)));
+    assertThat(changes(team.member(), secret, 0).get("posts").isEmpty()).isTrue();
+
+    assertThat(team.owner().delete("/api/channels/" + secret + "/members/" + member).status())
+        .isEqualTo(204);
+    posted(team.owner(), secret, "外したあとの話");
+    assertCode(
+        team.member().get("/api/conversations/" + secret + "/changes?since=0"), 404, "NOT_FOUND");
+
+    assertThat(
+            team.owner()
+                .delete("/api/workspaces/" + team.workspace() + "/members/" + member)
+                .status())
+        .isEqualTo(204);
+    posted(team.owner(), team.general(), "キックしたあとの話");
+    assertCode(
+        team.member().get("/api/conversations/" + team.general() + "/changes?since=0"),
+        404,
+        "NOT_FOUND");
+  }
+
   @Test
   void AC_F32_1_編集すると_本文と編集した日時と変更番号が変わり_並び順は変わらない() {
     Team team = team();

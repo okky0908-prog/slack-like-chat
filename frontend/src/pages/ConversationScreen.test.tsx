@@ -189,9 +189,12 @@ describe('届いた投稿', () => {
     expect(api.calls.filter((c) => c.path === POSTS)).toHaveLength(1)
   })
 
-  test('つながったら最新を取り直し_つなぐ前の投稿を補う', async () => {
+  test('AC-F40-1 つながったら差分を取り_つなぐ前の投稿を補う', async () => {
     const { api } = await open(server([post(1)]))
-    api.on(`GET ${POSTS}`, page([post(1), post(2)]))
+    api.on('GET /api/conversations/70/changes?since=1', {
+      status: 200,
+      body: { tooMany: false, posts: [post(2)], users: USERS, lastSeq: 2 },
+    })
 
     lastStomp().ready()
 
@@ -543,7 +546,7 @@ describe('スクロール', () => {
   test('AC-F39-1 AC-F39-2 上へ進むと続きを読み_見ていた投稿の位置はずれず_最初まで読むと始まりを出す', async () => {
     const api = server()
       .on(`GET ${POSTS}`, page(many(51, 100), { hasBefore: true }))
-      .on(`GET ${POSTS}?before=51`, page(many(1, 50)))
+      .on(`GET ${POSTS}?before=51`, page(many(1, 50), { lastSeq: 100 }))
     await open(api)
     expect(screen.queryByText('# general の始まりです')).not.toBeInTheDocument()
     const { element, scrollTo } = layout()
@@ -561,7 +564,7 @@ describe('スクロール', () => {
   test('読んだ分で枠が埋まらなければ_スクロールしなくても続きを読む', async () => {
     const api = server()
       .on(`GET ${POSTS}`, page(many(51, 52), { hasBefore: true }))
-      .on(`GET ${POSTS}?before=51`, page(many(41, 50), { hasBefore: true }))
+      .on(`GET ${POSTS}?before=51`, page(many(41, 50), { hasBefore: true, lastSeq: 53 }))
     await open(api)
     layout()
 
@@ -585,7 +588,7 @@ describe('スクロール', () => {
     scrollTo(0)
     expect(api.calls.filter((c) => c.path.includes('before'))).toHaveLength(1)
 
-    api.on(`GET ${POSTS}?before=51`, page(many(49, 50)))
+    api.on(`GET ${POSTS}?before=51`, page(many(49, 50), { lastSeq: 60 }))
     await user.click(screen.getByRole('button', { name: 'もう一度試す' }))
     await waitFor(() => expect(bodies()).toHaveLength(12))
   })

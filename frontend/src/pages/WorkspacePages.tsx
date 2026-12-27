@@ -134,6 +134,7 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
       )}
       <ConversationView
         key={channel.conversationId}
+        kind="c"
         conversationId={channel.conversationId}
         workspaceId={workspace.id}
         intro={`${label} の始まりです`}

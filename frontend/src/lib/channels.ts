@@ -1,5 +1,13 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { ApiError, getSidebar, hasErrorCode, listChannels, type Channel } from './api/client'
+import {
+  ApiError,
+  getSidebar,
+  hasErrorCode,
+  listChannels,
+  type Channel,
+  type Sidebar,
+} from './api/client'
+import { forgetWorkspaceDrafts, keepChannelDrafts } from './drafts'
 import { fold } from './members'
 import { CHANNEL_NAME_TAKEN_MESSAGE, fieldErrorMessage } from './messages'
 
@@ -19,10 +27,28 @@ export function channelMembersKey(conversationId: number) {
   return ['channelMembers', conversationId] as const
 }
 
+/** サイドバーを読む。見られなくなった場所の下書きも、ここで消す（AC-F42-5） */
+async function readSidebar(workspaceId: number): Promise<Sidebar> {
+  try {
+    const sidebar = await getSidebar(workspaceId)
+    keepChannelDrafts(
+      workspaceId,
+      sidebar.channels.map((c) => c.conversationId),
+    )
+    return sidebar
+  } catch (error) {
+    // キックされた・ワークスペースが消えた
+    if (hasErrorCode(error, 'NOT_FOUND')) {
+      forgetWorkspaceDrafts(workspaceId)
+    }
+    throw error
+  }
+}
+
 export function useSidebar(workspaceId: number, enabled = true) {
   return useQuery({
     queryKey: sidebarKey(workspaceId),
-    queryFn: () => getSidebar(workspaceId),
+    queryFn: () => readSidebar(workspaceId),
     enabled,
   })
 }

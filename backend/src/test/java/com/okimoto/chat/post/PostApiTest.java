@@ -404,6 +404,10 @@ class PostApiTest {
         team.member().get(path(team.general()) + "?before=abc"), "before", "INVALID_FORMAT");
   }
 
+  private static Response changes(TestBrowser browser, long conversation, long since) {
+    return browser.get("/api/conversations/" + conversation + "/changes?since=" + since);
+  }
+
   /** 取得も投稿も、ない会話と同じ 404 になる（応答の違いは requestId だけ） */
   private static void assertInvisible(TestBrowser browser, long conversation) {
     long missing = Long.MAX_VALUE;
@@ -412,6 +416,9 @@ class PostApiTest {
     assertCode(read, 404, "NOT_FOUND");
     assertCode(written, 404, "NOT_FOUND");
     assertThat(withoutRequestId(read)).isEqualTo(withoutRequestId(browser.get(path(missing))));
+    Response changes = changes(browser, conversation, 0);
+    assertCode(changes, 404, "NOT_FOUND");
+    assertThat(withoutRequestId(changes)).isEqualTo(withoutRequestId(changes(browser, missing, 0)));
     assertThat(withoutRequestId(written))
         .isEqualTo(withoutRequestId(post(browser, missing, UUID.randomUUID(), "見えないはず")));
   }
@@ -667,11 +674,64 @@ class PostApiTest {
   }
 
   @Test
+  void AC_F40_1_差分を読む間に投稿が入っても_差分にない投稿を_反映済みの番号に含めない() {
+    Team team = team();
+    long viewer = userId(team.member());
+    fill(team.general(), viewer, 1);
+    AtomicInteger queries = new AtomicInteger();
+    ExecuteListener interrupting =
+        new ExecuteListener() {
+          @Override
+          public void executeStart(ExecuteContext context) {
+            if (queries.incrementAndGet() > 1) {
+              posted(team.owner(), team.general(), "間に入った投稿");
+            }
+          }
+        };
+    PostRepository posts =
+        new PostRepository(
+            db.configuration().derive(new DefaultExecuteListenerProvider(interrupting)).dsl());
+
+    var changes = posts.changes(team.general(), viewer, 0, 200).orElseThrow();
+
+    assertThat(lastSeq(team.general())).isGreaterThan(1);
+    assertThat(changes.posts().getLast().changeSeq()).isGreaterThanOrEqualTo(changes.lastSeq());
+  }
+
+  @Test
+  void AC_F40_1_差分は200件まで返し_201件なら_多すぎることだけを返す() {
+    Team team = team();
+    fill(team.general(), userId(team.owner()), 201);
+
+    JsonNode fits = changes(team.member(), team.general(), 1).json();
+    assertThat(fits.get("tooMany").asBoolean()).isFalse();
+    assertThat(seqs(fits)).isEqualTo(range(2, 201));
+    assertThat(fits.get("lastSeq").asLong()).isEqualTo(201);
+
+    JsonNode tooMany = changes(team.member(), team.general(), 0).json();
+    assertThat(tooMany.get("tooMany").asBoolean()).isTrue();
+    assertThat(tooMany.get("posts").isEmpty()).isTrue();
+    assertThat(tooMany.get("users").isEmpty()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "?since=", "?since=abc"})
+  void 差分の起点の番号がない_数字でないときは_400(String query) {
+    Team team = team();
+
+    Response response =
+        team.member().get("/api/conversations/" + team.general() + "/changes" + query);
+
+    assertThat(response.status()).isEqualTo(400);
+  }
+
+  @Test
   void AC_C_1_ログインしていなければ401_CSRFの値がなければ403() {
     Team team = team();
     TestBrowser anonymous = new TestBrowser(port);
 
     assertCode(anonymous.get(path(team.general())), 401, "UNAUTHENTICATED");
+    assertCode(changes(anonymous, team.general(), 0), 401, "UNAUTHENTICATED");
     assertCode(post(anonymous, team.general(), UUID.randomUUID(), "a"), 401, "UNAUTHENTICATED");
     assertCode(
         team.member()

@@ -1,11 +1,19 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { listWorkspaces, type Workspace } from './api/client'
+import { keepWorkspaceDrafts } from './drafts'
 
 /** 参加しているワークスペースのキャッシュのキー。ログアウトすると消す（lib/auth の signOut） */
 export const WORKSPACES_KEY = ['workspaces'] as const
 
 export function useWorkspaces() {
-  return useQuery({ queryKey: WORKSPACES_KEY, queryFn: listWorkspaces })
+  return useQuery({
+    queryKey: WORKSPACES_KEY,
+    queryFn: async () => {
+      const workspaces = await listWorkspaces()
+      keepWorkspaceDrafts(workspaces.map((w) => w.id))
+      return workspaces
+    },
+  })
 }
 
 /**

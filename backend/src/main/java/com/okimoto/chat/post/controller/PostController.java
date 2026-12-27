@@ -5,6 +5,7 @@ import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRange.From;
 import com.okimoto.chat.post.service.PostService;
+import com.okimoto.chat.post.service.PostService.ChangeList;
 import com.okimoto.chat.post.service.PostService.Changed;
 import com.okimoto.chat.post.service.PostService.Created;
 import com.okimoto.chat.post.service.PostService.PostList;
@@ -45,6 +46,13 @@ public class PostController {
       @RequestParam(required = false) @Nullable Long around,
       Authentication authentication) {
     return posts.list(conversationId, userId(authentication), range(before, after, around));
+  }
+
+  /** 切れている間などに取りこぼした変更（docs/api.md 5章） */
+  @GetMapping("/api/conversations/{conversationId}/changes")
+  ChangeList changes(
+      @PathVariable long conversationId, @RequestParam long since, Authentication authentication) {
+    return posts.changes(conversationId, userId(authentication), since);
   }
 
   private static PostRange range(
