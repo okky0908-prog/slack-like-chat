@@ -185,7 +185,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | `DELETE /api/posts/{p}` | 削除 | 書いた人、チャンネルに参加しているオーナー | F-32, F-41 |
 | `GET /api/posts/{p}/replies` | 返信50件。渡し方は本体と同じ | 参加者 | F-33, F-39 |
 | `PUT`・`DELETE /api/posts/{p}/reactions/{emoji}` | リアクションを付ける・外す。何度送っても結果は同じ | 参加者 | F-36 |
-| `GET /api/posts/{p}/readers` | 読んだ人の一覧 | 書いた人 | F-62 |
+| `GET /api/posts/{p}/readers` | 読んだ人の一覧（`{"userIds", "users"}`、ID の小さい順）。他人の投稿は 403、ない・見られない・消えた投稿は 404 | 書いた人 | F-62 |
 
 同じ `clientPostId` をもう一度送ると、新しく作らず、先にできた投稿を 200 で返す（初めては 201）。
 
@@ -265,16 +265,14 @@ sequenceDiagram
   "attachments": [{ "id": 5, "kind": "image", "fileName": "a.png", "byteSize": 1200, "width": 800, "height": 600 }],
   "reactions": [{ "emoji": "heart", "userIds": [9, 12] }],
   "replyCount": 2, "lastReplyAt": "2026-12-18T01:10:00Z",
-  "createdAt": "2026-12-18T01:02:03Z", "editedAt": null, "deletedAt": null,
-  "readCount": 4
+  "createdAt": "2026-12-18T01:02:03Z", "editedAt": null, "deletedAt": null
 }
 ```
 
 - 人の名前は投稿に埋め込まず、応答の `users`（ID ごとの `{"displayName", "avatarUrl", "deleted"}`）にまとめる。表示名が変わったとき、1か所を直せば済む。`avatarUrl` は自分の情報（2.1）と同じ形。退会した人の `displayName` は「退会したユーザー」にして返す
 - `mentions` は、本文でメンションされた参加者（F-37）。`username` は、本文と照らし合わせるための小文字。人の表示は `users` に入れる
 - `attachments` は付けた順。`width`・`height` は、分からなければ null
-- `readCount` は段階4 で足す
-- `readCount` は、自分の投稿にだけ入れる。WebSocket で配る投稿には入れない
+- 相手の既読の数は、投稿の中ではなく、一覧（`posts`・`replies`）と差分（`changes`）の応答の `readCounts`（`{"120": 4}`。投稿の ID → 読んだ人の数）に入れる。人によって違う値を、全員に配る投稿の形に混ぜないため。自分の投稿の分だけで、0人のものは入れない。`changes` では、自分の新しい100件の分を返す（読まれても投稿の変更番号は進まないので、変わった投稿だけでは足りない）
 - `reactions` は候補の順（2.4）で、付けた人の ID（小さい順）で返す。付いていない絵文字は入れない。付けた人は `users` に入れる。数・自分が付けたか・名前の一覧を、画面で作れる
 - 消えた投稿は `body` を `null`、付いていたものを空にして返す
 
@@ -329,7 +327,7 @@ sequenceDiagram
 | `ready` | 購読を受け付けた。このあと取りこぼしを確かめる | その接続だけ | F-40 |
 | `resync` | サーバーが Redis につなぎ直した。取りこぼしを確かめる | そのサーバーにつながる接続すべて | F-40 |
 | `post.changed` | `workspaceId`・`conversationId`・`changeSeq`（今回の変更番号）・変わった投稿 `post`・`users`。返信とその削除では、返信の数の変わった元の投稿 `root` も | 参加者 | F-30〜F-33, F-35〜F-37, F-41 |
-| `post.readCounts` | 投稿の ID と `readCount` の組 | **書いた人だけ** | F-62 |
+| `post.readCounts` | `conversationId`・`readCounts`（3.1 と同じ形） | **書いた人だけ** | F-62 |
 | `activity.changed` | `workspaceId`・`conversationId`・`mentionCount`（この会話の本体）・`activityUnreadCount`（ワークスペース）。変わったあとの数 | 一覧か数が変わった本人 | F-51, F-53, F-54 |
 | `read.changed` | `read`・`unread-from` の応答と同じ形（2.6） | 本人の画面すべて。`read` で位置が変わらなければ送らない。スレッドの既読では送らない | F-13, F-52 |
 | `typing` | `conversationId`・`rootPostId`（スレッドなら）・`userId`・`user`（名前とアバター） | 参加者。本人にも届くので、画面が自分の分を捨てる | F-61 |

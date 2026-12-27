@@ -114,6 +114,28 @@ function Picker({
   )
 }
 
+/** 人のアバターと名前の一覧 */
+export function PeopleList({
+  label,
+  userIds,
+  users,
+}: {
+  label: string
+  userIds: number[]
+  users: Users
+}) {
+  return (
+    <ul className={styles.people} aria-label={label}>
+      {userIds.map((id) => (
+        <li key={id}>
+          <Avatar displayName={users[id].displayName} avatarUrl={users[id].avatarUrl} />
+          <span data-testid="person-name">{users[id].displayName}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** D-07 人の一覧（docs/screens.md 2章）。リアクションを付けた人を、絵文字ごとに出す */
 export function ReactionPeopleDialog({
   post,
@@ -131,14 +153,7 @@ export function ReactionPeopleDialog({
         {post.reactions.map(({ emoji, userIds }) => (
           <section key={emoji}>
             <h3>{peopleLabel(emoji, userIds)}</h3>
-            <ul className={styles.people} aria-label={peopleLabel(emoji, userIds)}>
-              {userIds.map((id) => (
-                <li key={id}>
-                  <Avatar displayName={users[id].displayName} avatarUrl={users[id].avatarUrl} />
-                  <span data-testid="person-name">{users[id].displayName}</span>
-                </li>
-              ))}
-            </ul>
+            <PeopleList label={peopleLabel(emoji, userIds)} userIds={userIds} users={users} />
           </section>
         ))}
         {post.reactions.length === 0 && <p>リアクションはなくなりました</p>}

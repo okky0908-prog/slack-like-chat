@@ -53,6 +53,10 @@ test('UC-05 AC-F14-3 AC-F31-1 AC-F31-4 メンバー一覧から DM を始める�
     await dmList(guestPage).getByRole('link', { name: owner }).click()
     await expect(bodies(guestPage)).toHaveText(['はじめまして'])
     await expectAccessibleScreen(guestPage)
+    // 相手が読むと、数を付けずに「既読」とだけ出る（AC-F62-1）
+    await expect(
+      page.getByRole('log', { name: '投稿' }).getByText('既読', { exact: true }),
+    ).toBeVisible()
     await input(guestPage).fill('よろしく')
     await input(guestPage).press('Enter')
     await expect(bodies(page)).toHaveText(['はじめまして', 'よろしく'])
