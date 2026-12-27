@@ -57,6 +57,7 @@ const channel = (conversationId: number, name: string, hasUnread = false, lastSe
   isGeneral: conversationId === 70,
   isMuted: false,
   hasUnread,
+  mentionCount: 0,
   lastSeq,
   memberCount: 2,
   joined: true,
@@ -76,6 +77,7 @@ function sidebar({ dev = false, dm = 0 } = {}) {
           lastSeq: 20,
         },
       ],
+      activityUnreadCount: 0,
       users: USERS,
     },
   }
@@ -133,6 +135,17 @@ function fakeLayout() {
   })
   vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
     return this.querySelectorAll(':scope > [data-post-id]').length * 100
+  })
+  // ブラウザと同じように、下の端で止める
+  const tops = new WeakMap<Element, number>()
+  vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
+    return tops.get(this) ?? 0
+  })
+  vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (
+    this: Element,
+    top: number,
+  ) {
+    tops.set(this, Math.max(0, Math.min(top, this.scrollHeight - this.clientHeight)))
   })
   return layout
 }
@@ -237,6 +250,15 @@ test('AC-F13-2 開いていないワークスペースに投稿が届くと_切�
   const { user } = renderApp('/w/7/c/70')
   await link('# dev')
   lastStomp().connected()
+  const workspaces = (hasUnread: boolean) => ({
+    status: 200,
+    body: [
+      { id: 7, name: '開発', role: 'member', generalChannelId: 70, hasUnread: false },
+      { id: 8, name: '営業', role: 'member', generalChannelId: 90, hasUnread },
+    ],
+  })
+  // ミュート中かはここでは分からないので、サーバーに聞く
+  api.on('GET /api/workspaces', workspaces(true))
   lastStomp().message('post.changed', changed(90, post(5), 8))
 
   await user.click(screen.getByRole('button', { name: /ワークスペースの切替/ }))
@@ -244,6 +266,9 @@ test('AC-F13-2 開いていないワークスペースに投稿が届くと_切�
   expect(screen.getByRole('link', { name: '開発' })).toBeInTheDocument()
 
   const before = api.calls.filter((c) => c.path === '/api/workspaces').length
+  // もう印が付いていれば、聞き直さない
+  lastStomp().message('post.changed', changed(90, post(6), 8))
+  api.on('GET /api/workspaces', workspaces(false))
   lastStomp().message('read.changed', {
     workspaceId: 8,
     conversationId: 90,
@@ -252,8 +277,9 @@ test('AC-F13-2 開いていないワークスペースに投稿が届くと_切�
     unreadCount: 0,
     rewound: false,
   })
-  await waitFor(() =>
-    expect(api.calls.filter((c) => c.path === '/api/workspaces')).toHaveLength(before + 1),
+  await waitFor(
+    () => expect(api.calls.filter((c) => c.path === '/api/workspaces')).toHaveLength(before + 1),
+    SLOW,
   )
   expect(await link('営業')).toBeInTheDocument()
 })
@@ -441,4 +467,95 @@ test('一覧の大きさが変わると既読を確かめ直し_閉じる途中�
   expect(await readsAfterClose(api, unmount)).toEqual([{ seq: 1 }])
 
   expect(() => resized.forEach((callback) => callback())).not.toThrow()
+})
+
+test('AC-F52-4 「ここから未読」の応答で_つながっていなくてもサイドバーに印が付く', async () => {
+  const items = sidebar()
+  items.body.channels[0].lastSeq = 3
+  const api = server(page([post(1), post(2), post(3)], { readSeq: 3 }), items)
+  api.on('PUT /api/conversations/70/unread-from', {
+    status: 200,
+    body: {
+      workspaceId: 7,
+      conversationId: 70,
+      readSeq: 1,
+      lastSeq: 3,
+      unreadCount: 2,
+      rewound: true,
+    },
+  })
+  const { user } = renderApp('/w/7/c/70')
+  const target = (await screen.findByText('2番の投稿')).closest('article')!
+  await link('# general')
+
+  await user.click(within(target).getByRole('button', { name: 'ここから未読にする' }))
+
+  expect(await link('# general（未読あり）')).toBeInTheDocument()
+})
+
+const thread = (posts: Post[], overrides: Record<string, unknown> = {}) => {
+  const found = page(posts, overrides)
+  return { ...found, body: { ...found.body, root: post(1, { replyCount: posts.length }) } }
+}
+const replies = [2, 3, 4].map((seq) => post(seq, { parentId: 10 }))
+const threadReads = (api: ReturnType<typeof server>) =>
+  api.calls.filter((c) => c.path === '/api/posts/10/thread-read').map((c) => c.body)
+
+test('AC-F53-1 スレッドを開くと_未読の返信の上に線が出て_表示したところまでを既読にする', async () => {
+  fakeLayout()
+  const api = server(page([post(1, { replyCount: 3 })], { readSeq: 1 }))
+    .on('GET /api/posts/10/replies', thread(replies, { readSeq: 2, firstUnreadSeq: 3 }))
+    .on('PUT /api/posts/10/thread-read', { status: 204 })
+  renderApp('/w/7/c/70?thread=10')
+
+  const list = await screen.findByRole('log', { name: '返信' })
+  const mark = await within(list).findByRole('separator', { name: 'ここから未読' })
+  expect(mark.nextElementSibling).toHaveAttribute('data-post-id', '30')
+  await waitFor(() => expect(threadReads(api)).toEqual([{ seq: 4 }]), SLOW)
+  // 本体の既読は送らない
+  expect(reads(api)).toEqual([])
+})
+
+test('AC-F52-4 本体で「ここから未読」にしても_スレッドの既読は止めない', async () => {
+  fakeLayout()
+  const api = server(page([post(1, { replyCount: 3 })], { readSeq: 1, lastSeq: 4 }))
+    .on('GET /api/posts/10/replies', thread(replies, { readSeq: 4 }))
+    .on('PUT /api/posts/10/thread-read', { status: 204 })
+  renderApp('/w/7/c/70?thread=10')
+  await screen.findByText('4番の投稿')
+  lastStomp().connected()
+  lastStomp().message('read.changed', {
+    workspaceId: 7,
+    conversationId: 70,
+    readSeq: 0,
+    lastSeq: 4,
+    unreadCount: 1,
+    rewound: true,
+  })
+
+  lastStomp().message('post.changed', changed(70, post(5, { parentId: 10 })))
+
+  await waitFor(() => expect(threadReads(api)).toEqual([{ seq: 5 }]), SLOW)
+})
+
+test('AC-F37-4 AC-F51-2 読んだ位置より前の投稿に_編集で自分へのメンションが足されたら_見えたときに1回だけ既読にする', async () => {
+  fakeLayout()
+  const mention = {
+    mentions: [{ userId: 1, username: 'alice' }],
+    editedAt: '2026-12-27T01:05:00Z',
+  }
+  // 5件のうち、下の3件だけが見える
+  const posts = [1, 2, 3, 4, 5].map((seq) => post(seq, seq === 1 ? mention : {}))
+  const api = server(page(posts, { readSeq: 5 })).on('PUT /api/activity/40/read', { status: 204 })
+  renderApp('/w/7/c/70')
+  await screen.findByText('5番の投稿')
+  lastStomp().connected()
+  const marked = () => api.calls.filter((c) => /activity\/\d+\/read/.test(c.path))
+  expect(marked()).toEqual([])
+
+  lastStomp().message('post.changed', changed(70, post(4, { ...mention, changeSeq: 6 })))
+  await waitFor(() => expect(marked().map((c) => c.path)).toEqual(['/api/activity/40/read']))
+  lastStomp().message('post.changed', changed(70, post(7)))
+  await screen.findByText('7番の投稿')
+  expect(marked()).toHaveLength(1)
 })

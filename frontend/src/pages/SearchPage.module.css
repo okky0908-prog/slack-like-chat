@@ -48,39 +48,3 @@
 .filters select {
   max-width: 200px;
 }
-
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-}
-
-.list li {
-  border-bottom: 1px solid var(--line);
-  min-width: 0;
-}
-
-.result {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-2);
-  color: inherit;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.result:hover {
-  background: var(--bg-soft);
-}
-
-.where {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.result mark {
-  background: #fde68a;
-  color: var(--text);
-  font-weight: 700;
-}

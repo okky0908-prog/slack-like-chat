@@ -23,7 +23,7 @@ import styles from './WorkspaceLayout.module.css'
 
 /**
  * ワークスペースの枠（docs/screens.md 3.1）。左上にワークスペースの切替、左にサイドバー、左下に自分のメニューを置く。
- * サイドバーには、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は、チャンネルは太字、DM は数で出す。
+ * サイドバーには、「メンションと返信」と、参加しているチャンネルを出す（読んでいる間と、読めなかったときは `#general` だけ）。DM は、投稿のあるものを新しい順に出す。未読は、チャンネルは太字とメンションの数、ほかは数で出す。ミュート中のチャンネルは薄くし、メンションの数だけを出す。
  * 640px 未満（docs/screens.md 1章）は、サイドバーと本体を1つずつ出す。サイドバーは本体の左上のボタンで開き、
  * 閉じるボタン・Esc・リンクで閉じ、ほかの画面へ移ったときも閉じる。開くと閉じるボタンへ、閉じると開くボタンへフォーカスを移す。
  * リンクで別の画面へ移るときは、移った先の見出しへフォーカスが移るので、開くボタンへは戻さない
@@ -48,7 +48,7 @@ export function WorkspaceLayout({
   // 開いているワークスペースは、いつも新しいサイドバーで見る
   const hasUnread = (w: Workspace) =>
     w.id === workspace.id && sidebar.data
-      ? sidebar.data.channels.some((c) => c.hasUnread) || tabCount(sidebar.data) > 0
+      ? sidebar.data.channels.some((c) => c.hasUnread && !c.isMuted) || tabCount(sidebar.data) > 0
       : w.hasUnread
   const general: SidebarChannel = {
     conversationId: workspace.generalChannelId,
@@ -57,6 +57,7 @@ export function WorkspaceLayout({
     isGeneral: true,
     isMuted: false,
     hasUnread: false,
+    mentionCount: 0,
     lastSeq: 0,
   }
   const channels = sidebar.data?.channels ?? [general]
@@ -180,6 +181,17 @@ export function WorkspaceLayout({
         <nav className={styles.nav} aria-label="サイドバー">
           <ul className={styles.items}>
             <li>
+              <NavLink
+                className={styles.item}
+                to={`/w/${workspace.id}/activity`}
+                end
+                onClick={closeOnLink}
+              >
+                <span aria-hidden="true">🔔</span> メンションと返信
+                <Count label="未読" count={sidebar.data?.activityUnreadCount} />
+              </NavLink>
+            </li>
+            <li>
               {/* 今の画面なら、NavLink が aria-current="page" を付ける */}
               <NavLink
                 className={styles.item}
@@ -213,7 +225,11 @@ export function WorkspaceLayout({
                   aria-current={conversationId === c.conversationId ? 'page' : undefined}
                   onClick={closeOnLink}
                 >
-                  <UnreadName name={channelLabel(c)} unread={c.hasUnread} />
+                  <span className={c.isMuted ? styles.muted : styles.name}>
+                    <UnreadName name={channelLabel(c)} unread={c.hasUnread && !c.isMuted} />
+                    {c.isMuted && <span className="visually-hidden">（ミュート中）</span>}
+                  </span>
+                  <Count label="メンション" count={c.mentionCount} strong />
                 </Link>
               </li>
             ))}
@@ -258,16 +274,7 @@ export function WorkspaceLayout({
                     >
                       <Avatar {...partner} size={20} />
                       <span className={styles.partner}>{partner.displayName}</span>
-                      {d.unreadCount > 0 && (
-                        <>
-                          <span className={styles.badge} aria-hidden="true">
-                            {unreadLabel(d.unreadCount)}
-                          </span>
-                          <span className="visually-hidden">
-                            {`未読 ${unreadLabel(d.unreadCount)}件`}
-                          </span>
-                        </>
-                      )}
+                      <Count label="未読" count={d.unreadCount} />
                     </Link>
                   </li>
                 )
@@ -302,6 +309,24 @@ export function WorkspaceLayout({
         <CreateWorkspaceDialog onClose={() => setCreating(false)} returnFocus={switcher} />
       )}
     </div>
+  )
+}
+
+/** 右端に出す数。読み上げでは、何の数かも伝える。`strong` なら、色と `@` で、ふつうの未読と見分ける（AC-F51-1） */
+function Count({ label, count = 0, strong }: { label: string; count?: number; strong?: boolean }) {
+  return (
+    count > 0 && (
+      <>
+        <span
+          className={strong ? `${styles.badge} ${styles.mention}` : styles.badge}
+          aria-hidden="true"
+        >
+          {strong && '@'}
+          {unreadLabel(count)}
+        </span>
+        <span className="visually-hidden">{`${label} ${unreadLabel(count)}件`}</span>
+      </>
+    )
   )
 }
 

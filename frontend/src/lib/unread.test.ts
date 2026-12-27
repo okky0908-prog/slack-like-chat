@@ -1,7 +1,16 @@
 import { expect, test } from 'vitest'
 import type { Post, Sidebar } from './api/client'
 import type { PostChanged } from './realtime/posts'
-import { applyRead, clearUnread, countPost, isUnreadPost, tabCount, unreadLabel } from './unread'
+import {
+  applyActivity,
+  applyRead,
+  clearUnread,
+  countPost,
+  isEditedMention,
+  isUnreadPost,
+  tabCount,
+  unreadLabel,
+} from './unread'
 
 const ME = 1
 const sidebar: Sidebar = {
@@ -13,6 +22,7 @@ const sidebar: Sidebar = {
       isGeneral: true,
       isMuted: false,
       hasUnread: false,
+      mentionCount: 1,
       lastSeq: 10,
     },
   ],
@@ -20,6 +30,7 @@ const sidebar: Sidebar = {
     { conversationId: 80, partnerId: 2, unreadCount: 2, lastPostAt: '', lastSeq: 10 },
     { conversationId: 81, partnerId: 3, unreadCount: 0, lastPostAt: '', lastSeq: 10 },
   ],
+  activityUnreadCount: 3,
   users: {},
 }
 
@@ -121,8 +132,8 @@ test('最後まで読んだら_サーバーの応答を待たずに消す', () =
   expect(clearUnread(sidebar, 70)).toBe(sidebar)
 })
 
-test('タブの数は_DMの未読の合計', () => {
-  expect(tabCount(sidebar)).toBe(2)
+test('AC-F51-1 AC-F53-1 タブの数は_DMの未読と_メンションと返信の数の合計', () => {
+  expect(tabCount(sidebar)).toBe(5)
   expect(tabCount(undefined)).toBe(0)
 })
 
@@ -130,4 +141,33 @@ test('AC-F13-2 印を付けるのは_他人の新しい本体の投稿だけ', (
   expect(isUnreadPost(change(80, 11).post, ME)).toBe(true)
   expect(isUnreadPost(change(80, 11, { authorId: ME }).post, ME)).toBe(false)
   expect(isUnreadPost(change(80, 11, { seq: 3 }).post, ME)).toBe(false)
+})
+
+test('AC-F51-1 AC-F51-2 届いた数を_そのチャンネルと「メンションと返信」に入れる', () => {
+  const next = applyActivity(sidebar, {
+    workspaceId: 7,
+    conversationId: 70,
+    mentionCount: 2,
+    activityUnreadCount: 4,
+  })
+  expect(next.channels[0].mentionCount).toBe(2)
+  expect(next.activityUnreadCount).toBe(4)
+  // DM のスレッドの分は、「メンションと返信」にだけ数える
+  const dm = applyActivity(sidebar, {
+    workspaceId: 7,
+    conversationId: 80,
+    mentionCount: 0,
+    activityUnreadCount: 4,
+  })
+  expect(dm.channels[0].mentionCount).toBe(1)
+  expect(dm.dms).toEqual(sidebar.dms)
+})
+
+test('AC-F37-4 編集で足されたかもしれないメンションは_他人の編集された投稿の_自分へのものだけ', () => {
+  const edited = { editedAt: '2026-12-27T00:00:00Z', mentions: [{ userId: ME, username: 'a' }] }
+  const post = (over: Partial<Post>) => change(70, 11, { ...edited, ...over }).post
+  expect(isEditedMention(post({}), ME)).toBe(true)
+  expect(isEditedMention(post({ editedAt: null }), ME)).toBe(false)
+  expect(isEditedMention(post({ authorId: ME }), ME)).toBe(false)
+  expect(isEditedMention(post({ mentions: [{ userId: 9, username: 'b' }] }), ME)).toBe(false)
 })

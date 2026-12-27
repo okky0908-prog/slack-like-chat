@@ -4,12 +4,21 @@ import {
   deleteChannel,
   hasErrorCode,
   leaveChannel,
+  muteChannel,
   setChannelVisibility,
   updateChannel,
   type Channel,
+  type Sidebar,
   type Workspace,
 } from '../lib/api/client'
-import { channelFieldErrors, channelLabel, refreshChannels, useChannels } from '../lib/channels'
+import {
+  channelFieldErrors,
+  channelLabel,
+  refreshChannels,
+  sidebarKey,
+  useChannels,
+  useSidebar,
+} from '../lib/channels'
 import { CHANNEL_GONE_MESSAGE, errorMessage, NOT_OWNER_MESSAGE } from '../lib/messages'
 import { WORKSPACES_KEY } from '../lib/workspaces'
 import formStyles from './AuthLayout.module.css'
@@ -32,10 +41,9 @@ interface Confirming {
 }
 
 /**
- * D-03 チャンネルの詳細（docs/screens.md D-03）。概要（名前・説明と編集）、参加者（一覧・外す・招待）、設定（退出・公開の切替・削除）。
+ * D-03 チャンネルの詳細（docs/screens.md D-03）。概要（名前・説明と編集）、参加者（一覧・外す・招待）、設定（ミュート・退出・公開の切替・削除）。
  * 中身はチャンネルの一覧から読むので、編集・切替のあとは、読み直した新しい中身を出す。
- * 出す操作は、役割と参加しているかで決める（`#general` は説明の編集だけ。AC-F26-2）。権限そのものはサーバーが確かめる。
- * ミュートは段階4 で足す
+ * 出す操作は、役割と参加しているかで決める（`#general` は説明の編集とミュートだけ。AC-F26-2）。権限そのものはサーバーが確かめる。
  */
 export function ChannelDetailsDialog({
   workspace,
@@ -182,9 +190,12 @@ function Details({
       {channel.joined && (
         <Participants workspace={workspace} channel={channel} headingRef={participantsHeading} />
       )}
-      {(canLeave || canSwitch || canDelete) && (
+      {(channel.joined || canDelete) && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>設定</h3>
+          {channel.joined && (
+            <Mute workspaceId={workspace.id} conversationId={channel.conversationId} />
+          )}
           {canSwitch && (
             <div className={styles.row}>
               <p className={styles.muted}>
@@ -220,6 +231,60 @@ function Details({
             setConfirm(null)
           }}
         />
+      )}
+    </>
+  )
+}
+
+/** 自分だけのミュートの切替（F-55）。今の値はサイドバーから読む */
+function Mute({ workspaceId, conversationId }: { workspaceId: number; conversationId: number }) {
+  const queryClient = useQueryClient()
+  const joined = useSidebar(workspaceId).data?.channels.find(
+    (c) => c.conversationId === conversationId,
+  )
+  const mute = useMutation({
+    mutationFn: (isMuted: boolean) => muteChannel(conversationId, isMuted),
+    onSuccess: (_, isMuted) => {
+      queryClient.setQueryData<Sidebar>(
+        sidebarKey(workspaceId),
+        (sidebar) =>
+          sidebar && {
+            ...sidebar,
+            channels: sidebar.channels.map((c) =>
+              c.conversationId === conversationId ? { ...c, isMuted } : c,
+            ),
+          },
+      )
+    },
+    onError: (error) => {
+      if (hasErrorCode(error, 'NOT_FOUND')) {
+        void refreshChannels(queryClient, workspaceId)
+      }
+    },
+  })
+  if (joined === undefined) {
+    return null
+  }
+  return (
+    <>
+      <div className={styles.row}>
+        <p className={styles.muted}>
+          {joined.isMuted
+            ? '今はミュート中です。メンションと、参加したスレッドの返信だけを知らせます'
+            : '今は通知しています'}
+        </p>
+        <button
+          type="button"
+          className="button"
+          onClick={() => !mute.isPending && mute.mutate(!joined.isMuted)}
+        >
+          {joined.isMuted ? 'ミュートを解除する' : 'ミュートする'}
+        </button>
+      </div>
+      {mute.error && (
+        <p className={formStyles.error} role="alert">
+          {actionErrorMessage(mute.error)}
+        </p>
       )}
     </>
   )

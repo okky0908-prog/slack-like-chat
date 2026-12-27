@@ -27,8 +27,8 @@ interface Props {
   targetId?: number
   /** 「ここから未読」の線を引く場所（seq） */
   unreadFrom: number | null
-  /** ここまで表示した。`isEnd` は、最新の投稿か。タブが裏にあるときは呼ばない */
-  onSeen: (seq: number, isEnd: boolean) => void
+  /** ここまで表示した。`isEnd` は、最新の投稿か。`visible` は、今見えている投稿。タブが裏にあるときは呼ばない */
+  onSeen: (seq: number, isEnd: boolean, visible: Post[]) => void
   /** 「ここから未読にする」。スレッドの中では渡さない */
   onUnreadFrom?: (post: Post) => void
   /** 自分が送った・最新へ移った回数。増えたら下へ移る */
@@ -210,13 +210,25 @@ export function PostList({
       return
     }
     const { clientHeight, scrollTop } = element
-    const seen = [...element.querySelectorAll<HTMLElement>(':scope > [data-post-id]')].findLast(
-      (e) =>
-        e.offsetTop + Math.min(e.offsetHeight, clientHeight / 2) <= scrollTop + clientHeight + 1,
-    )
-    const post = shown.find((p) => p.id === Number(seen?.dataset.postId))
+    const visible = new Set<number>()
+    let lastId = 0
+    for (const e of element.querySelectorAll<HTMLElement>(':scope > [data-post-id]')) {
+      const reached =
+        e.offsetTop + Math.min(e.offsetHeight, clientHeight / 2) <= scrollTop + clientHeight + 1
+      if (reached) {
+        lastId = Number(e.dataset.postId)
+        if (e.offsetTop + e.offsetHeight > scrollTop) {
+          visible.add(lastId)
+        }
+      }
+    }
+    const post = shown.find((p) => p.id === lastId)
     if (post) {
-      onSeen(post.seq, !hasAfter && post.seq >= lastSeq)
+      onSeen(
+        post.seq,
+        !hasAfter && post.seq >= lastSeq,
+        shown.filter((p) => visible.has(p.id)),
+      )
     }
   }
   // 描くたびに確かめる。タブが表に戻ったときも、取りこぼしの確認（docs/api.md 5.2）で描き直すので、ここで送る
