@@ -544,7 +544,9 @@ export interface PageRange {
 }
 
 function rangeQuery(range: PageRange = {}) {
+  // 出している投稿がすべて消えると、続きの番号がない。何も付けずに、最新を取る
   return Object.entries(range)
+    .filter(([, seq]) => seq !== undefined)
     .map(([key, seq]) => `?${key}=${seq}`)
     .join('')
 }

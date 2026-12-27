@@ -182,6 +182,8 @@ export function addAfter(window: PostWindow, page: PostPage, after?: number): Po
     ...window,
     posts: [...window.posts, ...page.posts],
     users: { ...page.users, ...window.users },
+    // 出しているものがなければ、足した一覧がすべてになる
+    hasBefore: after === undefined ? page.hasBefore : window.hasBefore,
     hasAfter: page.hasAfter,
     hasNew: page.hasAfter && window.hasNew,
   }

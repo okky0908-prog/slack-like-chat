@@ -336,6 +336,15 @@ describe('下に続きがある（古い投稿の場所から開いたとき）'
     expect(addAfter(window, page([81]), 80)).toBe(window)
   })
 
+  test('出していた投稿がすべて消えていたら_最新の一覧になり_上の続きがあることも分かる', () => {
+    const empty = old({ posts: [], hasBefore: false })
+
+    const added = addAfter(empty, page([80, 81], { hasBefore: true }), undefined)
+
+    expect(seqs(added)).toEqual([80, 81])
+    expect(added).toMatchObject({ hasBefore: true, hasAfter: false })
+  })
+
   test('AC-F39-4 届いた投稿は足さず_新しいものがあることだけを覚え_最新まで読んだら忘れる', () => {
     const { window } = receiveChange(old(), change(post(6)))
 

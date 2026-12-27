@@ -217,6 +217,27 @@ test('投稿の番号として読めない値は_ないものとして扱う', a
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test('AC-F39-1 出している投稿がすべて消えても_続きは最新から取り直す', async () => {
+  const api = server().on('GET /api/conversations/70/posts', page([post(90)], { hasBefore: true }))
+  renderApp('/w/7/c/70')
+  await bodies()
+  lastStomp().connected()
+  act(() =>
+    lastStomp().message('post.changed', {
+      conversationId: 70,
+      changeSeq: 91,
+      post: post(90, { changeSeq: 91, body: null, deletedAt: '2026-12-27T02:00:00Z' }),
+      users: USERS,
+    }),
+  )
+  expect(await bodies()).toEqual([])
+
+  api.on('GET /api/conversations/70/posts', page([post(88), post(89)], { lastSeq: 91 }))
+  fireEvent.scroll(await log())
+
+  await waitFor(async () => expect(await bodies()).toEqual(['88番の投稿', '89番の投稿']))
+})
+
 test('同じ会話の別の投稿へ移ると_そこを開き直す', async () => {
   server()
     .on('GET /api/posts/300', one(post(30)))
