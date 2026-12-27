@@ -9,6 +9,7 @@ import com.okimoto.chat.post.service.PostService.ChangeList;
 import com.okimoto.chat.post.service.PostService.Changed;
 import com.okimoto.chat.post.service.PostService.Created;
 import com.okimoto.chat.post.service.PostService.PostList;
+import com.okimoto.chat.post.service.PostService.ReplyList;
 import com.okimoto.chat.profile.calc.UserSummary;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 投稿・編集・削除と、投稿の一覧（docs/api.md 2.4） */
+/** 投稿・返信・編集・削除と、投稿とスレッドの一覧（docs/api.md 2.4） */
 @RestController
 public class PostController {
 
@@ -46,6 +47,17 @@ public class PostController {
       @RequestParam(required = false) @Nullable Long around,
       Authentication authentication) {
     return posts.list(conversationId, userId(authentication), range(before, after, around));
+  }
+
+  /** スレッド。元の投稿と返信の一覧。取る場所の渡し方は、本体と同じ */
+  @GetMapping("/api/posts/{postId}/replies")
+  ReplyList replies(
+      @PathVariable long postId,
+      @RequestParam(required = false) @Nullable Long before,
+      @RequestParam(required = false) @Nullable Long after,
+      @RequestParam(required = false) @Nullable Long around,
+      Authentication authentication) {
+    return posts.replies(postId, userId(authentication), range(before, after, around));
   }
 
   /** 切れている間などに取りこぼした変更（docs/api.md 5章） */
@@ -78,9 +90,14 @@ public class PostController {
   ResponseEntity<PostResponse> create(
       @PathVariable long conversationId, @RequestBody NewPost body, Authentication authentication) {
     Created created =
-        posts.create(conversationId, userId(authentication), body.clientPostId(), body.body());
+        posts.create(
+            conversationId,
+            userId(authentication),
+            body.clientPostId(),
+            body.parentId(),
+            body.body());
     return ResponseEntity.status(created.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
-        .body(new PostResponse(created.post(), created.users()));
+        .body(new PostResponse(created.post(), created.root(), created.users()));
   }
 
   /** 自分の投稿の本文を変える */
@@ -97,18 +114,19 @@ public class PostController {
   }
 
   private static PostResponse response(Changed changed) {
-    return new PostResponse(changed.post(), changed.users());
+    return new PostResponse(changed.post(), changed.root(), changed.users());
   }
 
   private static long userId(Authentication authentication) {
     return Long.parseLong(authentication.getName());
   }
 
-  /** 投稿するときに送るもの */
-  record NewPost(@Nullable UUID clientPostId, @Nullable String body) {}
+  /** 投稿するときに送るもの。{@code parentId} は、返信なら元の投稿 */
+  record NewPost(@Nullable UUID clientPostId, @Nullable Long parentId, @Nullable String body) {}
 
   /** 編集するときに送るもの */
   record EditedPost(@Nullable String body) {}
 
-  record PostResponse(Post post, Map<Long, UserSummary> users) {}
+  /** {@code root} は、返信の数の変わった元の投稿。変わっていなければ null */
+  record PostResponse(Post post, @Nullable Post root, Map<Long, UserSummary> users) {}
 }

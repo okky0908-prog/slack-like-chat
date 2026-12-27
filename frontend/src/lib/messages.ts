@@ -92,6 +92,12 @@ export const NOT_MEMBER_MESSAGE = 'その人はもうメンバーではありま
 export const DM_PARTNER_LEFT_MESSAGE =
   '相手がこのワークスペースにいないため、メッセージを送れません'
 
+/** スレッドの元の投稿が消えている（AC-F33-4） */
+export const THREAD_CLOSED_MESSAGE = '元の投稿が削除されたため、返信できません'
+
+/** スレッドがない・見られない（404） */
+export const THREAD_GONE_MESSAGE = 'このスレッドはありません'
+
 /** 投稿の編集・削除の失敗の文言。403 は、オーナーが他人の投稿を消すときだけ起きる */
 export function postErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.code === 'NOT_FOUND') {

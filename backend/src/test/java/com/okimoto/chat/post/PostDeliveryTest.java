@@ -128,6 +128,48 @@ class PostDeliveryTest {
   }
 
   @Test
+  void AC_F33_1_返信と削除は_数の変わった元の投稿と一緒に_1つの知らせで別のサーバーに届く() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long general = workspace.get("generalChannelId").asLong();
+    TestWorkspaces.join(owner, workspace.get("id").asLong(), member);
+    long root = post(owner, general, "thread-root").get("post").get("id").asLong();
+    try (StompTestClient other = connect(member, servers.second())) {
+
+      JsonNode replied =
+          owner
+              .post(
+                  "/api/conversations/" + general + "/posts",
+                  Map.of(
+                      "clientPostId",
+                      UUID.randomUUID().toString(),
+                      "body",
+                      "thread-reply",
+                      "parentId",
+                      root))
+              .json();
+      other.awaitMessage("thread-reply");
+      JsonNode deleted =
+          owner.delete("/api/posts/" + replied.get("post").get("id").asLong()).json();
+      other.awaitMessage("\"changeSeq\":3");
+
+      List<JsonNode> events =
+          other.messages().stream()
+              .filter(m -> m.contains("post.changed"))
+              .map(m -> JSON.readTree(m).get("data"))
+              .toList();
+      assertThat(events).hasSize(2);
+      assertThat(events.get(0).get("post")).isEqualTo(replied.get("post"));
+      assertThat(events.get(0).get("root")).isEqualTo(replied.get("root"));
+      assertThat(events.get(0).get("root").get("replyCount").asInt()).isEqualTo(1);
+      assertThat(events.get(1).get("post")).isEqualTo(deleted.get("post"));
+      assertThat(events.get(1).get("root")).isEqualTo(deleted.get("root"));
+      assertThat(events.get(1).get("root").get("replyCount").asInt()).isZero();
+    }
+  }
+
+  @Test
   void AC_F31_1_DMの最初の投稿で_2人だけに会話が増えたことを知らせ_2件目では知らせない() throws Exception {
     TestBrowser owner = signedUp();
     TestBrowser alice = signedUp();

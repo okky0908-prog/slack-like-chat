@@ -11,6 +11,7 @@ import com.okimoto.chat.post.repository.PostRepository.Changes;
 import com.okimoto.chat.post.repository.PostRepository.Creation;
 import com.okimoto.chat.post.repository.PostRepository.Outcome;
 import com.okimoto.chat.post.repository.PostRepository.Page;
+import com.okimoto.chat.post.repository.PostRepository.ThreadPage;
 import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
 import com.okimoto.chat.realtime.redis.EventPublisher;
@@ -25,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** 投稿・編集・削除と、投稿の一覧（docs/api.md 2.4、docs/features.md F-30・F-32・F-39・F-41） */
+/** 投稿・編集・削除と、投稿とスレッドの一覧（docs/api.md 2.4、docs/features.md F-30・F-32・F-33・F-39・F-41） */
 @Service
 public class PostService {
 
@@ -49,18 +50,27 @@ public class PostService {
    * 投稿の結果
    *
    * @param isNew 今回作ったか。送り直しで、先にできた投稿を返すときは false
+   * @param root 返信なら、返信の数の変わった元の投稿
    * @param users 投稿に出てくる人（ID ごと）
    */
-  public record Created(boolean isNew, Post post, Map<Long, UserSummary> users) {}
+  public record Created(
+      boolean isNew, Post post, @Nullable Post root, Map<Long, UserSummary> users) {}
 
   /**
-   * 本体に投稿し、確定したあとに参加者へ知らせる。同じ {@code clientPostId} の投稿が先にできていれば、それを返して、もう一度は知らせない（AC-F30-4）
+   * 本体に投稿するか、スレッドに返信し、確定したあとに参加者へ知らせる。同じ {@code clientPostId}
+   * の投稿が先にできていれば、それを返して、もう一度は知らせない（AC-F30-4）
    *
-   * @throws ApiException 入力が決まりの外（400）。会話がない・見られない（404）。{@code clientPostId} を別の会話で使っている（409 {@code
-   *     CONFLICT}）。DM の相手がいない（409 {@code DM_PARTNER_LEFT}）
+   * @param parentId 返信なら、元の投稿
+   * @throws ApiException 入力が決まりの外（400）。会話や元の投稿がない・見られない（404）。{@code clientPostId} を別の場所で使っている（409
+   *     {@code CONFLICT}）。DM の相手がいない（409 {@code DM_PARTNER_LEFT}）。元の投稿が消えている（409 {@code
+   *     THREAD_ROOT_DELETED}）
    */
   public Created create(
-      long conversationId, long userId, @Nullable UUID clientPostId, @Nullable String body) {
+      long conversationId,
+      long userId,
+      @Nullable UUID clientPostId,
+      @Nullable Long parentId,
+      @Nullable String body) {
     List<FieldError> errors = new ArrayList<>(PostRules.bodyErrors(body));
     if (clientPostId == null) {
       errors.add(new FieldError("clientPostId", "REQUIRED"));
@@ -73,6 +83,7 @@ public class PostService {
             conversationId,
             userId,
             Objects.requireNonNull(clientPostId),
+            parentId,
             Objects.requireNonNull(body));
     if (result.outcome() == Outcome.NOT_FOUND) {
       throw notFound();
@@ -83,11 +94,14 @@ public class PostService {
     if (result.outcome() == Outcome.PARTNER_LEFT) {
       throw new ApiException(HttpStatus.CONFLICT, "DM_PARTNER_LEFT");
     }
+    if (result.outcome() == Outcome.ROOT_DELETED) {
+      throw new ApiException(HttpStatus.CONFLICT, "THREAD_ROOT_DELETED");
+    }
     Post post = Objects.requireNonNull(result.post());
-    Map<Long, UserSummary> users = users(List.of(post));
+    Map<Long, UserSummary> users = users(withRoot(post, result.root()));
     boolean isNew = result.outcome() == Outcome.CREATED;
     if (isNew) {
-      publish(post, users);
+      publish(post, result.root(), users);
     }
     if (result.startedDmIn() != null) {
       events.publishToConversation(
@@ -95,11 +109,11 @@ public class PostService {
           "conversation.added",
           Map.of("workspaceId", result.startedDmIn(), "conversationId", conversationId));
     }
-    return new Created(isNew, post, users);
+    return new Created(isNew, post, result.root(), users);
   }
 
-  /** 編集・削除のあとの投稿と、投稿に出てくる人 */
-  public record Changed(Post post, Map<Long, UserSummary> users) {}
+  /** 編集・削除のあとの投稿と、投稿に出てくる人。返信を消したときは、返信の数の変わった元の投稿（{@code root}）も */
+  public record Changed(Post post, @Nullable Post root, Map<Long, UserSummary> users) {}
 
   /**
    * 自分の投稿の本文を変え、確定したあとに参加者へ知らせる（F-32）。本文が同じなら、何も変えず、知らせもしない
@@ -131,26 +145,28 @@ public class PostService {
       throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
     }
     Post post = Objects.requireNonNull(result.post());
-    Map<Long, UserSummary> users = users(List.of(post));
+    Map<Long, UserSummary> users = users(withRoot(post, result.root()));
     if (result.outcome() == Outcome.CHANGED) {
-      publish(post, users);
+      publish(post, result.root(), users);
     }
-    return new Changed(post, users);
+    return new Changed(post, result.root(), users);
   }
 
-  private void publish(Post post, Map<Long, UserSummary> users) {
-    events.publishToConversation(
-        post.conversationId(),
-        "post.changed",
-        Map.of(
-            "conversationId",
-            post.conversationId(),
-            "changeSeq",
-            post.changeSeq(),
-            "post",
-            post,
-            "users",
-            users));
+  /** 返信と元の投稿は、同じ変更番号で変わるので、1つの知らせにまとめる。分けると、片方だけ届かなかったときに画面が抜けに気づけない */
+  private void publish(Post post, @Nullable Post root, Map<Long, UserSummary> users) {
+    Map<String, Object> data = new HashMap<>();
+    data.put("conversationId", post.conversationId());
+    data.put("changeSeq", post.changeSeq());
+    data.put("post", post);
+    data.put("users", users);
+    if (root != null) {
+      data.put("root", root);
+    }
+    events.publishToConversation(post.conversationId(), "post.changed", data);
+  }
+
+  private static List<Post> withRoot(Post post, @Nullable Post root) {
+    return root == null ? List.of(post) : List.of(post, root);
   }
 
   /** 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page} と同じ */
@@ -171,6 +187,35 @@ public class PostService {
         posts.page(conversationId, userId, range, PAGE_SIZE).orElseThrow(PostService::notFound);
     return new PostList(
         page.posts(), users(page.posts()), page.lastSeq(), page.hasBefore(), page.hasAfter());
+  }
+
+  /** スレッド。{@code root} は元の投稿、ほかは返信の一覧で {@link PostList} と同じ */
+  public record ReplyList(
+      Post root,
+      List<Post> posts,
+      Map<Long, UserSummary> users,
+      long lastSeq,
+      boolean hasBefore,
+      boolean hasAfter) {}
+
+  /**
+   * 元の投稿と、返信を50件まで
+   *
+   * @throws ApiException 元の投稿がない・見られない、返信の ID（404）
+   */
+  public ReplyList replies(long rootId, long userId, PostRange range) {
+    ThreadPage thread =
+        posts.thread(rootId, userId, range, PAGE_SIZE).orElseThrow(PostService::notFound);
+    Page page = thread.replies();
+    List<Post> shown = new ArrayList<>(page.posts());
+    shown.add(thread.root());
+    return new ReplyList(
+        thread.root(),
+        page.posts(),
+        users(shown),
+        page.lastSeq(),
+        page.hasBefore(),
+        page.hasAfter());
   }
 
   /** 差分。{@code tooMany}・{@code lastSeq} は {@link Changes} と同じ */

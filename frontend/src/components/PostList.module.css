@@ -31,6 +31,15 @@
   font-size: 13px;
 }
 
+/* スレッドの、元の投稿と返信の境 */
+.replyCount {
+  margin: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .intro {
   padding: var(--space-4);
 }

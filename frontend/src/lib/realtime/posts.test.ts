@@ -44,6 +44,7 @@ function shown(overrides: Partial<PostWindow> = {}): PostWindow {
     hasBefore: false,
     hasAfter: false,
     catchUp: null,
+    root: null,
     ...overrides,
   }
 }
@@ -322,4 +323,80 @@ test('差分が多すぎたら_最新の一覧に入れ替え_取っている間
   expect(seqs(result.window)).toEqual([5, 80, 81, 82])
   expect(result.window).toMatchObject({ appliedSeq: 82, hasBefore: true, catchUp: null })
   expect(result.fetchSince).toBeNull()
+})
+
+describe('スレッド（F-33）', () => {
+  /** 2番の投稿のスレッド。3番と5番が返信で、5番まで反映した画面 */
+  const ROOT = post(2, { changeSeq: 5, replyCount: 2 })
+  const reply = (seq: number, overrides: Partial<Post> = {}) =>
+    post(seq, { parentId: ROOT.id, ...overrides })
+  const thread = (overrides: Partial<PostWindow> = {}) =>
+    shown({ posts: [reply(3), reply(5)], root: ROOT, ...overrides })
+  /** 返信の知らせ。数の変わった元の投稿も一緒に届く */
+  const replied = (changed: Post, root: Partial<Post>): PostChanged => ({
+    ...change(changed),
+    root: { ...ROOT, changeSeq: changed.changeSeq, ...root },
+  })
+
+  test('AC-F33-1 AC-F33-2 返信の知らせで_本体は返信の数だけが変わり_返信は足さない', () => {
+    const { window, fetchSince } = receiveChange(shown(), replied(reply(6), { replyCount: 3 }))
+
+    expect(seqs(window)).toEqual([1, 2, 3, 4, 5])
+    expect(window.posts[1].replyCount).toBe(3)
+    expect(window.appliedSeq).toBe(6)
+    expect(fetchSince).toBeNull()
+  })
+
+  test('AC-F33-1 スレッドには_そのスレッドの返信だけを足し_元の投稿も直す', () => {
+    const added = receiveChange(thread(), replied(reply(6), { replyCount: 3 })).window
+    expect(seqs(added)).toEqual([3, 5, 6])
+    expect(added.root?.replyCount).toBe(3)
+
+    const others = [post(7), post(8, { parentId: 10 })]
+    const after = others.reduce((w, p) => receiveChange(w, change(p)).window, added)
+    expect(seqs(after)).toEqual([3, 5, 6])
+    expect(after.appliedSeq).toBe(8)
+  })
+
+  test('AC-F33-3 返信が消えると_スレッドから除き_最後の返信が消えると_消えた元の投稿も本体から除く', () => {
+    const gone = { body: null, deletedAt: '2026-12-27T01:00:00Z' }
+    const inThread = receiveChange(
+      thread(),
+      replied(reply(5, { changeSeq: 6, ...gone }), { replyCount: 1 }),
+    ).window
+    expect(seqs(inThread)).toEqual([3])
+    expect(inThread.root?.replyCount).toBe(1)
+
+    const inMain = receiveChange(
+      shown({ posts: [1, 2, 4].map((seq) => post(seq)) }),
+      replied(reply(5, { changeSeq: 6, ...gone }), { replyCount: 0, ...gone }),
+    ).window
+    expect(seqs(inMain)).toEqual([1, 4])
+  })
+
+  test('スレッドを開いている間に元の投稿が消えても_元の投稿は消えた形で残す', () => {
+    const deleted = post(2, { changeSeq: 6, body: null, deletedAt: '2026-12-27T01:00:00Z' })
+    const { window } = receiveChange(thread({ posts: [] }), change(deleted))
+
+    expect(window.root).toEqual(deleted)
+  })
+
+  test('古い知らせでは_元の投稿を戻さない', () => {
+    const { window } = receiveChange(thread(), change(post(2, { changeSeq: 4, replyCount: 1 })))
+    expect(window.root).toEqual(ROOT)
+  })
+
+  test('AC-F40-1 差分の間に届いた返信の_元の投稿の数も重ねる', () => {
+    const waiting = receiveChange(thread(), replied(reply(7), { replyCount: 4 })).window
+    expect(waiting.catchUp).toHaveLength(1)
+
+    const { window } = finishCatchUp(waiting, {
+      posts: [reply(6), { ...ROOT, changeSeq: 6, replyCount: 3 }],
+      users: {},
+      lastSeq: 6,
+    })
+    expect(seqs(window)).toEqual([3, 5, 6, 7])
+    expect(window.root?.replyCount).toBe(4)
+    expect(window.appliedSeq).toBe(7)
+  })
 })

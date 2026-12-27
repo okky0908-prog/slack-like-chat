@@ -257,21 +257,6 @@ class PostChangeApiTest {
   }
 
   @Test
-  void AC_F32_3_返信のある投稿を消すと_本文のない形で一覧に残る() {
-    // 返信の API は段階3 で作る。ここでは返信の数を直接変える
-    Team team = team();
-    long post = posted(team.member(), team.general(), "元の投稿");
-    db.execute("UPDATE posts SET reply_count = 1 WHERE id = ?", post);
-
-    assertThat(delete(team.member(), post).status()).isEqualTo(200);
-
-    JsonNode posts = list(team.owner(), team.general()).get("posts");
-    assertThat(posts.size()).isEqualTo(1);
-    assertThat(posts.get(0).get("body").isNull()).isTrue();
-    assertThat(posts.toString()).doesNotContain("元の投稿");
-  }
-
-  @Test
   void AC_F32_4_AC_F41_2_他人の投稿は_メンバーは編集も削除もできず_オーナーも編集はできない() {
     Team team = team();
     long byOwner = posted(team.owner(), team.general(), "オーナーの投稿");

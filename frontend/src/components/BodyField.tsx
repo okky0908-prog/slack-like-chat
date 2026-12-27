@@ -1,17 +1,10 @@
-import { useLayoutEffect, type KeyboardEvent, type RefObject } from 'react'
+import { useLayoutEffect, type RefObject } from 'react'
+import { isConverting } from '../lib/keyboard'
 import { BODY_MAX, bodyLength } from '../lib/postBody'
 import styles from './BodyField.module.css'
 
 /** 残りがこの文字数を切ったら、数を出す（docs/screens.md 3.3） */
 const SHOW_REST_BELOW = 200
-
-/**
- * 日本語の変換のためのキーか（AC-F30-3）。Safari は、変換が終わった知らせのあとに Enter を送ってくるので、
- * isComposing では見分けられない。そのときの keyCode は 229 になる
- */
-function isConverting(event: KeyboardEvent) {
-  return event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
-}
 
 /** 投稿の本文を書く欄。投稿と編集で使う。Enter で決め、Shift + Enter で改行する */
 export function BodyField({
@@ -52,7 +45,11 @@ export function BodyField({
           event.preventDefault()
           onEnter()
         } else if (event.key === 'Escape') {
-          onEscape?.()
+          if (onEscape) {
+            // 外側（スレッド）まで一緒に閉じない
+            event.stopPropagation()
+            onEscape()
+          }
         }
       }}
     />

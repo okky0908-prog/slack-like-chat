@@ -1,6 +1,7 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { signUp } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
+import { call, team, watchReady } from './support/team.ts'
 
 // 人・ワークスペース・チャンネルの変化が、ほかの人の画面に再読み込みなしで出る（docs/api.md 4.3、docs/screens.md 3.5）。
 // 操作する側の画面は、それぞれの画面の E2E で確かめているので、ここでは API で操作する
@@ -12,59 +13,6 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { level:
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'サイドバー' })
 const input = (page: Page) => page.getByRole('textbox', { name: 'メッセージを入力' })
 const bodies = (page: Page) => page.getByRole('log', { name: '投稿' }).getByTestId('post-body')
-
-/** 開いている画面のログインで、API を呼ぶ */
-async function call(page: Page, method: string, path: string, body?: unknown) {
-  return page.evaluate(
-    async ([m, p, b]) => {
-      const token = /XSRF-TOKEN=([^;]+)/.exec(document.cookie)![1]
-      const response = await fetch(p, {
-        method: m,
-        headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': token },
-        body: b,
-      })
-      if (!response.ok) {
-        throw new Error(`${m} ${p}: ${response.status}`)
-      }
-      return response.status === 204 ? null : response.json()
-    },
-    [method, path, body === undefined ? undefined : JSON.stringify(body)] as const,
-  )
-}
-
-/** ready が届くのを待つ関数を返す。開く前に呼ぶ */
-function watchReady(page: Page) {
-  let ready = false
-  page.on('websocket', (socket) =>
-    socket.on('framereceived', ({ payload }) => {
-      ready ||= String(payload).includes('"type":"ready"')
-    }),
-  )
-  return () => expect.poll(() => ready, { timeout: 15_000 }).toBe(true)
-}
-
-/** オーナーとメンバー。どちらも #general を開いていて、つながっている */
-async function team(page: Page, browser: Browser, name: string) {
-  const ownerReady = watchReady(page)
-  await signUp(page)
-  const workspace = await call(page, 'POST', '/api/workspaces', { name })
-  const path = `/api/workspaces/${workspace.id}`
-  const { token } = await call(page, 'POST', `${path}/invite`)
-  await page.goto(`/w/${workspace.id}`)
-  await expect(heading(page, '# general')).toBeVisible()
-  await ownerReady()
-
-  const context = await browser.newContext()
-  const guest = await context.newPage()
-  const guestReady = watchReady(guest)
-  const guestName = await signUp(guest)
-  await guest.goto(`/invite/${token}`)
-  await guest.getByRole('button', { name: '参加する' }).click()
-  await expect(heading(guest, '# general')).toBeVisible()
-  await guestReady()
-  const guestId = (await call(guest, 'GET', '/api/me')).id as number
-  return { id: workspace.id as number, path, token, guest, guestId, guestName, context }
-}
 
 test('UC-13 AC-F12-1 AC-F15-2 AC-F15-3 AC-F15-4 参加した人はメンバー一覧にすぐ出て_キックすると1秒以内に画面が切り替わって理由が出て_前のリンクでは戻れない', async ({
   page,

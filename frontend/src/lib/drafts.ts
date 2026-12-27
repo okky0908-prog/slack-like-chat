@@ -11,11 +11,14 @@ export interface DraftPlace {
   workspaceId: number
   kind: 'c' | 'd'
   conversationId: number
+  /** スレッドなら、元の投稿の ID */
+  rootId?: number
 }
 
 const keyOf = (p: DraftPlace) =>
-  `${PREFIX}${p.userId}:${p.workspaceId}:${p.kind}:${p.conversationId}`
+  `${PREFIX}${p.userId}:${p.workspaceId}:${p.kind}:${p.conversationId}${p.rootId ? `:${p.rootId}` : ''}`
 
+/** 消すかどうかを決めるのに要るところだけを読む。スレッドのものは、その会話のものとして扱う */
 function placeOf(key: string): DraftPlace {
   const [userId, workspaceId, kind, conversationId] = key.slice(PREFIX.length).split(':')
   return {

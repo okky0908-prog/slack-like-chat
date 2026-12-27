@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Me, Post, Users } from '../lib/api/client'
+import type { Me, Post, PostResult } from '../lib/api/client'
 import { formatDay } from '../lib/datetime'
 import type { UnsentPost } from '../lib/outbox'
 import type { PostWindow } from '../lib/realtime/posts'
@@ -14,8 +14,8 @@ const NEAR_BOTTOM = 40
 const NEAR_TOP = 200
 
 interface Props {
-  /** 最初の投稿の上に出す、始まりの文 */
-  intro: string
+  /** 最初の投稿の上に出す、始まりの文。スレッドでは、代わりに元の投稿と返信の数を出す */
+  intro?: string
   me: Me
   window: PostWindow
   unsent: UnsentPost[]
@@ -28,15 +28,17 @@ interface Props {
   onCancel: (clientPostId: string) => void
   /** オーナーか。他人の投稿も消せる（F-41） */
   isOwner: boolean
-  onEdited: (result: { post: Post; users: Users }) => void
+  onEdited: (result: PostResult) => void
   /** 編集をやめたとき、投稿がもう一覧になかった */
   onEditorGone: () => void
   onDelete: (post: Post) => void
   onOpenPerson: (person: Person) => void
+  /** スレッドを開く。スレッドの中では渡さない（返信への返信はない） */
+  onOpenThread?: (rootId: number) => void
 }
 
 /**
- * 投稿の一覧（docs/screens.md 3.2・S-20）。
+ * 投稿の一覧（docs/screens.md 3.2・S-20）。本体と、スレッドの返信で使う。
  * 下まで見ているときは、届いた投稿に付いていく。上を見ているときは、上に続きを足しても下に届いても、見ている位置を変えない
  */
 export function PostList({
@@ -55,15 +57,18 @@ export function PostList({
   onEditorGone,
   onDelete,
   onOpenPerson,
+  onOpenThread,
 }: Props) {
-  const { posts, users, hasBefore } = window
+  const { root, posts, users, hasBefore } = window
   /** 編集を始めたときの投稿。途中で消えても、書いたものを失わないように、元の場所に欄を残す（AC-F32-5） */
   const [editing, setEditing] = useState<Post[]>([])
   const isListed = (id: number) => posts.some((p) => p.id === id)
-  const shown = [...posts, ...editing.filter((p) => !isListed(p.id))].sort((a, b) => a.seq - b.seq)
+  const shown = [...posts, ...editing.filter((p) => !isListed(p.id) && p.id !== root?.id)].sort(
+    (a, b) => a.seq - b.seq,
+  )
   const closeEditor = (id: number) => {
     setEditing((current) => current.filter((p) => p.id !== id))
-    if (!isListed(id)) {
+    if (!isListed(id) && id !== root?.id) {
       onEditorGone()
     }
   }
@@ -82,7 +87,8 @@ export function PostList({
   const rememberAnchor = () => {
     const { scrollTop } = list.current!
     seenTop.current = scrollTop
-    const articles = [...list.current!.querySelectorAll<HTMLElement>('[data-post-id]')]
+    // スレッドの元の投稿は、続きがその下に足されるので、目印にしない（一覧の直下にない）
+    const articles = [...list.current!.querySelectorAll<HTMLElement>(':scope > [data-post-id]')]
     const first = articles.find((e) => e.offsetTop + e.offsetHeight > scrollTop)
     anchor.current =
       first === undefined ? null : { id: Number(first.dataset.postId), top: first.offsetTop }
@@ -179,6 +185,40 @@ export function PostList({
       </div>
     )
 
+  const item = (post: Post) => {
+    const started = editing.find((p) => p.id === post.id)
+    const isMine = post.authorId === me.id
+    const exists = post.deletedAt === null
+    return (
+      <PostItem
+        postId={post.id}
+        author={users[post.authorId]}
+        onOpenAuthor={() => onOpenPerson({ id: post.authorId, ...users[post.authorId] })}
+        createdAt={post.createdAt}
+        body={exists ? post.body : null}
+        edited={exists && post.editedAt !== null}
+        editor={
+          started && (
+            <PostEditor
+              postId={post.id}
+              body={started.body ?? ''}
+              onSaved={onEdited}
+              onClose={() => closeEditor(post.id)}
+            />
+          )
+        }
+        replies={
+          onOpenThread && post.replyCount > 0
+            ? { count: post.replyCount, lastAt: post.lastReplyAt }
+            : undefined
+        }
+        onReply={onOpenThread && (() => onOpenThread(post.id))}
+        onEdit={exists && isMine ? () => setEditing((now) => [...now, post]) : undefined}
+        onDelete={exists && (isMine || isOwner) ? () => onDelete(post) : undefined}
+      />
+    )
+  }
+
   return (
     <div className={styles.frame}>
       {/*
@@ -188,13 +228,21 @@ export function PostList({
       <div
         ref={list}
         role="log"
-        aria-label="投稿"
+        aria-label={root === null ? '投稿' : '返信'}
         aria-live={loadingBefore ? 'off' : 'polite'}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
         className={styles.list}
         onScroll={onScroll}
       >
+        {root !== null && (
+          <div>
+            {item(root)}
+            <p className={styles.replyCount}>
+              {root.replyCount > 0 ? `返信 ${root.replyCount}件` : 'まだ返信がありません'}
+            </p>
+          </div>
+        )}
         {hasBefore ? (
           <div className={styles.more}>
             {beforeFailed ? (
@@ -209,55 +257,33 @@ export function PostList({
             )}
           </div>
         ) : (
-          <div className={styles.intro}>
-            <p className={styles.introTitle}>{intro}</p>
-            {posts.length === 0 && unsent.length === 0 && (
-              <p className={styles.muted}>まだ投稿がありません。最初のメッセージを送りましょう</p>
-            )}
-          </div>
-        )}
-        {shown.map((post, i) => {
-          const started = editing.find((p) => p.id === post.id)
-          const isMine = post.authorId === me.id
-          const exists = post.deletedAt === null
-          return (
-            <Fragment key={post.id}>
-              {dayLine(i)}
-              <PostItem
-                postId={post.id}
-                author={users[post.authorId]}
-                onOpenAuthor={() => onOpenPerson({ id: post.authorId, ...users[post.authorId] })}
-                createdAt={post.createdAt}
-                body={exists ? post.body : null}
-                edited={exists && post.editedAt !== null}
-                editor={
-                  started && (
-                    <PostEditor
-                      postId={post.id}
-                      body={started.body ?? ''}
-                      onSaved={onEdited}
-                      onClose={() => closeEditor(post.id)}
-                    />
-                  )
-                }
-                onEdit={exists && isMine ? () => setEditing((now) => [...now, post]) : undefined}
-                onDelete={exists && (isMine || isOwner) ? () => onDelete(post) : undefined}
-              />
-            </Fragment>
+          root === null && (
+            <div className={styles.intro}>
+              <p className={styles.introTitle}>{intro}</p>
+              {posts.length === 0 && unsent.length === 0 && (
+                <p className={styles.muted}>まだ投稿がありません。最初のメッセージを送りましょう</p>
+              )}
+            </div>
           )
-        })}
-        {unsent.map((item, i) => (
-          <Fragment key={item.clientPostId}>
+        )}
+        {shown.map((post, i) => (
+          <Fragment key={post.id}>
+            {dayLine(i)}
+            {item(post)}
+          </Fragment>
+        ))}
+        {unsent.map((sent, i) => (
+          <Fragment key={sent.clientPostId}>
             {dayLine(shown.length + i)}
             <PostItem
               author={me}
-              createdAt={item.submittedAt}
-              body={item.body}
-              sending={!item.failed}
+              createdAt={sent.submittedAt}
+              body={sent.body}
+              sending={!sent.failed}
               failed={
-                item.failed && {
-                  onResend: () => onResend(item.clientPostId),
-                  onCancel: () => onCancel(item.clientPostId),
+                sent.failed && {
+                  onResend: () => onResend(sent.clientPostId),
+                  onCancel: () => onCancel(sent.clientPostId),
                 }
               }
             />
@@ -266,7 +292,7 @@ export function PostList({
       </div>
       {hasNew && (
         <button type="button" className={styles.newPosts} onClick={toBottom}>
-          <span aria-hidden="true">↓ </span>新しい投稿
+          <span aria-hidden="true">↓ </span>新しい{root === null ? '投稿' : '返信'}
         </button>
       )}
     </div>

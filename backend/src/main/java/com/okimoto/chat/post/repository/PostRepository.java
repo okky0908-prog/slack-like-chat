@@ -4,13 +4,16 @@ import static com.okimoto.chat.jooq.Tables.CONVERSATIONS;
 import static com.okimoto.chat.jooq.Tables.CONVERSATION_MEMBERS;
 import static com.okimoto.chat.jooq.Tables.POSTS;
 import static com.okimoto.chat.jooq.Tables.USERS;
+import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.greatest;
-import static org.jooq.impl.DSL.noCondition;
+import static org.jooq.impl.DSL.max;
+import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
 
 import com.okimoto.chat.common.repository.VisibleConversations;
+import com.okimoto.chat.jooq.tables.Posts;
 import com.okimoto.chat.jooq.tables.records.PostsRecord;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
@@ -40,6 +43,11 @@ public class PostRepository {
   private static final Condition LISTED =
       POSTS.PARENT_ID.isNull().and(POSTS.DELETED_AT.isNull().or(POSTS.REPLY_COUNT.gt(0)));
 
+  /** スレッドに出す返信：消えていないもの */
+  private static Condition repliesOf(long rootId) {
+    return POSTS.PARENT_ID.eq(rootId).and(POSTS.DELETED_AT.isNull());
+  }
+
   /** 今の時刻。{@code now()} はトランザクションの始まりの時刻で、ロックを待つと古くなる */
   private static final Field<OffsetDateTime> NOW = field("clock_timestamp()", OffsetDateTime.class);
 
@@ -65,22 +73,34 @@ public class PostRepository {
     /** 同じ {@code clientPostId} を、別の会話の投稿で使っている */
     CONFLICT,
     /** DM の相手が、ワークスペースにいない（AC-F31-4） */
-    PARTNER_LEFT
+    PARTNER_LEFT,
+    /** 返信する元の投稿が消えている（AC-F33-4） */
+    ROOT_DELETED
   }
 
   /**
    * 投稿の結果。{@code CREATED}・{@code EXISTING} のときだけ {@code post} がある
    *
+   * @param root 返信なら、返信の数の変わった元の投稿
    * @param startedDmIn DM の最初の投稿なら、そのワークスペース。2人の一覧に、この DM が増える
    */
-  public record Creation(Outcome outcome, @Nullable Post post, @Nullable Long startedDmIn) {
+  public record Creation(
+      Outcome outcome, @Nullable Post post, @Nullable Post root, @Nullable Long startedDmIn) {
     public Creation(Outcome outcome, @Nullable Post post) {
-      this(outcome, post, null);
+      this(outcome, post, null, null);
     }
   }
 
-  /** 編集・削除の結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある */
-  public record Change(Outcome outcome, @Nullable Post post) {}
+  /**
+   * 編集・削除の結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある
+   *
+   * @param root 返信を消したときの、返信の数の変わった元の投稿
+   */
+  public record Change(Outcome outcome, @Nullable Post post, @Nullable Post root) {
+    public Change(Outcome outcome, @Nullable Post post) {
+      this(outcome, post, null);
+    }
+  }
 
   /** 自分の投稿の本文を変える（AC-F32-1）。{@code body} は決まりの内のもの。返ったときには確定している */
   public Change edit(long postId, long userId, String body) {
@@ -169,11 +189,42 @@ public class PostRepository {
         if (changed == null) {
           throw new Cancelled(Outcome.UNCHANGED);
         }
-        return new Change(Outcome.CHANGED, toPost(changed));
+        boolean isDeletedReply = changed.getParentId() != null && changed.getDeletedAt() != null;
+        return new Change(
+            Outcome.CHANGED,
+            toPost(changed),
+            isDeletedReply ? recountReplies(tx, changed.getParentId(), changeSeq) : null);
       });
     } catch (Cancelled e) {
       return e.outcome == Outcome.UNCHANGED ? unchanged(postId) : new Change(e.outcome, null);
     }
+  }
+
+  /**
+   * 元の投稿の、返信の数を1つ増やす。変更番号は、返信と同じにする（docs/database.md 5章の3）。
+   * 返信の数に比例して遅くならないように、数え直さない。会話の行をロックしたあとに呼ぶので、同時の返信・削除と混ざらない
+   */
+  private static Post countReply(DSLContext tx, long rootId, PostsRecord reply) {
+    return tx.update(POSTS)
+        .set(POSTS.REPLY_COUNT, POSTS.REPLY_COUNT.plus(1))
+        .set(POSTS.LAST_REPLY_AT, reply.getCreatedAt())
+        .set(POSTS.CHANGE_SEQ, reply.getSeq())
+        .where(POSTS.ID.eq(rootId))
+        .returning()
+        .fetchSingle(PostRepository::toPost);
+  }
+
+  /** 返信を消したあと。最後の返信が消えたかもしれないので、数え直す。ほかは {@link #countReply} と同じ */
+  private static Post recountReplies(DSLContext tx, long rootId, long changeSeq) {
+    Posts reply = POSTS.as("reply");
+    Condition isLeft = reply.PARENT_ID.eq(rootId).and(reply.DELETED_AT.isNull());
+    return tx.update(POSTS)
+        .set(POSTS.REPLY_COUNT, field(select(count()).from(reply).where(isLeft)))
+        .set(POSTS.LAST_REPLY_AT, field(select(max(reply.CREATED_AT)).from(reply).where(isLeft)))
+        .set(POSTS.CHANGE_SEQ, changeSeq)
+        .where(POSTS.ID.eq(rootId))
+        .returning()
+        .fetchSingle(PostRepository::toPost);
   }
 
   /** 行が変わらなかった理由を分ける：本文が同じか、ロックを待つ間に消えたか */
@@ -196,12 +247,15 @@ public class PostRepository {
   }
 
   /**
-   * 本体に投稿する（AC-F30-1）。{@code body} は決まりの内のもの。返ったときには確定している
+   * 本体に投稿するか、スレッドに返信する（AC-F30-1・AC-F33-1）。{@code body} は決まりの内のもの。返ったときには確定している
    *
    * <p>会話の行の {@code last_seq}
    * を進めてロックし、同じ会話の投稿を1つずつ並べる（AC-F30-5）。作れなかったときは番号ごと取り消す（番号が飛ぶと、画面が抜けと見て差分を取りに来るため）
+   *
+   * @param parentId 返信なら、元の投稿。同じ会話の、本体の投稿でなければ {@code NOT_FOUND}
    */
-  public Creation create(long conversationId, long authorId, UUID clientPostId, String body) {
+  public Creation create(
+      long conversationId, long authorId, UUID clientPostId, @Nullable Long parentId, String body) {
     try {
       return db.transactionResult(configuration -> {
         DSLContext tx = configuration.dsl();
@@ -215,7 +269,12 @@ public class PostRepository {
         var conversation =
             tx.update(CONVERSATIONS)
                 .set(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.LAST_SEQ.plus(1))
-                .set(CONVERSATIONS.LAST_POST_AT, greatest(CONVERSATIONS.LAST_POST_AT, NOW))
+                // 返信では、最後の投稿の日時を変えない
+                .set(
+                    CONVERSATIONS.LAST_POST_AT,
+                    parentId == null
+                        ? greatest(CONVERSATIONS.LAST_POST_AT, NOW)
+                        : CONVERSATIONS.LAST_POST_AT)
                 .where(CONVERSATIONS.ID.eq(conversationId))
                 .returning(CONVERSATIONS.LAST_SEQ, CONVERSATIONS.KIND, CONVERSATIONS.WORKSPACE_ID)
                 .fetchOne();
@@ -225,16 +284,22 @@ public class PostRepository {
         }
         long seq = conversation.getLastSeq();
         boolean isDm = conversation.getKind().equals("dm");
+        // 削除も会話の行をロックするので、ここで読んだあとに元の投稿が消えることはない
+        PostsRecord root = parentId == null ? null : root(tx, conversationId, parentId);
+        if (parentId != null && root == null) {
+          throw new Cancelled(Outcome.NOT_FOUND);
+        }
         PostsRecord inserted =
             tx.insertInto(
                     POSTS,
                     POSTS.CONVERSATION_ID,
+                    POSTS.PARENT_ID,
                     POSTS.AUTHOR_ID,
                     POSTS.CLIENT_POST_ID,
                     POSTS.BODY,
                     POSTS.SEQ,
                     POSTS.CHANGE_SEQ)
-                .values(conversationId, authorId, clientPostId, body, seq, seq)
+                .values(conversationId, parentId, authorId, clientPostId, body, seq, seq)
                 .onConflict(POSTS.AUTHOR_ID, POSTS.CLIENT_POST_ID)
                 .doNothing()
                 .returning()
@@ -242,7 +307,10 @@ public class PostRepository {
         if (inserted == null) {
           throw new Cancelled(Outcome.EXISTING);
         }
-        // 先にできていた投稿の送り直しは、相手がいなくなったあとでも返せるように、作れると分かってから確かめる
+        // 先にできていた投稿の送り直しは、元の投稿が消えたり相手がいなくなったりしたあとでも返せるように、作れると分かってから確かめる
+        if (root != null && root.getDeletedAt() != null) {
+          throw new Cancelled(Outcome.ROOT_DELETED);
+        }
         if (isDm && !partnerIsMember(tx, conversationId, authorId)) {
           throw new Cancelled(Outcome.PARTNER_LEFT);
         }
@@ -250,13 +318,22 @@ public class PostRepository {
         return new Creation(
             Outcome.CREATED,
             toPost(inserted),
+            parentId == null ? null : countReply(tx, parentId, inserted),
             isDm && seq == 1 ? conversation.getWorkspaceId() : null);
       });
     } catch (Cancelled e) {
       return e.outcome == Outcome.EXISTING
-          ? existing(conversationId, authorId, clientPostId)
+          ? existing(conversationId, authorId, clientPostId, parentId)
           : new Creation(e.outcome, null);
     }
+  }
+
+  /** この会話の、本体の投稿。消えたものも返す。なければ null */
+  private static @Nullable PostsRecord root(DSLContext db, long conversationId, long postId) {
+    return db.selectFrom(POSTS)
+        .where(POSTS.ID.eq(postId).and(POSTS.PARENT_ID.isNull()))
+        .and(POSTS.CONVERSATION_ID.eq(conversationId))
+        .fetchOne();
   }
 
   private static boolean partnerIsMember(DSLContext tx, long conversationId, long authorId) {
@@ -270,7 +347,8 @@ public class PostRepository {
                     CONVERSATION_MEMBERS.CONVERSATION_ID, CONVERSATION_MEMBERS.USER_ID)));
   }
 
-  private Creation existing(long conversationId, long authorId, UUID clientPostId) {
+  private Creation existing(
+      long conversationId, long authorId, UUID clientPostId, @Nullable Long parentId) {
     PostsRecord found =
         db.selectFrom(POSTS)
             .where(POSTS.AUTHOR_ID.eq(authorId))
@@ -280,13 +358,16 @@ public class PostRepository {
     if (found == null) {
       return new Creation(Outcome.NOT_FOUND, null);
     }
-    return found.getConversationId() == conversationId
-        ? new Creation(Outcome.EXISTING, toPost(found))
-        : new Creation(Outcome.CONFLICT, null);
+    if (found.getConversationId() != conversationId
+        || !Objects.equals(found.getParentId(), parentId)) {
+      return new Creation(Outcome.CONFLICT, null);
+    }
+    PostsRecord root = parentId == null ? null : root(db, conversationId, parentId);
+    return new Creation(Outcome.EXISTING, toPost(found), root == null ? null : toPost(root), null);
   }
 
   /**
-   * 本体の一覧
+   * 本体か、スレッドの返信の一覧
    *
    * @param posts 古い順
    * @param lastSeq 会話の変更番号。画面は、ここまで反映したとみなす（docs/api.md 5章）
@@ -306,26 +387,59 @@ public class PostRepository {
     if (lastSeq == null) {
       return Optional.empty();
     }
+    Condition listed = POSTS.CONVERSATION_ID.eq(conversationId).and(LISTED);
+    return Optional.of(page(listed, lastSeq, range, size));
+  }
+
+  /** スレッド。{@code root} は元の投稿（消えていて、返信だけが残っていることもある） */
+  public record ThreadPage(Post root, Page replies) {}
+
+  /**
+   * {@code viewerId} が元の投稿を見られるなら、返信を {@code size} 件まで（F-33・F-39）。返信の ID では開けない
+   *
+   * <p>{@code lastSeq} と元の投稿は、返信より先に読む。理由は {@link #page(long, long, PostRange, int)} と同じ
+   */
+  public Optional<ThreadPage> thread(long rootId, long viewerId, PostRange range, int size) {
+    var found =
+        db.select(POSTS, CONVERSATIONS.LAST_SEQ)
+            .from(POSTS)
+            .join(CONVERSATIONS)
+            .on(CONVERSATIONS.ID.eq(POSTS.CONVERSATION_ID))
+            .where(POSTS.ID.eq(rootId).and(LISTED))
+            .and(VisibleConversations.visible(CONVERSATIONS.ID, val(viewerId)))
+            .fetchOne();
+    if (found == null) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new ThreadPage(
+            toPost(found.value1()), page(repliesOf(rootId), found.value2(), range, size)));
+  }
+
+  /**
+   * @param listed 一覧に出すもの
+   */
+  private Page page(Condition listed, long lastSeq, PostRange range, int size) {
     long seq = range.seq();
     if (range.from() == From.AFTER) {
-      Slice newer = newer(conversationId, seq, size);
-      boolean hasBefore = exists(conversationId, POSTS.SEQ.le(seq));
-      return Optional.of(new Page(newer.posts(), lastSeq, hasBefore, newer.more()));
+      Slice newer = newer(listed, seq, size);
+      boolean hasBefore = db.fetchExists(POSTS, listed, POSTS.SEQ.le(seq));
+      return new Page(newer.posts(), lastSeq, hasBefore, newer.more());
     }
     if (range.from() == From.BEFORE) {
-      Slice older = older(conversationId, POSTS.SEQ.lt(seq), size);
-      boolean hasAfter = exists(conversationId, POSTS.SEQ.ge(seq));
-      return Optional.of(new Page(older.posts(), lastSeq, older.more(), hasAfter));
+      Slice older = older(listed.and(POSTS.SEQ.lt(seq)), size);
+      boolean hasAfter = db.fetchExists(POSTS, listed, POSTS.SEQ.ge(seq));
+      return new Page(older.posts(), lastSeq, older.more(), hasAfter);
     }
     if (range.from() == From.AROUND) {
-      Slice older = older(conversationId, POSTS.SEQ.le(seq), size / 2);
-      Slice newer = newer(conversationId, seq, size - size / 2);
+      Slice older = older(listed.and(POSTS.SEQ.le(seq)), size / 2);
+      Slice newer = newer(listed, seq, size - size / 2);
       List<Post> posts = new ArrayList<>(older.posts());
       posts.addAll(newer.posts());
-      return Optional.of(new Page(posts, lastSeq, older.more(), newer.more()));
+      return new Page(posts, lastSeq, older.more(), newer.more());
     }
-    Slice latest = older(conversationId, noCondition(), size);
-    return Optional.of(new Page(latest.posts(), lastSeq, latest.more(), false));
+    Slice latest = older(listed, size);
+    return new Page(latest.posts(), lastSeq, latest.more(), false);
   }
 
   /**
@@ -368,31 +482,25 @@ public class PostRepository {
   private record Slice(List<Post> posts, boolean more) {}
 
   /** 条件に合うもののうち、新しいほうから {@code size} 件 */
-  private Slice older(long conversationId, Condition scope, int size) {
-    Slice newestFirst = slice(conversationId, scope, POSTS.SEQ.desc(), size);
+  private Slice older(Condition scope, int size) {
+    Slice newestFirst = slice(scope, POSTS.SEQ.desc(), size);
     return new Slice(newestFirst.posts().reversed(), newestFirst.more());
   }
 
   /** この番号より後の、古いほうから {@code size} 件 */
-  private Slice newer(long conversationId, long seq, int size) {
-    return slice(conversationId, POSTS.SEQ.gt(seq), POSTS.SEQ.asc(), size);
+  private Slice newer(Condition listed, long seq, int size) {
+    return slice(listed.and(POSTS.SEQ.gt(seq)), POSTS.SEQ.asc(), size);
   }
 
   /** 1件多く読み、その先があるかを知る */
-  private Slice slice(long conversationId, Condition scope, SortField<Long> order, int size) {
+  private Slice slice(Condition scope, SortField<Long> order, int size) {
     List<Post> rows =
         db.selectFrom(POSTS)
-            .where(POSTS.CONVERSATION_ID.eq(conversationId))
-            .and(LISTED)
-            .and(scope)
+            .where(scope)
             .orderBy(order)
             .limit(size + 1)
             .fetch(PostRepository::toPost);
     return rows.size() > size ? new Slice(rows.subList(0, size), true) : new Slice(rows, false);
-  }
-
-  private boolean exists(long conversationId, Condition scope) {
-    return db.fetchExists(POSTS, POSTS.CONVERSATION_ID.eq(conversationId), LISTED, scope);
   }
 
   private static boolean visible(DSLContext tx, long conversationId, long userId) {
