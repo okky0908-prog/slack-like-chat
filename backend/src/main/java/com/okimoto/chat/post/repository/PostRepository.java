@@ -532,6 +532,15 @@ public class PostRepository {
     return Optional.of(page(listed, lastSeq, range, size));
   }
 
+  /** {@code viewerId} が見られる、消えていない投稿の1件 */
+  public Optional<Post> find(long postId, long viewerId) {
+    return db.selectFrom(POSTS)
+        .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+        .and(VisibleConversations.visible(POSTS.CONVERSATION_ID, val(viewerId)))
+        .fetchOptional()
+        .map(row -> toPost(db, row));
+  }
+
   /** スレッド。{@code root} は元の投稿（消えていて、返信だけが残っていることもある） */
   public record ThreadPage(Post root, Page replies) {}
 
@@ -651,7 +660,7 @@ public class PostRepository {
   }
 
   /** メンション・添付・リアクションは、投稿の数によらず1回ずつの問い合わせで読む */
-  private static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
+  static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
     List<Long> ids = rows.stream().map(PostsRecord::getId).toList();
     Map<Long, List<Attachment>> attachments = AttachmentRepository.ofPosts(db, ids);
     Map<Long, List<Mention>> mentions =
