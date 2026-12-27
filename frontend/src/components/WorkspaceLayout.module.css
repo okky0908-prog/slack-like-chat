@@ -222,3 +222,31 @@
   padding: var(--space-1) var(--space-4);
   font-size: 13px;
 }
+
+.unread {
+  font-weight: 700;
+}
+
+.item .unread {
+  color: var(--side-strong);
+}
+
+.mark {
+  margin-left: var(--space-1);
+  color: var(--primary);
+  font-size: 10px;
+}
+
+.badge {
+  margin-left: auto;
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2a44;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}

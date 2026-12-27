@@ -120,7 +120,7 @@ describe('操作のボタン', () => {
 
     expect(item(0).getByRole('button', { name: '編集' })).toBeInTheDocument()
     expect(item(0).getByRole('button', { name: '削除' })).toBeInTheDocument()
-    expect(operations(1)).toEqual(['リアクション', '返信する', '…'])
+    expect(operations(1)).toEqual(['リアクション', '返信する', 'ここから未読にする', '…'])
     // 消えた投稿は、返信を読むだけ
     expect(operations(2)).toEqual(['返信 1件'])
   })

@@ -35,6 +35,7 @@ interface Props {
   /** リアクションの候補を開いているか */
   reacting?: boolean
   onReply?: () => void
+  onUnreadFrom?: () => void
   onEdit?: () => void
   onDelete?: () => void
   sending?: boolean
@@ -61,6 +62,7 @@ export function PostItem({
   onReact,
   reacting = false,
   onReply,
+  onUnreadFrom,
   onEdit,
   onDelete,
   sending = false,
@@ -138,6 +140,7 @@ export function PostItem({
           onReact={onReact}
           reacting={reacting}
           onReply={onReply}
+          onUnreadFrom={onUnreadFrom}
           onEdit={onEdit}
           onDelete={onDelete}
         />
@@ -155,6 +158,7 @@ function PostActions({
   onReact,
   reacting,
   onReply,
+  onUnreadFrom,
   onEdit,
   onDelete,
 }: {
@@ -162,6 +166,7 @@ function PostActions({
   onReact?: () => void
   reacting: boolean
   onReply?: () => void
+  onUnreadFrom?: () => void
   onEdit?: () => void
   onDelete?: () => void
 }) {
@@ -177,6 +182,11 @@ function PostActions({
         {onReply && (
           <button type="button" onClick={onReply}>
             返信する
+          </button>
+        )}
+        {onUnreadFrom && (
+          <button type="button" onClick={onUnreadFrom}>
+            ここから未読にする
           </button>
         )}
         {onEdit && (

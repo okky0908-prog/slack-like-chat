@@ -33,6 +33,7 @@ import { removeWorkspace, replaceWorkspace, WORKSPACES_KEY } from '../lib/worksp
 import { NotFoundPage } from './NotFoundPage'
 import pageStyles from './WorkspacePages.module.css'
 import styles from './WorkspaceSettingsPage.module.css'
+import { setTitle } from '../lib/title'
 
 /** 自分の役割が変わって断られたとき（403・409）に、理由を出して一覧を読み直す */
 type OnRefused = (message: string) => void
@@ -505,7 +506,7 @@ function SettingsScreen({ workspace }: { workspace: Workspace }) {
     }
   })
   useEffect(() => {
-    document.title = `ワークスペースの設定 | ${workspace.name} | Slack風チャット`
+    setTitle(`ワークスペースの設定 | ${workspace.name} | Slack風チャット`)
   }, [workspace.name])
   const onRefused: OnRefused = (message) => {
     setNotice(message)

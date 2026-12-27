@@ -1,8 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { Sidebar, SidebarDm } from './api/client'
+import { useState } from 'react'
+import type { ReadState, Sidebar, SidebarDm } from './api/client'
+import { useMe } from './auth'
 import { sidebarKey } from './channels'
+import { throttle } from './reads'
 import { useRealtime } from './realtime/context'
 import type { PostChanged } from './realtime/posts'
+import { applyRead, countPost, type Counted } from './unread'
 
 export const DM_KEY = ['dm'] as const
 
@@ -27,17 +31,32 @@ export function bumpDm(dms: SidebarDm[], { conversationId, post }: PostChanged):
   return [{ ...dm, lastPostAt: post.createdAt }, ...dms.filter((d) => d !== dm)]
 }
 
-/** DM の並びを、届いた投稿で直す。ほかの知らせと、取りこぼしの読み直しは components/RealtimeUpdates が行う */
+/** 未読と DM の並びを、届いた知らせで直す。ほかの知らせと、取りこぼしの読み直しは components/RealtimeUpdates が行う */
 export function useSidebarUpdates(workspaceId: number) {
   const queryClient = useQueryClient()
+  const meId = useMe().data?.id
+  const [refresh] = useState(() =>
+    throttle(() => void queryClient.invalidateQueries({ queryKey: sidebarKey(workspaceId) })),
+  )
+  function update(change: (sidebar: Sidebar) => Counted) {
+    const current = queryClient.getQueryData<Sidebar>(sidebarKey(workspaceId))
+    if (current !== undefined) {
+      const { sidebar, stale } = change(current)
+      queryClient.setQueryData(sidebarKey(workspaceId), sidebar)
+      if (stale) {
+        refresh()
+      }
+    }
+  }
   useRealtime({
-    onEvent: (event) => {
-      if (event.type === 'post.changed') {
-        queryClient.setQueryData<Sidebar>(
-          sidebarKey(workspaceId),
-          (sidebar) =>
-            sidebar && { ...sidebar, dms: bumpDm(sidebar.dms, event.data as PostChanged) },
+    onEvent: ({ type, data }) => {
+      if (type === 'post.changed') {
+        const change = data as PostChanged
+        update((sidebar) =>
+          countPost({ ...sidebar, dms: bumpDm(sidebar.dms, change) }, change, meId),
         )
+      } else if (type === 'read.changed') {
+        update((sidebar) => applyRead(sidebar, data as ReadState))
       }
     },
     onCatchUp: () => {},

@@ -24,6 +24,7 @@ import { WORKSPACES_KEY } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './MembersPage.module.css'
 import pageStyles from './WorkspacePages.module.css'
+import { setTitle } from '../lib/title'
 
 /** S-23 の中身。名前を押すと D-08。オンライン状態は段階4 で足す */
 function MembersScreen({ workspace }: { workspace: Workspace }) {
@@ -48,7 +49,7 @@ function MembersScreen({ workspace }: { workspace: Workspace }) {
     }
   })
   useEffect(() => {
-    document.title = `メンバー | ${workspace.name} | Slack風チャット`
+    setTitle(`メンバー | ${workspace.name} | Slack風チャット`)
   }, [workspace.name])
   const kick = useMutation({
     mutationFn: (member: Member) => kickMember(workspace.id, member.id),

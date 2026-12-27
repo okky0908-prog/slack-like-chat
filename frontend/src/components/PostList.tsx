@@ -14,6 +14,8 @@ import { ReactionPeopleDialog, Reactions } from './Reactions'
 const NEAR_BOTTOM = 40
 /** 上・下の端からこの距離まで進んだら、続きを読み込む（px） */
 const NEAR_EDGE = 200
+/** 開いたとき、「ここから未読」の線の上に見せる高さ（px） */
+const ABOVE_LINE = 40
 
 interface Props {
   /** 最初の投稿の上に出す、始まりの文。スレッドでは、代わりに元の投稿と返信の数を出す */
@@ -23,6 +25,12 @@ interface Props {
   unsent: UnsentPost[]
   /** 初めに真ん中に出して、目立たせる投稿 */
   targetId?: number
+  /** 「ここから未読」の線を引く場所（seq） */
+  unreadFrom: number | null
+  /** ここまで表示した。`isEnd` は、最新の投稿か。タブが裏にあるときは呼ばない */
+  onSeen: (seq: number, isEnd: boolean) => void
+  /** 「ここから未読にする」。スレッドの中では渡さない */
+  onUnreadFrom?: (post: Post) => void
   /** 自分が送った・最新へ移った回数。増えたら下へ移る */
   sends: number
   loadingBefore: boolean
@@ -57,6 +65,9 @@ export function PostList({
   window,
   unsent,
   targetId,
+  unreadFrom,
+  onSeen,
+  onUnreadFrom,
   sends,
   loadingBefore,
   beforeFailed,
@@ -87,16 +98,22 @@ export function PostList({
       onEditorGone()
     }
   }
+  /** 線の下の投稿。範囲の初めの投稿より前にも未読があるかもしれないときは、出さない */
+  const lineAt =
+    unreadFrom === null
+      ? undefined
+      : shown.find((p, i) => p.seq >= unreadFrom && (i > 0 || !hasBefore || p.seq === unreadFrom))
   const list = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLDivElement>(null)
   const listed = root === null ? shown : [root, ...shown]
   const reactions = useReactions(list, listed, me.id, onChanged)
   /** リアクションした人（D-07）を開いている投稿 */
   const [peopleOf, setPeopleOf] = useState<number | null>(null)
   const peoplePost = listed.find((p) => p.id === peopleOf)
   /** 最新の投稿を、下まで見ているか */
-  const following = useRef(targetId === undefined)
+  const following = useRef(targetId === undefined && unreadFrom === null)
   /** 初めの位置を決めたか */
-  const placed = useRef(targetId === undefined)
+  const placed = useRef(targetId === undefined && unreadFrom === null)
   /** 前に描いたとき、下に続きがあったか */
   const hadAfter = useRef(hasAfter)
   /** 見えている中で一番上の投稿と、その位置。描いたあとにずれた分を、スクロールで戻す */
@@ -143,6 +160,13 @@ export function PostList({
         rememberAnchor()
         return
       }
+      if (line.current) {
+        // 下まで出しても線が見えるときは、ブラウザが下で止める
+        element.scrollTop = line.current.offsetTop - ABOVE_LINE
+        following.current = !hasAfter && isNearBottom()
+        rememberAnchor()
+        return
+      }
       following.current = !hasAfter
     }
     // 上へ動かしてから scroll の通知が来るまでの間に描き直しても、下へ引き戻さない。
@@ -178,6 +202,30 @@ export function PostList({
     hadAfter.current = hasAfter
   }, [lastSeq, hasAfter])
 
+  /** 表示した一番下の投稿を知らせる（F-52）。下の端が見えたか、枠より高い投稿なら、枠の半分まで見えたら表示したとみなす */
+  const reportSeen = () => {
+    const element = list.current
+    // 画面を閉じる途中でも、大きさの変化が届くことがある
+    if (element === null || element.clientHeight === 0 || document.visibilityState !== 'visible') {
+      return
+    }
+    const { clientHeight, scrollTop } = element
+    const seen = [...element.querySelectorAll<HTMLElement>(':scope > [data-post-id]')].findLast(
+      (e) =>
+        e.offsetTop + Math.min(e.offsetHeight, clientHeight / 2) <= scrollTop + clientHeight + 1,
+    )
+    const post = shown.find((p) => p.id === Number(seen?.dataset.postId))
+    if (post) {
+      onSeen(post.seq, !hasAfter && post.seq >= lastSeq)
+    }
+  }
+  // 描くたびに確かめる。タブが表に戻ったときも、取りこぼしの確認（docs/api.md 5.2）で描き直すので、ここで送る
+  const latestReport = useRef(reportSeen)
+  useEffect(() => {
+    latestReport.current = reportSeen
+    reportSeen()
+  })
+
   // 入力欄が伸びる・窓の大きさが変わると、一覧の高さが変わる。下まで見ていたら、下のままにする
   useEffect(() => {
     const element = list.current!
@@ -186,6 +234,7 @@ export function PostList({
         element.scrollTop = element.scrollHeight
         seenTop.current = element.scrollTop
       }
+      latestReport.current()
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -211,6 +260,7 @@ export function PostList({
       setHasNew(false)
     }
     rememberAnchor()
+    reportSeen()
     if (element.scrollTop < NEAR_EDGE && hasBefore && !beforeFailed) {
       onLoadBefore()
     }
@@ -279,6 +329,7 @@ export function PostList({
             : undefined
         }
         onReply={onOpenThread && (() => onOpenThread(post.id))}
+        onUnreadFrom={exists && onUnreadFrom ? () => onUnreadFrom(post) : undefined}
         onEdit={exists && isMine ? () => setEditing((now) => [...now, post]) : undefined}
         onDelete={exists && (isMine || isOwner) ? () => onDelete(post) : undefined}
       />
@@ -335,6 +386,12 @@ export function PostList({
         {shown.map((post, i) => (
           <Fragment key={post.id}>
             {dayLine(i)}
+            {post === lineAt && (
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- hr には文字を入れられない
+              <div ref={line} role="separator" aria-label="ここから未読" className={styles.unread}>
+                <span aria-hidden="true">ここから未読</span>
+              </div>
+            )}
             {item(post)}
           </Fragment>
         ))}

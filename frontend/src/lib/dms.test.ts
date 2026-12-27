@@ -5,6 +5,7 @@ import { bumpDm } from './dms'
 const dm = (conversationId: number, minute: number) => ({
   conversationId,
   partnerId: conversationId + 100,
+  unreadCount: 0,
   lastPostAt: `2026-12-27T01:0${minute}:00Z`,
   lastSeq: 1,
 })

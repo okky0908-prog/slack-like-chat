@@ -40,6 +40,8 @@ export interface Workspace {
   role: 'owner' | 'member'
   /** `#general` の会話の ID。開いたことのないワークスペースでは、ここを開く */
   generalChannelId: number
+  /** 参加しているチャンネルか DM に、未読があるか（AC-F13-2） */
+  hasUnread: boolean
 }
 
 /** 招待リンクを開いた人に見せるもの（docs/api.md 2.2） */
@@ -349,6 +351,9 @@ export interface SidebarChannel {
   isPrivate: boolean
   isGeneral: boolean
   isMuted: boolean
+  /** 本体に未読があるか */
+  hasUnread: boolean
+  /** 未読を数えたときの、会話の変更番号 */
   lastSeq: number
 }
 
@@ -356,12 +361,14 @@ export interface SidebarChannel {
 export interface SidebarDm {
   conversationId: number
   partnerId: number
+  /** 本体の未読の数（100まで） */
+  unreadCount: number
   /** 本体の最後の投稿の日時。新しい順に並べる */
   lastPostAt: string
   lastSeq: number
 }
 
-/** サイドバー。未読の数は、未読を作る段階4 で足す */
+/** サイドバー */
 export interface Sidebar {
   channels: SidebarChannel[]
   dms: SidebarDm[]
@@ -528,6 +535,10 @@ export interface PostPage {
   lastSeq: number
   hasBefore: boolean
   hasAfter: boolean
+  /** 読んだ位置。本体の一覧だけにある */
+  readSeq?: number
+  /** 未読の始まりの投稿の seq。未読がなければ null。本体の一覧だけにある */
+  firstUnreadSeq?: number | null
 }
 
 /** スレッド。posts は返信 */
@@ -565,6 +576,32 @@ export interface PostResult {
 
 export function getPosts(conversationId: number, range?: PageRange): Promise<PostPage> {
   return request<PostPage>(`/api/conversations/${conversationId}/posts${rangeQuery(range)}`)
+}
+
+/** 本人の読んだ位置と未読（docs/api.md 2.6）。知らせ `read.changed` も同じ形 */
+export interface ReadState {
+  workspaceId: number
+  conversationId: number
+  readSeq: number
+  /** 未読を数えたときの、会話の変更番号 */
+  lastSeq: number
+  /** 本体の未読の数（100まで） */
+  unreadCount: number
+  /** 「ここから未読にする」で変えたか */
+  rewound: boolean
+}
+
+/** 本体をここまで表示した。前には戻らない */
+export function markRead(conversationId: number, seq: number): Promise<ReadState> {
+  return request(`/api/conversations/${conversationId}/read`, { method: 'PUT', body: { seq } })
+}
+
+/** この投稿から未読にする。本体の、消えていない投稿だけ */
+export function markUnreadFrom(conversationId: number, postId: number): Promise<ReadState> {
+  return request(`/api/conversations/${conversationId}/unread-from`, {
+    method: 'PUT',
+    body: { postId },
+  })
 }
 
 /** 投稿の1件。場所（会話・スレッド・番号）を知るために使う。ない・消えた・見られないなら 404 */

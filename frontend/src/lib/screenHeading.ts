@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { setTitle } from './title'
 
 /**
  * タブの題名を変え、画面（チャンネル）が変わったら見出しへフォーカスを移す（docs/screens.md 3.6）。
@@ -7,7 +8,7 @@ import { useEffect, useRef } from 'react'
 export function useScreenHeading(title: string, conversationId: number) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = title
+    setTitle(title)
   }, [title])
   useEffect(() => {
     heading.current!.focus()

@@ -35,6 +35,13 @@ export async function replaceWorkspace(queryClient: QueryClient, workspace: Work
   )
 }
 
+/** 開いていないワークスペースに、未読ができた（AC-F13-2） */
+export function markWorkspaceUnread(queryClient: QueryClient, workspaceId: number) {
+  queryClient.setQueryData<Workspace[]>(WORKSPACES_KEY, (list) =>
+    list?.map((w) => (w.id === workspaceId ? { ...w, hasUnread: true } : w)),
+  )
+}
+
 /** 退出・削除したワークスペースを、一覧から除く（除く前から走っている読み直しは止める） */
 export async function removeWorkspace(queryClient: QueryClient, workspaceId: number) {
   await queryClient.cancelQueries({ queryKey: WORKSPACES_KEY })
