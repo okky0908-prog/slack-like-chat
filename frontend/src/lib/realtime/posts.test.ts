@@ -5,8 +5,8 @@ import {
   failCatchUp,
   finishCatchUp,
   openWindow,
-  refreshLatest,
   receiveChange,
+  replaceWithLatest,
   type PostChanged,
   type PostWindow,
 } from './posts'
@@ -313,28 +313,13 @@ describe('続き（古い投稿）を読み込む', () => {
   })
 })
 
-describe('取りこぼしを_最新の一覧で補う', () => {
-  test('今の投稿と重なっていれば_足す', () => {
-    const result = refreshLatest(shown(), page([4, 5, 6, 7], { hasBefore: true }))
+test('差分が多すぎたら_最新の一覧に入れ替え_取っている間に届いたものを重ねる', () => {
+  const during = receiveChange(shown(), change(post(82))).window
 
-    expect(seqs(result.window)).toEqual([1, 2, 3, 4, 5, 6, 7])
-    expect(result.window).toMatchObject({ appliedSeq: 7, hasBefore: false })
-  })
+  const result = replaceWithLatest(during, page([5, 80, 81], { hasBefore: true }))
 
-  test('まだ1件もなければ_最新の一覧がそのまま出る', () => {
-    const result = refreshLatest(shown({ posts: [], appliedSeq: 0 }), page([1, 2]))
-
-    expect(seqs(result.window)).toEqual([1, 2])
-  })
-
-  test('重なっていなければ_最新に入れ替える（あいだの抜けを隠さないため）', () => {
-    const during = receiveChange(shown(), change(post(82))).window
-
-    const result = refreshLatest(during, page([80, 81], { hasBefore: true }))
-
-    // 取っている間に届いた 82 番も残る
-    expect(seqs(result.window)).toEqual([80, 81, 82])
-    expect(result.window).toMatchObject({ appliedSeq: 82, hasBefore: true, catchUp: null })
-    expect(result.fetchSince).toBeNull()
-  })
+  // つながっていても、前の投稿は残さない（その間の編集・削除が抜けているかもしれないため）
+  expect(seqs(result.window)).toEqual([5, 80, 81, 82])
+  expect(result.window).toMatchObject({ appliedSeq: 82, hasBefore: true, catchUp: null })
+  expect(result.fetchSince).toBeNull()
 })

@@ -70,6 +70,50 @@ test('ready と resync が届くたびに_サイドバーを読み直す', async
   await waitFor(() => expect(reads()).toBe(3))
 })
 
+describe('取りこぼしの確認', () => {
+  const reads = (api: ReturnType<typeof loggedIn>) =>
+    api.calls.filter((c) => c.path === '/api/workspaces/1/sidebar').length
+
+  test('AC-F40-2 つながったままでも_60秒ごとに確かめる', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true })
+    try {
+      const { api, app } = await openMembers()
+      lastStomp().ready()
+      await waitFor(() => expect(reads(api)).toBe(2))
+
+      act(() => void vi.advanceTimersByTime(50_000))
+      await act(async () => {})
+      expect(reads(api)).toBe(2)
+      act(() => void vi.advanceTimersByTime(10_000))
+      await waitFor(() => expect(reads(api)).toBe(3))
+
+      // 画面を閉じたら、もう確かめない
+      app.unmount()
+      const invalidate = vi.spyOn(app.queryClient, 'invalidateQueries')
+      vi.advanceTimersByTime(60_000)
+      expect(invalidate).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('タブが裏から表に戻ったら確かめる', async () => {
+    const { api } = await openMembers()
+    lastStomp().ready()
+    await waitFor(() => expect(reads(api)).toBe(2))
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+
+    visibility.mockReturnValue('hidden')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await act(async () => {})
+    expect(reads(api)).toBe(2)
+
+    visibility.mockReturnValue('visible')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(reads(api)).toBe(3))
+  })
+})
+
 test('画面を移っても_1つの接続を使い続ける', async () => {
   const { app } = await openMembers()
 

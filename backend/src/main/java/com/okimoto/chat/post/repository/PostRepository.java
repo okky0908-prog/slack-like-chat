@@ -302,12 +302,7 @@ public class PostRepository {
    * は、投稿より<b>先に</b>読む。後に読むと、間に入った投稿が一覧にないのに「反映済み」になり、画面が取りこぼす。先に読めば、間に入った投稿は一覧にあるか、あとで知らせが届く
    */
   public Optional<Page> page(long conversationId, long viewerId, PostRange range, int size) {
-    Long lastSeq =
-        db.select(CONVERSATIONS.LAST_SEQ)
-            .from(CONVERSATIONS)
-            .where(CONVERSATIONS.ID.eq(conversationId))
-            .and(VisibleConversations.visible(CONVERSATIONS.ID, val(viewerId)))
-            .fetchOne(CONVERSATIONS.LAST_SEQ);
+    Long lastSeq = visibleLastSeq(conversationId, viewerId);
     if (lastSeq == null) {
       return Optional.empty();
     }
@@ -331,6 +326,42 @@ public class PostRepository {
     }
     Slice latest = older(conversationId, noCondition(), size);
     return Optional.of(new Page(latest.posts(), lastSeq, latest.more(), false));
+  }
+
+  /**
+   * 変わった投稿（F-40）
+   *
+   * @param tooMany 決めた数を超えた。{@code posts} は空
+   * @param posts 変わった順。消えた投稿と返信も含む
+   * @param lastSeq 会話の変更番号。投稿より先に読む理由は {@link #page} と同じ
+   */
+  public record Changes(boolean tooMany, List<Post> posts, long lastSeq) {}
+
+  /** {@code viewerId} が会話を見られるなら、{@code since} より後に変わった投稿を {@code limit} 件まで */
+  public Optional<Changes> changes(long conversationId, long viewerId, long since, int limit) {
+    Long lastSeq = visibleLastSeq(conversationId, viewerId);
+    if (lastSeq == null) {
+      return Optional.empty();
+    }
+    // 1件多く読み、超えたかを知る
+    List<Post> posts =
+        db.selectFrom(POSTS)
+            .where(POSTS.CONVERSATION_ID.eq(conversationId))
+            .and(POSTS.CHANGE_SEQ.gt(since))
+            .orderBy(POSTS.CHANGE_SEQ)
+            .limit(limit + 1)
+            .fetch(PostRepository::toPost);
+    boolean tooMany = posts.size() > limit;
+    return Optional.of(new Changes(tooMany, tooMany ? List.of() : posts, lastSeq));
+  }
+
+  /** 会話の変更番号。見られなければ null */
+  private @Nullable Long visibleLastSeq(long conversationId, long viewerId) {
+    return db.select(CONVERSATIONS.LAST_SEQ)
+        .from(CONVERSATIONS)
+        .where(CONVERSATIONS.ID.eq(conversationId))
+        .and(VisibleConversations.visible(CONVERSATIONS.ID, val(viewerId)))
+        .fetchOne(CONVERSATIONS.LAST_SEQ);
   }
 
   /** 続けて並ぶ投稿（古い順）と、その先にまだあるか */

@@ -7,6 +7,7 @@ import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRules;
 import com.okimoto.chat.post.repository.PostRepository;
 import com.okimoto.chat.post.repository.PostRepository.Change;
+import com.okimoto.chat.post.repository.PostRepository.Changes;
 import com.okimoto.chat.post.repository.PostRepository.Creation;
 import com.okimoto.chat.post.repository.PostRepository.Outcome;
 import com.okimoto.chat.post.repository.PostRepository.Page;
@@ -30,6 +31,9 @@ public class PostService {
 
   /** 一度に返す投稿の数（docs/features.md F-39） */
   private static final int PAGE_SIZE = 50;
+
+  /** 差分で返す投稿の数の上限（docs/api.md 2.4）。超えたら、画面は最新を取り直す */
+  private static final int MAX_CHANGES = 200;
 
   private final PostRepository posts;
   private final ProfileService profiles;
@@ -167,6 +171,24 @@ public class PostService {
         posts.page(conversationId, userId, range, PAGE_SIZE).orElseThrow(PostService::notFound);
     return new PostList(
         page.posts(), users(page.posts()), page.lastSeq(), page.hasBefore(), page.hasAfter());
+  }
+
+  /** 差分。{@code tooMany}・{@code lastSeq} は {@link Changes} と同じ */
+  public record ChangeList(
+      boolean tooMany, List<Post> posts, Map<Long, UserSummary> users, long lastSeq) {}
+
+  /**
+   * {@code since} より後に変わった投稿。消えた投稿と返信も含む（F-40）
+   *
+   * @throws ApiException 会話がない・見られない（404）
+   */
+  public ChangeList changes(long conversationId, long userId, long since) {
+    Changes changes =
+        posts
+            .changes(conversationId, userId, since, MAX_CHANGES)
+            .orElseThrow(PostService::notFound);
+    return new ChangeList(
+        changes.tooMany(), changes.posts(), users(changes.posts()), changes.lastSeq());
   }
 
   private Map<Long, UserSummary> users(Collection<Post> posts) {

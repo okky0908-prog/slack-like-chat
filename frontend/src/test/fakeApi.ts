@@ -4,7 +4,7 @@ import { vi } from 'vitest'
  * テスト用の偽のサーバー。`fetch` を置き換え、「方法 道」ごとに決めた応答を返す。
  * 通信の部品（src/lib/api/client.ts）は本物を使うので、CSRF の値やエラーの形の扱いも一緒に確かめられる。
  *
- * - 応答を決めていない道は 404 を返す。ただし、投稿の一覧は空を返す（チャンネルの画面を開くテストで、毎回決めなくて済むように）
+ * - 応答を決めていない道は 404 を返す。ただし、投稿の一覧と差分は空を返す（チャンネルの画面を開くテストで、毎回決めなくて済むように）
  * - 送られたリクエストは `calls` に残る
  */
 export interface FakeResponse {
@@ -31,6 +31,13 @@ export function problem(status: number, code: string, extra: Record<string, unkn
 }
 
 function unhandled(method: string, path: string): FakeResponse {
+  const since = /^\/api\/conversations\/\d+\/changes\?since=(\d+)$/.exec(path)
+  if (method === 'GET' && since) {
+    return {
+      status: 200,
+      body: { tooMany: false, posts: [], users: {}, lastSeq: Number(since[1]) },
+    }
+  }
   return method === 'GET' && /^\/api\/conversations\/\d+\/posts$/.test(path)
     ? {
         status: 200,

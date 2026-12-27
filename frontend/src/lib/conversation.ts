@@ -1,10 +1,11 @@
-import type { PostPage } from './api/client'
+import type { PostChanges, PostPage } from './api/client'
 import {
   addBefore,
   failCatchUp,
+  finishCatchUp,
   openWindow,
   receiveChange,
-  refreshLatest,
+  replaceWithLatest,
   type PostChanged,
   type PostWindow,
   type SyncResult,
@@ -30,11 +31,14 @@ export interface Conversation {
   loadBefore: () => void
   /** 投稿の知らせか、自分の投稿の応答が届いた */
   receive: (change: PostChanged) => void
-  /** 取りこぼしたかもしれない（つながった、など）ので、取り直す */
+  /** 取りこぼしたかもしれない（つながった、など）ので、差分を取る */
   catchUp: () => void
 }
 
-export function createConversation(getPosts: (before?: number) => Promise<PostPage>): Conversation {
+export function createConversation(
+  getPosts: (before?: number) => Promise<PostPage>,
+  getChanges: (since: number) => Promise<PostChanges>,
+): Conversation {
   let state: ConversationState = {
     window: null,
     error: null,
@@ -110,17 +114,31 @@ export function createConversation(getPosts: (before?: number) => Promise<PostPa
     }
   }
 
-  /** 最新を取り直す。window.catchUp が null でない間（取っている間）に届いた知らせは、そこにたまる */
+  /** 差分を取る。window.catchUp が null でない間（取っている間）に届いた知らせは、そこにたまる */
   async function refresh() {
-    const page = await getPosts().catch(() => null)
-    // 取っている間も、出している投稿はなくならない
-    const window = state.window!
-    if (page === null) {
-      set({ window: failCatchUp(window) })
-    } else {
-      apply(refreshLatest(window, page))
+    // 取っている間も、出している投稿はなくならず、反映済みの番号も進まない
+    const shown = () => state.window!
+    try {
+      const changes = await getChanges(shown().appliedSeq)
+      if (changes.tooMany) {
+        const page = await getPosts()
+        apply(replaceWithLatest(shown(), page))
+      } else {
+        apply(finishCatchUp(shown(), changes))
+      }
+    } catch {
+      set({ window: failCatchUp(shown()) })
     }
     catchUpAgain()
+  }
+
+  /**
+   * 続きを取る。待っている間に反映した変更（まだ出していない投稿の編集・削除）が入っていない一覧なら、取り直す。
+   * そのまま足すと、変わる前の投稿が残り、反映済みの番号は先へ進んでいるので、あとからも直らないため
+   */
+  async function getBefore(before?: number): Promise<PostPage> {
+    const page = await getPosts(before)
+    return page.lastSeq < state.window!.appliedSeq ? getBefore(before) : page
   }
 
   async function loadBefore() {
@@ -131,7 +149,7 @@ export function createConversation(getPosts: (before?: number) => Promise<PostPa
     const before = window.posts.at(0)?.seq
     set({ loadingBefore: true, beforeError: null })
     try {
-      const page = await getPosts(before)
+      const page = await getBefore(before)
       set({ window: addBefore(state.window!, page, before) })
       // 足した古い投稿を読み上げないよう、画面に出てから「読んでいる間」を終える（components/PostList の aria-live）
       setTimeout(() => set({ loadingBefore: false }))

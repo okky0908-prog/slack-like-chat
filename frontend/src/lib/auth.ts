@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ApiError, getMe, setUnauthorizedHandler, type Me } from './api/client'
+import { forgetDrafts, keepDraftsOf } from './drafts'
 import { SEND_POST_KEY } from './outbox'
 
 /** 自分の情報のキャッシュのキー。ログインしていなければ値は null */
@@ -50,6 +51,7 @@ function forgetUserData(queryClient: QueryClient) {
 /** ログイン・登録したときに、自分の情報を入れ替える */
 export function setMe(queryClient: QueryClient, me: Me) {
   forgetUserData(queryClient)
+  keepDraftsOf(me.id)
   queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, null)
   queryClient.setQueryData(ME_KEY, me)
 }
@@ -68,6 +70,10 @@ export function isSigningOut(queryClient: QueryClient) {
 /** ログアウトの状態にする。理由は、S-01 の案内と戻り先に使う */
 export function signOut(queryClient: QueryClient, reason: SignOutReason) {
   forgetUserData(queryClient)
+  // 切れただけなら、書きかけを残す（ログインし直すと続きを書ける。AC-F42-4）
+  if (reason !== 'expired') {
+    forgetDrafts()
+  }
   queryClient.setQueryData<SignOutReason | null>(SIGN_OUT_KEY, reason)
   queryClient.setQueryData(ME_KEY, null)
 }

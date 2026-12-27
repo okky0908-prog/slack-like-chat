@@ -506,6 +506,20 @@ export function getPosts(conversationId: number, before?: number): Promise<PostP
   return request<PostPage>(`/api/conversations/${conversationId}/posts${query}`)
 }
 
+/** 取りこぼした変更。多すぎたら tooMany で、posts は空（最新を取り直す） */
+export interface PostChanges {
+  tooMany: boolean
+  /** 変わった順。消えた投稿と返信も入る */
+  posts: Post[]
+  users: Users
+  lastSeq: number
+}
+
+/** since より後に変わった投稿 */
+export function getChanges(conversationId: number, since: number): Promise<PostChanges> {
+  return request<PostChanges>(`/api/conversations/${conversationId}/changes?since=${since}`)
+}
+
 /** 自分の投稿の本文を変える。変わったあとの投稿が返る */
 export function editPost(postId: number, body: string): Promise<{ post: Post; users: Users }> {
   return request(`/api/posts/${postId}`, { method: 'PATCH', body: { body } })
