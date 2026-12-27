@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { Mention } from '../lib/api/client'
 import { formatDateTime, formatFullDateTime, formatTime } from '../lib/datetime'
 import { Avatar } from './Avatar'
+import { MarkdownBody } from './MarkdownBody'
 import personStyles from './PersonDialog.module.css'
 import styles from './PostItem.module.css'
 
@@ -14,6 +16,8 @@ interface Props {
   createdAt: string
   /** 消えた投稿なら null */
   body: string | null
+  /** 送れていない投稿では、まだ分からない */
+  mentions?: Mention[]
   edited?: boolean
   /** 編集の欄。編集していなければ null */
   editor?: ReactNode
@@ -27,13 +31,17 @@ interface Props {
   failed?: false | { onResend: () => void; onCancel: () => void }
 }
 
-/** 投稿の1件（docs/screens.md 3.2）。本文は書かれたままの文字で出す（マークダウンは段階3） */
+/** 送れていない投稿のメンション。描き直しで変わらないように、1つを使い回す */
+const NO_MENTIONS: Mention[] = []
+
+/** 投稿の1件（docs/screens.md 3.2） */
 export function PostItem({
   postId,
   author,
   onOpenAuthor,
   createdAt,
   body,
+  mentions = NO_MENTIONS,
   edited = false,
   editor = null,
   replies,
@@ -76,12 +84,9 @@ export function PostItem({
         ) : body === null ? (
           <p className={styles.deleted}>この投稿は削除されました</p>
         ) : (
-          <p
-            data-testid="post-body"
-            className={sending ? `${styles.body} ${styles.pale}` : styles.body}
-          >
-            {body}
-          </p>
+          <div data-testid="post-body" className={sending ? styles.pale : undefined}>
+            <MarkdownBody body={body} mentions={mentions} />
+          </div>
         )}
         {replies && (
           <div className={styles.replies}>

@@ -28,11 +28,6 @@
   font-size: 12px;
 }
 
-.body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* 送信中。薄くしても、文字の濃さは 4.5:1 以上を保つ（N-61） */
 .pale,
 .deleted {

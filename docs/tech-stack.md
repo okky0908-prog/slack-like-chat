@@ -136,7 +136,7 @@ sequenceDiagram
 |---|---|---|
 | フレームワーク | React + Vite の SPA | 全画面がログイン必須で、サーバー側の描画を活かせない |
 | サーバーのデータ | TanStack Query | REST で取ったデータに、WebSocket で届いた変更を足せる |
-| マークダウンの表示 | react-markdown + remark-gfm | HTML の文字列を埋め込まずに React の部品へ変えるので、危険な HTML が実行されにくい |
+| マークダウンの表示 | react-markdown + remark-gfm + remark-breaks（改行） | HTML の文字列を埋め込まずに React の部品へ変えるので、危険な HTML が実行されにくい |
 | 入力欄 | 標準のテキスト欄 | マークダウンを文字で入力する。高機能エディタは、日本語入力との相性の確認と容量が増える |
 | 長い一覧 | TanStack Virtual を段階2 で試す | 上に継ぎ足す一覧は位置がずれやすい。表示中の件数が少なく、遅くならなければ入れない |
 | フォーム | React Hook Form + Zod | 前回と同じ |
@@ -196,7 +196,8 @@ sequenceDiagram
 | サーバーのイメージの土台 | Amazon Corretto | 25（`amazoncorretto:25-al2023-headless`。前回と同じ） |
 | Redis | Valkey ／ Spring Session | 9.1.4（ElastiCache が対応している 9.1 の、公開から2週間たった修正版） ／ 4.2.0（Spring Boot が版を管理する） |
 | 画面の WebSocket | `@stomp/stompjs` | 7.5.0 |
-| 新しく使うもの | react-markdown、remark-gfm | 導入時に決める |
+| 画面のマークダウン | react-markdown ／ remark-gfm ／ remark-breaks | 10.1.0 ／ 4.0.1 ／ 4.0.0 |
+| サーバーのマークダウン | commonmark-java（メンションの取り出し） | 0.33.0 |
 
 ## 10. 参考
 

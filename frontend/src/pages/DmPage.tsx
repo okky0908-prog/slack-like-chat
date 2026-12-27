@@ -67,6 +67,7 @@ function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
         kind="d"
         conversationId={dm.conversationId}
         workspaceId={workspace.id}
+        partnerId={dm.partnerId}
         intro={`${partner.displayName} さんとのやり取りの始まりです`}
         isOwner={false}
         heading={heading}

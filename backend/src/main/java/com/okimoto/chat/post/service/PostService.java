@@ -2,6 +2,7 @@ package com.okimoto.chat.post.service;
 
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.post.calc.Mention;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.calc.PostRange;
 import com.okimoto.chat.post.calc.PostRules;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -239,9 +241,14 @@ public class PostService {
   private Map<Long, UserSummary> users(Collection<Post> posts) {
     Map<Long, UserSummary> users = new HashMap<>();
     profiles
-        .profiles(posts.stream().map(Post::authorId).distinct().toList())
+        .profiles(posts.stream().flatMap(PostService::people).distinct().toList())
         .forEach((id, profile) -> users.put(id, UserSummary.of(profile)));
     return users;
+  }
+
+  /** 投稿に出てくる人：書いた人と、メンションされた人 */
+  private static Stream<Long> people(Post post) {
+    return Stream.concat(Stream.of(post.authorId()), post.mentions().stream().map(Mention::userId));
   }
 
   private static ApiException notFound() {

@@ -61,6 +61,7 @@ export function PostEditor({
           onChange={setDraft}
           onEnter={submit}
           onEscape={onClose}
+          inlineCandidates
         />
       </div>
       <BodyRest body={draft} />

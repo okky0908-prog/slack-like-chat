@@ -461,6 +461,12 @@ export function removeFromChannel(conversationId: number, userId: number): Promi
 }
 
 /** 投稿（docs/api.md 3.1）。メンション・添付・リアクション・既読の数は、それぞれを作る段階で足す */
+/** 本文でメンションされた参加者（F-37）。username は、本文と照らし合わせるための小文字 */
+export interface Mention {
+  userId: number
+  username: string
+}
+
 export interface Post {
   id: number
   conversationId: number
@@ -473,6 +479,7 @@ export interface Post {
   changeSeq: number
   /** 消えた投稿は null */
   body: string | null
+  mentions: Mention[]
   replyCount: number
   lastReplyAt: string | null
   createdAt: string

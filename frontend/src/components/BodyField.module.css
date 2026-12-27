@@ -1,7 +1,63 @@
+.wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* メンションの候補 */
+.candidates {
+  max-height: min(240px, 40vh);
+  overflow-y: auto;
+  margin: 0 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: var(--space-1);
+}
+
+.above {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  max-width: 400px;
+  margin-bottom: var(--space-2);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+}
+
+.candidates [role='option'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  border-radius: 4px;
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.candidates [role='option']:hover {
+  background: var(--bg-soft);
+}
+
+.candidates [role='option'][aria-selected='true'] {
+  background: var(--primary);
+  color: #fff;
+}
+
+.candidateName {
+  font-weight: 700;
+}
+
+.candidates [role='option'][aria-selected='false'] .username {
+  color: var(--muted);
+}
+
 /* 枠は外側の箱で示す。タグも付けて、全体の :focus-visible より強くする */
 textarea.field {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   max-height: 200px;
   border: 0;
   outline: none;

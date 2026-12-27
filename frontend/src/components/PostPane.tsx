@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -33,6 +34,7 @@ import type { PostChanged } from '../lib/realtime/posts'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Composer } from './Composer'
 import styles from './PostPane.module.css'
+import { MentionContext } from './MentionContext'
 import { PersonDialog, type Person } from './PersonDialog'
 import { PostList } from './PostList'
 
@@ -41,6 +43,8 @@ export interface PostPaneProps {
   kind: DraftPlace['kind']
   conversationId: number
   workspaceId: number
+  /** DM の相手。メンションの候補になる */
+  partnerId?: number
   /** 他人の投稿も消せるか（F-41）。DM では、オーナーでも消せない */
   isOwner: boolean
   /** 見出し。投稿を消したあとにフォーカスを移す */
@@ -67,6 +71,7 @@ export function PostPane({
   kind,
   conversationId,
   workspaceId,
+  partnerId,
   rootId,
   intro,
   isOwner,
@@ -147,6 +152,18 @@ export function PostPane({
   )
 
   const { window } = state
+  const users = window?.users
+  const mentionContext = useMemo(
+    () => ({
+      conversationId,
+      workspaceId,
+      partnerId,
+      meId: me?.id,
+      users,
+      onOpenPerson: setPerson,
+    }),
+    [conversationId, workspaceId, partnerId, me?.id, users],
+  )
   const appliedSeq = window?.appliedSeq ?? 0
   const threadGone = rootId !== undefined && hasErrorCode(state.error, 'NOT_FOUND')
   const closedReason =
@@ -166,85 +183,87 @@ export function PostPane({
   }, [rootId, canWrite, heading])
 
   return (
-    <div className={styles.conversation}>
-      {window !== null && me ? (
-        <PostList
-          intro={intro}
-          me={me}
-          window={window}
-          unsent={outbox.unsent(window.posts, me.id)}
-          sends={sends}
-          loadingBefore={state.loadingBefore}
-          beforeFailed={state.beforeError !== null}
-          onLoadBefore={conversation.loadBefore}
-          onResend={(id) => {
-            outbox.resend(id)
-            setSends((n) => n + 1)
-            focusInput()
-          }}
-          onCancel={(id) => {
-            outbox.cancel(id)
-            focusInput()
-          }}
-          isOwner={isOwner}
-          onEdited={applyResult}
-          onEditorGone={focusInput}
-          onOpenPerson={setPerson}
-          onOpenThread={onOpenThread}
-          onDelete={(post) => {
-            remove.reset()
-            setDeleting(post)
-          }}
-        />
-      ) : (
-        <div className={styles.state}>
-          {state.error === null ? (
-            <p className={styles.muted}>読み込み中…</p>
-          ) : (
-            <>
-              <p role="alert">{threadGone ? THREAD_GONE_MESSAGE : errorMessage(state.error)}</p>
-              {!threadGone && (
-                <div>
-                  <button type="button" className="button" onClick={conversation.load}>
-                    もう一度試す
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-      {canWrite && me ? (
-        <Composer
-          place={{ userId: me.id, workspaceId, kind, conversationId, rootId }}
-          label={rootId === undefined ? 'メッセージを入力' : '返信を入力'}
-          inputRef={input}
-          onSend={(body) => {
-            outbox.send(body, appliedSeq)
-            setSends((n) => n + 1)
-          }}
-        />
-      ) : (
-        closedReason !== null && <p className={styles.closed}>{closedReason}</p>
-      )}
-      {person && (
-        <PersonDialog workspaceId={workspaceId} person={person} onClose={() => setPerson(null)} />
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title="投稿を削除"
-          actionLabel="削除する"
-          pendingLabel="削除しています…"
-          danger
-          pending={remove.isPending}
-          error={remove.error ? postErrorMessage(remove.error) : ''}
-          onConfirm={() => remove.mutate(deleting)}
-          onClose={() => setDeleting(null)}
-        >
-          <p>この投稿を削除します。元に戻せません。</p>
-          <blockquote className={styles.quote}>{deleting.body}</blockquote>
-        </ConfirmDialog>
-      )}
-    </div>
+    <MentionContext value={mentionContext}>
+      <div className={styles.conversation}>
+        {window !== null && me ? (
+          <PostList
+            intro={intro}
+            me={me}
+            window={window}
+            unsent={outbox.unsent(window.posts, me.id)}
+            sends={sends}
+            loadingBefore={state.loadingBefore}
+            beforeFailed={state.beforeError !== null}
+            onLoadBefore={conversation.loadBefore}
+            onResend={(id) => {
+              outbox.resend(id)
+              setSends((n) => n + 1)
+              focusInput()
+            }}
+            onCancel={(id) => {
+              outbox.cancel(id)
+              focusInput()
+            }}
+            isOwner={isOwner}
+            onEdited={applyResult}
+            onEditorGone={focusInput}
+            onOpenPerson={setPerson}
+            onOpenThread={onOpenThread}
+            onDelete={(post) => {
+              remove.reset()
+              setDeleting(post)
+            }}
+          />
+        ) : (
+          <div className={styles.state}>
+            {state.error === null ? (
+              <p className={styles.muted}>読み込み中…</p>
+            ) : (
+              <>
+                <p role="alert">{threadGone ? THREAD_GONE_MESSAGE : errorMessage(state.error)}</p>
+                {!threadGone && (
+                  <div>
+                    <button type="button" className="button" onClick={conversation.load}>
+                      もう一度試す
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {canWrite && me ? (
+          <Composer
+            place={{ userId: me.id, workspaceId, kind, conversationId, rootId }}
+            label={rootId === undefined ? 'メッセージを入力' : '返信を入力'}
+            inputRef={input}
+            onSend={(body) => {
+              outbox.send(body, appliedSeq)
+              setSends((n) => n + 1)
+            }}
+          />
+        ) : (
+          closedReason !== null && <p className={styles.closed}>{closedReason}</p>
+        )}
+        {person && (
+          <PersonDialog workspaceId={workspaceId} person={person} onClose={() => setPerson(null)} />
+        )}
+        {deleting && (
+          <ConfirmDialog
+            title="投稿を削除"
+            actionLabel="削除する"
+            pendingLabel="削除しています…"
+            danger
+            pending={remove.isPending}
+            error={remove.error ? postErrorMessage(remove.error) : ''}
+            onConfirm={() => remove.mutate(deleting)}
+            onClose={() => setDeleting(null)}
+          >
+            <p>この投稿を削除します。元に戻せません。</p>
+            <blockquote className={styles.quote}>{deleting.body}</blockquote>
+          </ConfirmDialog>
+        )}
+      </div>
+    </MentionContext>
   )
 }
