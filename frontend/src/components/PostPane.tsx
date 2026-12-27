@@ -22,6 +22,7 @@ import {
   type PageRange,
   type Post,
   type PostResult,
+  type ReadCounts,
   type ReadState,
   type Sidebar,
   type UserSummary,
@@ -46,6 +47,7 @@ import { useSendTyping, useTypingLabel } from '../lib/typing'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Composer } from './Composer'
 import styles from './PostPane.module.css'
+import { ReadersDialog } from './Readers'
 import { MentionContext } from './MentionContext'
 import { PersonDialog, type Person } from './PersonDialog'
 import { PostList } from './PostList'
@@ -66,6 +68,11 @@ export interface PostPaneProps {
   /** 書けない理由。書けるなら null */
   closed?: string | null
   onSendFailed?: (error: Error) => void
+}
+
+interface ReadCountsChanged {
+  conversationId: number
+  readCounts: ReadCounts
 }
 
 /** 元の投稿と返信。ほかの会話のものは、ないものとして扱う（URL の会話とスレッドが食い違っているとき） */
@@ -174,6 +181,11 @@ export function PostPane({
         if (change.conversationId === conversationId) {
           conversation.receive(change)
         }
+      } else if (event.type === 'post.readCounts') {
+        const { conversationId: id, readCounts } = event.data as ReadCountsChanged
+        if (id === conversationId) {
+          conversation.addReadCounts(readCounts)
+        }
       } else if (event.type === 'read.changed') {
         // この画面か別の画面で「ここから未読にする」を選んだ
         const { conversationId: id, rewound } = event.data as ReadState
@@ -211,6 +223,8 @@ export function PostPane({
 
   /** 紹介（D-08）を開いている人 */
   const [person, setPerson] = useState<Person | null>(null)
+  /** 読んだ人の一覧（D-07）を開いている投稿 */
+  const [readersOf, setReadersOf] = useState<number | null>(null)
   /** 削除を確かめている投稿 */
   const [deleting, setDeleting] = useState<Post | null>(null)
   const remove = useMutation({
@@ -286,6 +300,9 @@ export function PostPane({
             unsent={outbox.unsent(window.posts, me.id)}
             targetId={target?.id}
             unreadFrom={state.unreadFrom}
+            isDm={kind === 'd'}
+            readCounts={state.readCounts}
+            onOpenReaders={setReadersOf}
             onSeen={onSeen}
             onUnreadFrom={rootId === undefined ? rewind.mutate : undefined}
             sends={sends + state.jumps}
@@ -361,6 +378,13 @@ export function PostPane({
         )}
         {person && (
           <PersonDialog workspaceId={workspaceId} person={person} onClose={() => setPerson(null)} />
+        )}
+        {readersOf !== null && (
+          <ReadersDialog
+            postId={readersOf}
+            onCount={(count) => conversation.setReadCount(readersOf, count)}
+            onClose={() => setReadersOf(null)}
+          />
         )}
         {deleting && (
           <ConfirmDialog

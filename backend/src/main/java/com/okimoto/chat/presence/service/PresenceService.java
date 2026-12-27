@@ -66,8 +66,13 @@ public class PresenceService {
     }
   }
 
+  /** 1人分の失敗で、ほかの人の知らせを止めない。失敗した分は、画面の取りこぼしの確認（F-40）で直る */
   private void announce(long userId, boolean isOnline) {
-    events.publish(
-        people.peers(userId), "presence.changed", Map.of("userId", userId, "online", isOnline));
+    try {
+      events.publish(
+          people.peers(userId), "presence.changed", Map.of("userId", userId, "online", isOnline));
+    } catch (DataAccessException e) {
+      log.warn("オンライン状態の変化を知らせられなかった（userId={}）", userId, e);
+    }
   }
 }

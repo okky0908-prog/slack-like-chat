@@ -138,8 +138,10 @@ public class ActivityRepository {
    * スレッドを読んだ結果
    *
    * @param changed 未読の通知が既読になった
+   * @param before 前に読んでいた位置
+   * @param position 今回読んだ位置。前より戻っていることもある（記録は戻さない）
    */
-  public record ThreadRead(Place place, boolean changed) {}
+  public record ThreadRead(Place place, boolean changed, long before, long position) {}
 
   /** スレッドを {@code seq} まで読んだ。位置は前に戻らず、0から会話の番号までに収める。元の投稿がない・見られないなら空 */
   public Optional<ThreadRead> readThread(long rootId, long userId, long seq) {
@@ -157,6 +159,12 @@ public class ActivityRepository {
         return Optional.empty();
       }
       long position = Math.clamp(seq, 0, found.value3());
+      Long before =
+          tx.select(THREAD_MEMBERS.READ_SEQ)
+              .from(THREAD_MEMBERS)
+              .where(THREAD_MEMBERS.ROOT_POST_ID.eq(rootId))
+              .and(THREAD_MEMBERS.USER_ID.eq(userId))
+              .fetchOne(THREAD_MEMBERS.READ_SEQ);
       tx.insertInto(
               THREAD_MEMBERS,
               THREAD_MEMBERS.ROOT_POST_ID,
@@ -170,7 +178,12 @@ public class ActivityRepository {
               greatest(THREAD_MEMBERS.READ_SEQ, excluded(THREAD_MEMBERS.READ_SEQ)))
           .execute();
       int read = markRead(tx, userId, found.value2(), POSTS.PARENT_ID.eq(rootId), position);
-      return Optional.of(new ThreadRead(new Place(found.value1(), found.value2()), read > 0));
+      return Optional.of(
+          new ThreadRead(
+              new Place(found.value1(), found.value2()),
+              read > 0,
+              before == null ? 0 : before,
+              position));
     });
   }
 

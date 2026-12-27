@@ -34,13 +34,22 @@ public class ReadRepository {
    *
    * @param changed 位置が変わったか
    * @param activityChanged 「メンションと返信」の数が変わったか
+   * @param before 変える前の、一番進んだ位置（{@code max_read_seq}）
    */
-  public record Update(boolean changed, boolean activityChanged, ReadState state) {}
+  public record Update(boolean changed, boolean activityChanged, long before, ReadState state) {}
 
   /** {@code seq} まで読んだ。前には戻らず、会話の番号を超えない。会話を見られなければ空 */
   public Optional<Update> read(long conversationId, long userId, long seq) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
+      Long before =
+          tx.select(CONVERSATION_MEMBERS.MAX_READ_SEQ)
+              .from(CONVERSATION_MEMBERS)
+              .where(mine(conversationId, userId))
+              .fetchOne(CONVERSATION_MEMBERS.MAX_READ_SEQ);
+      if (before == null) {
+        return Optional.empty();
+      }
       var position = least(val(seq), CONVERSATIONS.LAST_SEQ);
       int updated =
           tx.update(CONVERSATION_MEMBERS)
@@ -58,7 +67,7 @@ public class ReadRepository {
             int items =
                 ActivityRepository.markRead(
                     tx, userId, conversationId, POSTS.PARENT_ID.isNull(), state.readSeq());
-            return new Update(updated > 0, items > 0, state);
+            return new Update(updated > 0, items > 0, before, state);
           });
     });
   }
@@ -85,7 +94,9 @@ public class ReadRepository {
           .execute();
       // もう未読で位置が変わらなくても、ほかの画面の自動の既読を止めるために知らせる
       return state(tx, conversationId, userId, true)
-          .map(state -> new Update(true, markUnread(tx, conversationId, userId, seq) > 0, state));
+          .map(state ->
+              new Update(
+                  true, markUnread(tx, conversationId, userId, seq) > 0, state.readSeq(), state));
     });
   }
 

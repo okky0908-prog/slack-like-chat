@@ -28,6 +28,8 @@ interface Props {
   editor?: ReactNode
   /** 付いたリアクションと、選ぶ候補 */
   reactions?: ReactNode
+  /** 相手の既読（F-62） */
+  readers?: ReactNode
   /** 返信の数と、最後の返信の時刻（ISO 8601）。返信がなければ渡さない */
   replies?: { count: number; lastAt: string | null }
   /** 使えない操作は渡さない（docs/screens.md 3.2 の表）。スレッドの中では、スレッドを開く操作（onReply）はない */
@@ -58,6 +60,7 @@ export function PostItem({
   edited = false,
   editor = null,
   reactions,
+  readers,
   replies,
   onReact,
   reacting = false,
@@ -99,6 +102,7 @@ export function PostItem({
           </time>
           {edited && <span className={styles.note}>（編集済み）</span>}
           {sending && <span className={styles.note}>送信中…</span>}
+          {readers}
         </div>
         {isEditing ? (
           editor

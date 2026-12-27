@@ -14,15 +14,21 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** 既読の管理（docs/api.md 2.6、docs/features.md F-52）。変わったら、本人の画面すべてに知らせる */
+/** 既読の管理（docs/api.md 2.6、docs/features.md F-52）。変わったら、本人の画面すべてと、投稿を読まれた人に知らせる */
 @Service
 public class ReadService {
 
   private final ReadRepository reads;
   private final EventPublisher events;
   private final ActivityNotifier notifier;
+  private final ReadCountNotifier counts;
 
-  public ReadService(ReadRepository reads, EventPublisher events, ActivityNotifier notifier) {
+  public ReadService(
+      ReadRepository reads,
+      EventPublisher events,
+      ActivityNotifier notifier,
+      ReadCountNotifier counts) {
+    this.counts = counts;
     this.reads = reads;
     this.notifier = notifier;
     this.events = events;
@@ -68,6 +74,7 @@ public class ReadService {
               "unreadCount", state.unreadCount(),
               "rewound", state.rewound()));
     }
+    counts.advanced(state.conversationId(), null, update.before(), state.readSeq());
     if (update.activityChanged()) {
       notifier.changed(state.workspaceId(), state.conversationId(), List.of(userId));
     }

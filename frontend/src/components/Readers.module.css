@@ -1,0 +1,9 @@
+.readers {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.readers button {
+  color: inherit;
+  font-size: inherit;
+}

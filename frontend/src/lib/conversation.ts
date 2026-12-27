@@ -1,4 +1,4 @@
-import type { PageRange, Post, PostChanges, PostPage, UserSummary } from './api/client'
+import type { PageRange, Post, PostChanges, PostPage, ReadCounts, UserSummary } from './api/client'
 import {
   addAfter,
   addBefore,
@@ -30,6 +30,8 @@ export interface ConversationState {
   readSeq: number
   /** 「ここから未読」の線を引く場所（この seq から後の、初めの投稿の上）。開いている間は動かさない */
   unreadFrom: number | null
+  /** 自分の投稿の、読んだ人の数 */
+  readCounts: ReadCounts
 }
 
 /** 1つの会話の本体か、1つのスレッドの投稿。取得と、届いた知らせを組み合わせる。計算は realtime/posts.ts */
@@ -50,6 +52,10 @@ export interface Conversation {
   changeUser: (userId: number, user: UserSummary) => void
   /** 「ここから未読にする」を選んだ */
   setUnreadFrom: (seq: number) => void
+  /** 自分の投稿が読まれた。前後して届くことがあるので、大きいほうを残す（docs/api.md 4.3） */
+  addReadCounts: (counts: ReadCounts) => void
+  /** 読んだ人の一覧を取ったので、その人数に合わせる（いなくなった人の分だけ減ることがある） */
+  setReadCount: (postId: number, count: number) => void
   /** 取りこぼしたかもしれない（つながった、など）ので、差分を取る */
   catchUp: () => void
 }
@@ -59,8 +65,8 @@ const MAX_ATTEMPTS = 3
 
 /** @param target 初めに出す場所（seq）。その前後を取る。なければ、未読の始まりか最新 */
 export function createConversation(
-  getPosts: (range?: PageRange) => Promise<PostPage & { root?: Post }>,
-  getChanges: (since: number) => Promise<PostChanges>,
+  fetchPosts: (range?: PageRange) => Promise<PostPage & { root?: Post }>,
+  fetchChanges: (since: number) => Promise<PostChanges>,
   target?: number,
 ): Conversation {
   let state: ConversationState = {
@@ -73,6 +79,7 @@ export function createConversation(
     jumps: 0,
     readSeq: 0,
     unreadFrom: null,
+    readCounts: {},
   }
   const listeners = new Set<() => void>()
   let loading = false
@@ -90,6 +97,24 @@ export function createConversation(
       listener()
     }
   }
+
+  function addReadCounts(counts: ReadCounts) {
+    const readCounts = { ...state.readCounts }
+    for (const [id, count] of Object.entries(counts)) {
+      readCounts[id] = Math.max(count, readCounts[id] ?? 0)
+    }
+    set({ readCounts })
+  }
+
+  async function withReadCounts<T extends { readCounts?: ReadCounts }>(fetched: Promise<T>) {
+    const found = await fetched
+    if (found.readCounts) {
+      addReadCounts(found.readCounts)
+    }
+    return found
+  }
+  const getPosts = (range?: PageRange) => withReadCounts(fetchPosts(range))
+  const getChanges = (since: number) => withReadCounts(fetchChanges(since))
 
   function apply({ window, fetchSince }: SyncResult) {
     set({ window })
@@ -258,6 +283,8 @@ export function createConversation(
     receive,
     changeUser,
     setUnreadFrom: (unreadFrom) => set({ unreadFrom }),
+    addReadCounts,
+    setReadCount: (postId, count) => set({ readCounts: { ...state.readCounts, [postId]: count } }),
     catchUp,
   }
 }

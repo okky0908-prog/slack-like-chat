@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Me, Post, PostResult } from '../lib/api/client'
+import type { Me, Post, PostResult, ReadCounts } from '../lib/api/client'
 import { formatDay } from '../lib/datetime'
 import type { UnsentPost } from '../lib/outbox'
 import { useReactions } from '../lib/reactions'
@@ -9,6 +9,7 @@ import { PostEditor } from './PostEditor'
 import { PostItem } from './PostItem'
 import styles from './PostList.module.css'
 import { ReactionPeopleDialog, Reactions } from './Reactions'
+import { Readers } from './Readers'
 
 /** 下からこの距離までは、下まで見ているとみなす（px） */
 const NEAR_BOTTOM = 40
@@ -27,6 +28,11 @@ interface Props {
   targetId?: number
   /** 「ここから未読」の線を引く場所（seq） */
   unreadFrom: number | null
+  isDm: boolean
+  /** 自分の投稿の、読んだ人の数 */
+  readCounts: ReadCounts
+  /** 読んだ人の一覧を開く */
+  onOpenReaders: (postId: number) => void
   /** ここまで表示した。`isEnd` は、最新の投稿か。`visible` は、今見えている投稿。タブが裏にあるときは呼ばない */
   onSeen: (seq: number, isEnd: boolean, visible: Post[]) => void
   /** 「ここから未読にする」。スレッドの中では渡さない */
@@ -66,6 +72,9 @@ export function PostList({
   unsent,
   targetId,
   unreadFrom,
+  isDm,
+  readCounts,
+  onOpenReaders,
   onSeen,
   onUnreadFrom,
   sends,
@@ -330,6 +339,17 @@ export function PostList({
               onToggle={(emoji) => reactions.toggle(post, emoji)}
               onClosePicker={() => reactions.closePicker(post.id)}
               onOpenPeople={() => setPeopleOf(post.id)}
+            />
+          )
+        }
+        readers={
+          exists &&
+          isMine && (
+            <Readers
+              post={post}
+              isDm={isDm}
+              count={readCounts[post.id] ?? 0}
+              onOpen={() => onOpenReaders(post.id)}
             />
           )
         }

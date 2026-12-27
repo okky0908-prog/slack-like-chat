@@ -536,6 +536,9 @@ export interface UserSummary {
 /** 人の ID ごとの表示 */
 export type Users = Record<string, UserSummary>
 
+/** 自分の投稿の、読んだ人の数（投稿の ID ごと。F-62）。0人の投稿は入らない */
+export type ReadCounts = Record<string, number>
+
 /** 投稿の一覧（docs/api.md 2.4）。古い順に50件まで */
 export interface PostPage {
   posts: Post[]
@@ -548,6 +551,7 @@ export interface PostPage {
   readSeq?: number
   /** 未読の始まりの投稿の seq。未読がなければ null。スレッドでは、知らせた返信だけを数える */
   firstUnreadSeq?: number | null
+  readCounts?: ReadCounts
 }
 
 /** スレッド。posts は返信 */
@@ -689,6 +693,12 @@ export interface PostChanges {
   posts: Post[]
   users: Users
   lastSeq: number
+  readCounts?: ReadCounts
+}
+
+/** 自分の投稿を読んだ人 */
+export function getReaders(postId: number): Promise<{ userIds: number[]; users: Users }> {
+  return request(`/api/posts/${postId}/readers`)
 }
 
 /** since より後に変わった投稿 */

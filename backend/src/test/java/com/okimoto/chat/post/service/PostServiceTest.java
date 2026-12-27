@@ -23,6 +23,7 @@ import com.okimoto.chat.post.repository.PostRepository.Outcome;
 import com.okimoto.chat.profile.calc.Profile;
 import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.read.repository.ReadCountRepository;
 import com.okimoto.chat.read.repository.ReadRepository;
 import com.okimoto.chat.realtime.redis.EventPublisher;
 import java.time.Instant;
@@ -65,7 +66,8 @@ class PostServiceTest {
           events,
           mock(ReadRepository.class),
           mock(ActivityRepository.class),
-          mock(ActivityNotifier.class));
+          mock(ActivityNotifier.class),
+          mock(ReadCountRepository.class));
 
   @BeforeEach
   void 書いた人() {

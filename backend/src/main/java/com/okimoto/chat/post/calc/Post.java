@@ -6,7 +6,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 投稿（docs/api.md 3.1）。REST でも WebSocket でも同じ形で返す。既読の数は段階4 で足す
+ * 投稿（docs/api.md 3.1）。REST でも WebSocket でも同じ形で返す。人によって違うもの（既読の数など）は入れない
  *
  * @param parentId 返信なら、元の投稿。本体の投稿なら null
  * @param seq 投稿が作られたときの変更番号。並び順に使い、変わらない
