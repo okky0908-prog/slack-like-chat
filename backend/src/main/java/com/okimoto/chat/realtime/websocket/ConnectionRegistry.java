@@ -6,9 +6,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.ContextClosedEvent;
@@ -81,6 +84,17 @@ public class ConnectionRegistry {
     if (connection != null) {
       connection.lastSeen().set(clock.millis());
     }
+  }
+
+  /** この時間のうちに、何かが届いた接続の人（docs/redis.md 5章）。突然切れた通信を、つながっているとみなし続けないため */
+  public Set<Long> activeUserIds(Duration within) {
+    long limit = clock.millis() - within.toMillis();
+    return connections.values().stream()
+        .filter(connection -> connection.lastSeen().get() >= limit)
+        .map(connection -> connection.session().getPrincipal())
+        .filter(Objects::nonNull)
+        .map(principal -> Long.valueOf(principal.getName()))
+        .collect(Collectors.toSet());
   }
 
   /** 決まった時間、何も届いていない接続を切る（決まった間隔で呼ぶ） */

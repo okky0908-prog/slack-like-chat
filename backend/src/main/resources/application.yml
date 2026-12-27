@@ -75,6 +75,12 @@ app:
   realtime:
     ping-interval: 10s
     ping-timeout: 30s
+  # オンライン状態（docs/redis.md 5章）。interval ごとに、active-within のうちに何か届いた接続の人の期限を ttl だけ先にし、過ぎた人を片づける。
+  # 突然切れても、15秒 + 30秒 + 10秒 = 55秒までにオフラインになる（N-22）
+  presence:
+    interval: 10s
+    ttl: 30s
+    active-within: 15s
   # DB・Redis につながるかを確かめる間隔。つながらなければ、確かめるたびに dependency_down のログを出す（docs/infrastructure.md 5章）
   dependency-probe:
     interval: 10s
