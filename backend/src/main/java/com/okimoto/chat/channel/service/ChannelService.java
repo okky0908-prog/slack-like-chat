@@ -110,6 +110,20 @@ public class ChannelService {
   }
 
   /**
+   * ミュートを切り替え、本人の画面だけに知らせる
+   *
+   * @throws ApiException 値がない（400）。参加しているチャンネルでない（404）
+   */
+  public void mute(long conversationId, long userId, @Nullable Boolean isMuted) {
+    if (isMuted == null) {
+      throw ApiException.validation(List.of(new FieldError("isMuted", "REQUIRED")));
+    }
+    long workspaceId =
+        channels.mute(conversationId, userId, isMuted).orElseThrow(ChannelService::notFound);
+    announcer.channelMuted(workspaceId, conversationId, userId);
+  }
+
+  /**
    * 退出する。プライベートで参加者がいなくなれば、チャンネルを消す
    *
    * @throws ApiException 参加していない・見えない（404）。{@code #general}（409 {@code GENERAL_CHANNEL}）

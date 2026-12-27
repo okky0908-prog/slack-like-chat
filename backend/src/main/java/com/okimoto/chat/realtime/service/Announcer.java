@@ -106,6 +106,14 @@ public class Announcer {
     }
   }
 
+  /** 本人がミュートを切り替えた。ほかの人には知らせない（AC-F55-3） */
+  public void channelMuted(long workspaceId, long conversationId, long userId) {
+    events.publish(
+        List.of(userId),
+        "conversation.changed",
+        Map.of("workspaceId", workspaceId, "conversationId", conversationId));
+  }
+
   /** {@code userIds} の人が、チャンネルを見られなくなった。残った人への知らせは {@link #channelChanged} で行う */
   public void channelRemoved(
       @Nullable ChannelInfo before, Reason reason, long byUserId, Collection<Long> userIds) {

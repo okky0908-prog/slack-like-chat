@@ -10,12 +10,14 @@ import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.not;
 import static org.jooq.impl.DSL.selectCount;
 import static org.jooq.impl.DSL.selectOne;
+import static org.jooq.impl.DSL.val;
 
 import com.okimoto.chat.channel.calc.ChannelListing;
 import com.okimoto.chat.channel.calc.ChannelRules;
 import com.okimoto.chat.channel.calc.SidebarChannel;
 import com.okimoto.chat.channel.calc.VanishingChannel;
 import com.okimoto.chat.common.repository.Unread;
+import com.okimoto.chat.common.repository.VisibleConversations;
 import com.okimoto.chat.jooq.tables.ConversationMembers;
 import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.repository.Memberships;
@@ -169,6 +171,7 @@ public class ChannelRepository {
                 CHANNELS.IS_GENERAL,
                 CONVERSATION_MEMBERS.IS_MUTED,
                 field(Unread.any(CONVERSATION_MEMBERS)),
+                Unread.mentions(CONVERSATION_MEMBERS),
                 CONVERSATIONS.LAST_SEQ)
             .from(CHANNELS)
             .join(CONVERSATIONS)
@@ -185,10 +188,24 @@ public class ChannelRepository {
                     r.value4(),
                     r.value5(),
                     r.value6(),
-                    r.value7()));
+                    r.value7(),
+                    r.value8()));
     return Optional.of(
         ChannelRules.sorted(
             rows, SidebarChannel::name, SidebarChannel::isGeneral, SidebarChannel::conversationId));
+  }
+
+  /** ミュートを切り替える（F-55）。返すのはワークスペースの ID。参加しているチャンネルでなければ（DM も含む）空 */
+  public Optional<Long> mute(long conversationId, long userId, boolean isMuted) {
+    return db.update(CONVERSATION_MEMBERS)
+        .set(CONVERSATION_MEMBERS.IS_MUTED, isMuted)
+        .from(CHANNELS)
+        .where(CHANNELS.CONVERSATION_ID.eq(CONVERSATION_MEMBERS.CONVERSATION_ID))
+        .and(CONVERSATION_MEMBERS.CONVERSATION_ID.eq(conversationId))
+        .and(CONVERSATION_MEMBERS.USER_ID.eq(userId))
+        .and(VisibleConversations.visible(val(conversationId), val(userId)))
+        .returningResult(CHANNELS.WORKSPACE_ID)
+        .fetchOptional(CHANNELS.WORKSPACE_ID);
   }
 
   /** 参加・退出の結果 */

@@ -1,5 +1,6 @@
 package com.okimoto.chat.channel.controller;
 
+import com.okimoto.chat.activity.service.ActivityService;
 import com.okimoto.chat.channel.calc.ChannelListing;
 import com.okimoto.chat.channel.calc.SidebarChannel;
 import com.okimoto.chat.channel.service.ChannelService;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,9 +28,11 @@ public class ChannelController {
 
   private final ChannelService channels;
   private final DmService dms;
+  private final ActivityService activity;
 
-  public ChannelController(ChannelService channels, DmService dms) {
+  public ChannelController(ChannelService channels, DmService dms, ActivityService activity) {
     this.channels = channels;
+    this.activity = activity;
     this.dms = dms;
   }
 
@@ -54,7 +58,7 @@ public class ChannelController {
     // メンバーでなければ、ここで 404 になる
     List<SidebarChannel> joined = channels.sidebar(workspaceId, userId);
     SidebarDms talks = dms.sidebar(workspaceId, userId);
-    return new Sidebar(joined, talks.dms(), talks.users());
+    return new Sidebar(joined, talks.dms(), activity.unread(workspaceId, userId), talks.users());
   }
 
   /** パブリックに参加する */
@@ -62,6 +66,14 @@ public class ChannelController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void join(@PathVariable long conversationId, Authentication authentication) {
     channels.join(conversationId, userId(authentication));
+  }
+
+  /** ミュートを切り替える */
+  @PutMapping("/api/channels/{conversationId}/mute")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void mute(
+      @PathVariable long conversationId, @RequestBody Muting body, Authentication authentication) {
+    channels.mute(conversationId, userId(authentication), body.isMuted());
   }
 
   /** 退出する */
@@ -79,6 +91,14 @@ public class ChannelController {
   record NewChannel(
       @Nullable String name, @Nullable String description, @Nullable Boolean isPrivate) {}
 
+  record Muting(@Nullable Boolean isMuted) {}
+
+  /**
+   * @param activityUnreadCount 「メンションと返信」の未読の数（100まで）
+   */
   record Sidebar(
-      List<SidebarChannel> channels, List<SidebarDm> dms, Map<Long, UserSummary> users) {}
+      List<SidebarChannel> channels,
+      List<SidebarDm> dms,
+      int activityUnreadCount,
+      Map<Long, UserSummary> users) {}
 }

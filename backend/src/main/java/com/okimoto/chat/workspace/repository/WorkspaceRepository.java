@@ -10,6 +10,7 @@ import static org.jooq.impl.DSL.exists;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.selectOne;
+import static org.jooq.impl.DSL.val;
 import static org.jooq.impl.DSL.when;
 
 import com.okimoto.chat.channel.repository.Participants;
@@ -115,17 +116,19 @@ public class WorkspaceRepository {
             r -> new WorkspaceSummary(r.value1(), r.value2(), r.value3(), r.value4(), r.value5()));
   }
 
-  /** 参加している会話のどれかに、未読があるか */
+  /** ミュートしていない会話か、「メンションと返信」に、未読があるか（AC-F13-2・AC-F55-1・AC-F55-2） */
   private static Field<Boolean> hasUnread(long userId) {
     return field(
         exists(
-            selectOne()
-                .from(CONVERSATION_MEMBERS)
-                .join(CONVERSATIONS)
-                .on(CONVERSATIONS.ID.eq(CONVERSATION_MEMBERS.CONVERSATION_ID))
-                .where(CONVERSATION_MEMBERS.USER_ID.eq(userId))
-                .and(CONVERSATIONS.WORKSPACE_ID.eq(WORKSPACES.ID))
-                .and(Unread.any(CONVERSATION_MEMBERS))));
+                selectOne()
+                    .from(CONVERSATION_MEMBERS)
+                    .join(CONVERSATIONS)
+                    .on(CONVERSATIONS.ID.eq(CONVERSATION_MEMBERS.CONVERSATION_ID))
+                    .where(CONVERSATION_MEMBERS.USER_ID.eq(userId))
+                    .and(CONVERSATION_MEMBERS.IS_MUTED.isFalse())
+                    .and(CONVERSATIONS.WORKSPACE_ID.eq(WORKSPACES.ID))
+                    .and(Unread.any(CONVERSATION_MEMBERS)))
+            .or(Unread.anyActivity(WORKSPACES.ID, val(userId))));
   }
 
   /** 一覧の1件と同じ形。トランザクションの中でも使う */

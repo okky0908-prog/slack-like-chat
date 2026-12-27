@@ -215,6 +215,63 @@ class PostDeliveryTest {
   }
 
   @Test
+  void AC_F51_1_AC_F51_2_AC_F53_1_通知の数は_変わった本人にだけ別のサーバーから届く() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long id = workspace.get("id").asLong();
+    long general = workspace.get("generalChannelId").asLong();
+    TestWorkspaces.join(owner, id, member);
+    String name = member.get("/api/me").json().get("username").asString();
+    try (StompTestClient mentioned = connect(member, servers.second());
+        StompTestClient writer = connect(owner, servers.second())) {
+
+      long post = post(owner, general, "@" + name).get("post").get("id").asLong();
+      member.put("/api/conversations/" + general + "/read", Map.of("seq", 1));
+      owner.delete("/api/posts/" + post);
+      // 通知のない投稿では届かない
+      post(owner, general, "mark");
+      mentioned.awaitMessage("mark");
+      writer.awaitMessage("mark");
+
+      List<JsonNode> events =
+          mentioned.messages().stream()
+              .filter(m -> m.contains("activity.changed"))
+              .map(m -> JSON.readTree(m).get("data"))
+              .toList();
+      assertThat(events).hasSize(3);
+      JsonNode first = events.getFirst();
+      assertThat(first.get("workspaceId").asLong()).isEqualTo(id);
+      assertThat(first.get("conversationId").asLong()).isEqualTo(general);
+      assertThat(events.stream().map(e -> e.get("mentionCount").asInt())).containsExactly(1, 0, 0);
+      assertThat(events.stream().map(e -> e.get("activityUnreadCount").asInt()))
+          .containsExactly(1, 0, 0);
+      assertThat(writer.messages()).noneMatch(m -> m.contains("activity.changed"));
+    }
+  }
+
+  @Test
+  void AC_F55_3_ミュートは_本人の別の端末にだけ届く() throws Exception {
+    TestBrowser owner = signedUp();
+    TestBrowser member = signedUp();
+    JsonNode workspace = owner.post("/api/workspaces", Map.of("name", "開発")).json();
+    long general = workspace.get("generalChannelId").asLong();
+    TestWorkspaces.join(owner, workspace.get("id").asLong(), member);
+    try (StompTestClient device = connect(member, servers.second());
+        StompTestClient other = connect(owner, servers.second())) {
+
+      member.put("/api/channels/" + general + "/mute", Map.of("isMuted", true));
+      post(owner, general, "mark");
+      device.awaitMessage("mark");
+      other.awaitMessage("mark");
+
+      assertThat(device.messages())
+          .anyMatch(m -> m.contains("conversation.changed") && m.contains("" + general));
+      assertThat(other.messages()).noneMatch(m -> m.contains("conversation.changed"));
+    }
+  }
+
+  @Test
   void AC_F36_1_AC_F36_3_リアクションは別のサーバーに届き_変わらない操作では届かない() throws Exception {
     TestBrowser owner = signedUp();
     TestBrowser member = signedUp();

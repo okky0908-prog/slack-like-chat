@@ -1,5 +1,6 @@
 package com.okimoto.chat.read.service;
 
+import com.okimoto.chat.activity.service.ActivityNotifier;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.read.calc.ReadState;
@@ -19,9 +20,11 @@ public class ReadService {
 
   private final ReadRepository reads;
   private final EventPublisher events;
+  private final ActivityNotifier notifier;
 
-  public ReadService(ReadRepository reads, EventPublisher events) {
+  public ReadService(ReadRepository reads, EventPublisher events, ActivityNotifier notifier) {
     this.reads = reads;
+    this.notifier = notifier;
     this.events = events;
   }
 
@@ -64,6 +67,9 @@ public class ReadService {
               "lastSeq", state.lastSeq(),
               "unreadCount", state.unreadCount(),
               "rewound", state.rewound()));
+    }
+    if (update.activityChanged()) {
+      notifier.changed(state.workspaceId(), state.conversationId(), List.of(userId));
     }
     return state;
   }
