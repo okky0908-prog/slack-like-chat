@@ -24,3 +24,25 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* 見られなくなった理由の帯。名前が長くても1行に収める（--bar-height がずれないように） */
+.notice {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.message {
+  display: flex;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 切断中の帯と両方出ているとき */
+:root:has(.bar ~ .bar) {
+  --bar-height: 62px;
+}

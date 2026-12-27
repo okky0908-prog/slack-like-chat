@@ -2,11 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, getMe } from '../lib/api/client'
 import { expireLogin, isSigningOut } from '../lib/auth'
-import { SIDEBAR_KEY } from '../lib/channels'
 import { RealtimeContext, type RealtimeListener } from '../lib/realtime/context'
 import { startConnection, type ConnectionStatus } from '../lib/realtime/connection'
 import { openStomp } from '../lib/realtime/stomp'
 import styles from './RealtimeConnection.module.css'
+import { RealtimeUpdates } from './RealtimeUpdates'
 
 /** つながったまま知らせが届かなかったときの備えに、取りこぼしを確かめる間隔（AC-F40-2） */
 const CATCH_UP_INTERVAL_MS = 60_000
@@ -42,7 +42,6 @@ export function RealtimeConnection({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const catchUp = () => {
-      void queryClient.invalidateQueries({ queryKey: SIDEBAR_KEY })
       for (const listener of listeners.current) {
         listener.onCatchUp()
       }
@@ -78,6 +77,7 @@ export function RealtimeConnection({ children }: { children: ReactNode }) {
   return (
     <RealtimeContext value={subscribe}>
       <ConnectionBar status={status} />
+      <RealtimeUpdates />
       {children}
     </RealtimeContext>
   )

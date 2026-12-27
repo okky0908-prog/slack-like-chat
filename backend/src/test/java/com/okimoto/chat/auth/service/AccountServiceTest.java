@@ -18,6 +18,9 @@ import com.okimoto.chat.auth.repository.UserRepository.Withdrawal;
 import com.okimoto.chat.channel.repository.ChannelRepository;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.realtime.redis.EventPublisher;
+import com.okimoto.chat.realtime.repository.ChangeRepository;
+import com.okimoto.chat.realtime.service.Announcer;
 import com.okimoto.chat.workspace.repository.WorkspaceRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +42,8 @@ class AccountServiceTest {
           sessions,
           profiles,
           mock(WorkspaceRepository.class),
-          mock(ChannelRepository.class));
+          mock(ChannelRepository.class),
+          new Announcer(mock(EventPublisher.class), mock(ChangeRepository.class)));
 
   @BeforeEach
   void 正しいパスワードの人() {

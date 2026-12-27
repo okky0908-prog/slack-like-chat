@@ -1,6 +1,7 @@
 package com.okimoto.chat.workspace.service;
 
 import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.realtime.service.Announcer;
 import com.okimoto.chat.workspace.calc.Invite;
 import com.okimoto.chat.workspace.calc.InvitePreview;
 import com.okimoto.chat.workspace.calc.InviteRules;
@@ -11,6 +12,7 @@ import com.okimoto.chat.workspace.repository.InviteRepository.Acceptance;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -29,11 +31,13 @@ public class InviteService {
 
   private final InviteRepository invites;
   private final Clock clock;
+  private final Announcer announcer;
   private final SecureRandom random = new SecureRandom();
 
-  public InviteService(InviteRepository invites, Clock clock) {
+  public InviteService(InviteRepository invites, Clock clock, Announcer announcer) {
     this.invites = invites;
     this.clock = clock;
+    this.announcer = announcer;
   }
 
   /**
@@ -89,7 +93,12 @@ public class InviteService {
    */
   public WorkspaceSummary accept(String token, long userId) {
     return switch (invites.accept(token, userId, clock.instant())) {
-      case Acceptance.Joined joined -> joined.workspace();
+      case Acceptance.Joined joined -> {
+        WorkspaceSummary workspace = joined.workspace();
+        announcer.conversationAdded(workspace.id(), workspace.generalChannelId(), List.of(userId));
+        announcer.membersChanged(workspace.id());
+        yield workspace;
+      }
       case Acceptance.InvalidInvite invalid -> throw notFound();
       case Acceptance.Withdrawn withdrawn ->
           throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");

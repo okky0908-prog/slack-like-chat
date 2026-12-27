@@ -18,13 +18,17 @@ export function sidebarKey(workspaceId: number) {
   return [...SIDEBAR_KEY, workspaceId] as const
 }
 
+export const CHANNELS_KEY = ['channels'] as const
+
 export function channelsKey(workspaceId: number) {
-  return ['channels', workspaceId] as const
+  return [...CHANNELS_KEY, workspaceId] as const
 }
+
+export const CHANNEL_MEMBERS_KEY = ['channelMembers'] as const
 
 /** チャンネルの参加者（D-03） */
 export function channelMembersKey(conversationId: number) {
-  return ['channelMembers', conversationId] as const
+  return [...CHANNEL_MEMBERS_KEY, conversationId] as const
 }
 
 /** サイドバーを読む。見られなくなった場所の下書きも、ここで消す（AC-F42-5） */

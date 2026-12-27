@@ -7,7 +7,9 @@ import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.calc.AvatarRules;
 import com.okimoto.chat.profile.calc.ImageType;
 import com.okimoto.chat.profile.calc.Profile;
+import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.repository.ProfileRepository;
+import com.okimoto.chat.realtime.service.Announcer;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
@@ -31,16 +33,19 @@ public class AvatarService {
   private final ProfileService profiles;
   private final FileStorage storage;
   private final FileDeletionRepository deletions;
+  private final Announcer announcer;
 
   public AvatarService(
       ProfileRepository repository,
       ProfileService profiles,
       FileStorage storage,
-      FileDeletionRepository deletions) {
+      FileDeletionRepository deletions,
+      Announcer announcer) {
     this.repository = repository;
     this.profiles = profiles;
     this.storage = storage;
     this.deletions = deletions;
+    this.announcer = announcer;
   }
 
   /**
@@ -56,6 +61,7 @@ public class AvatarService {
     if (content == null || !errors.isEmpty()) {
       throw ApiException.validation(errors);
     }
+    List<Long> peers = announcer.before().peers(userId);
     ImageType type = Objects.requireNonNull(AvatarRules.detect(content));
     String key = "avatars/" + userId + "/" + UUID.randomUUID();
     try {
@@ -79,14 +85,17 @@ public class AvatarService {
       throw unauthenticated();
     }
     profiles.remember(changed.get());
+    announcer.userChanged(userId, UserSummary.of(changed.get()), peers);
     return changed.get();
   }
 
   /** アバターを外す。前のファイルは消す予定表に入れる */
   public Profile remove(long userId) {
+    List<Long> peers = announcer.before().peers(userId);
     Profile changed =
         repository.setAvatar(userId, null).orElseThrow(AvatarService::unauthenticated);
     profiles.remember(changed);
+    announcer.userChanged(userId, UserSummary.of(changed), peers);
     return changed;
   }
 

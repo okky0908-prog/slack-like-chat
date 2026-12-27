@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { ChannelDetailsDialog } from '../components/ChannelDetailsDialog'
 import { ConversationView } from '../components/ConversationView'
+import { Redirect } from '../components/Redirect'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
 import { hasErrorCode, joinChannel, type Channel, type Workspace } from '../lib/api/client'
@@ -60,7 +61,7 @@ function OpenLastChannel({ workspace }: { workspace: Workspace }) {
     check && me && sidebar.data
       ? pickConversation(me.id, workspace, sidebar.data)
       : `/w/${workspace.id}/c/${workspace.generalChannelId}`
-  return <Navigate to={target} replace />
+  return <Redirect to={target} />
 }
 
 /** 開くチャンネルの、見出しに要るところ */

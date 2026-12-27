@@ -193,8 +193,10 @@ test('UC-01 UC-02 UC-04 UC-14 UC-15 3人で_参加・プライベートへの招
   await expect(page.getByRole('status')).toHaveText('退会しました。ご利用ありがとうございました')
 
   // 1つ目は消え、2つ目は C がオーナーのまま残る。投稿が「退会したユーザー」で残ることは段階2
-  // B が開いていた1つ目の URL は、見つからない画面になる。トップは、ワークスペースなしの案内になる
-  await b.page.reload()
+  // B の画面は、操作しなくても理由つきで切り替わる。前の URL は、見つからない画面になる
+  await expect(b.page.getByText('UC 開発は削除されました')).toBeVisible()
+  await expectNoWorkspace(b.page)
+  await b.page.goBack()
   await expect(b.page.getByRole('heading', { level: 1, name: '見つかりません' })).toBeVisible()
   await b.page.goto('/')
   await expectNoWorkspace(b.page)

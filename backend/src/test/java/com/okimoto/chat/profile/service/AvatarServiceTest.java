@@ -17,6 +17,9 @@ import com.okimoto.chat.common.repository.FileStorage;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.calc.Profile;
 import com.okimoto.chat.profile.repository.ProfileRepository;
+import com.okimoto.chat.realtime.redis.EventPublisher;
+import com.okimoto.chat.realtime.repository.ChangeRepository;
+import com.okimoto.chat.realtime.service.Announcer;
 import java.net.URI;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -35,7 +38,13 @@ class AvatarServiceTest {
   private final ProfileService profiles = mock(ProfileService.class);
   private final FileStorage storage = mock(FileStorage.class);
   private final FileDeletionRepository deletions = mock(FileDeletionRepository.class);
-  private final AvatarService service = new AvatarService(repository, profiles, storage, deletions);
+  private final AvatarService service =
+      new AvatarService(
+          repository,
+          profiles,
+          storage,
+          deletions,
+          new Announcer(mock(EventPublisher.class), mock(ChangeRepository.class)));
 
   private static void assertCode(Runnable call, String code) {
     assertThatThrownBy(call::run)

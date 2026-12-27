@@ -321,20 +321,21 @@ sequenceDiagram
 | `read.changed` | 会話（かスレッド）と、読んだ位置 | 本人の画面すべて（読んだ画面では位置が変わらない） | F-52 |
 | `typing` | `conversationId`・`rootPostId`・`userId` | 本人を除く参加者 | F-61 |
 | `presence.changed` | `userId`・`online` | 同じワークスペースの人 | F-60 |
-| `user.changed` | 変わった人の情報 | 同じワークスペースの人 | F-03, F-04 |
-| `workspace.changed` | 名前・オーナー | メンバー | F-16 |
+| `user.changed` | `userId`・`user`（`users` の1人分と同じ形。退会した人は「退会したユーザー」） | 同じワークスペースの人と本人 | F-03, F-04 |
+| `workspace.changed` | `workspaceId`（画面は取り直す） | メンバー | F-16 |
 | `workspace.membersChanged` | `workspaceId`（画面は取り直す） | メンバー | F-12, F-14, F-15 |
-| `workspace.removed` | `workspaceId`・名前・理由（`kicked`・`left`・`deleted`） | 見られなくなった人 | F-15, F-16 |
+| `workspace.removed` | `workspaceId`・`name`・`reason`（`kicked`・`left`・`deleted`）・`byUserId`（操作した人） | 見られなくなった人 | F-15, F-16 |
 | `workspace.channelsChanged` | `workspaceId` だけ（画面は一覧を取り直す） | メンバー | F-20〜F-22, F-24, F-25 |
-| `conversation.changed` | 会話の情報、参加者の数、ミュート | 参加者（ミュートは本人だけ） | F-24, F-25, F-27, F-55 |
+| `conversation.changed` | `workspaceId`・`conversationId`（画面は取り直す） | 参加者（ミュートは本人だけ） | F-24, F-25, F-27, F-55 |
 | `conversation.added` | `workspaceId`・`conversationId`（画面は一覧を取り直す） | 参加した・招待された人。DM は、最初の投稿のときに2人 | F-12, F-22, F-23, F-31 |
-| `conversation.removed` | `conversationId`・名前・理由（`removed`・`left`・`deleted`） | 見られなくなった人 | F-21, F-22, F-27 |
+| `conversation.removed` | `workspaceId`・`conversationId`・`name`・`reason`（`removed`・`left`・`deleted`）・`byUserId` | 見られなくなった人 | F-21, F-22, F-27 |
 
 - 本人宛ての受け口に送るので、同じ人が複数のタブを開いていれば、すべてに届く。`ready`・`resync` だけは、その接続に送る
 - `ready` は購読した受け口を通って届くので、届いた時点で購読は済んでいる。5秒たっても届かなければ、つなぎ直す
 - **投稿・編集・削除・リアクションは、すべて `post.changed` の1種類にまとめる**。変わったあとの投稿をそのまま送るので、画面は「`changeSeq` が大きければ置き換える」だけで済み、二重に届いても順番が入れ替わっても壊れない
 - `workspace.channelsChanged` は、パブリックチャンネルが関わるときだけ送る（非公開への切替を含む）。プライベートの変化を、参加していない人に感づかせない
-- 見られなくなった人には、`…removed` を送るのと同時に、サーバー側で配信先から外す
+- 人・ワークスペース・チャンネルの変化は、ID だけを送って画面に取り直させる。見える範囲を、取り直す API の権限の確認だけで決めるため。`…removed` は、取り直しても理由が分からないので名前と理由を入れる。`byUserId` が自分なら、画面は理由を出さない
+- 見られなくなった人へは、配る直前の参加者の確認（4.1）で、それからの知らせが止まる。WebSocket は切らない。`4401` はログインが切れた合図で、切ると画面がログインへ移り、ほかのワークスペースも使えなくなる（AC-F15-3 に反する）ため
 - `post.readCounts` は、会話ごとに1秒分をまとめ、新しい100件の投稿までを対象にする。それより古い投稿の数は、開き直したときに取る。2台から前後して届くことがあるので、画面は大きいほうを残す
 
 ### 4.4 切れたとき

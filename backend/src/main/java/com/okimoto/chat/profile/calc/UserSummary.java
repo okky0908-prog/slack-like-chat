@@ -13,6 +13,9 @@ public record UserSummary(String displayName, @Nullable String avatarUrl, boolea
 
   private static final String DELETED_NAME = "退会したユーザー";
 
+  /** 退会した人の表示 */
+  public static final UserSummary DELETED = new UserSummary(DELETED_NAME, null, true);
+
   public static UserSummary of(Profile profile) {
     return new UserSummary(
         profile.deleted() ? DELETED_NAME : profile.displayName(),

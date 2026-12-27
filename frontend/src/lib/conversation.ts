@@ -1,4 +1,4 @@
-import type { PostChanges, PostPage } from './api/client'
+import type { PostChanges, PostPage, UserSummary } from './api/client'
 import {
   addBefore,
   failCatchUp,
@@ -31,9 +31,14 @@ export interface Conversation {
   loadBefore: () => void
   /** 投稿の知らせか、自分の投稿の応答が届いた */
   receive: (change: PostChanged) => void
+  /** 人の表示名・アバターが変わった。過去の投稿の表示も変わる（AC-F03-1） */
+  changeUser: (userId: number, user: UserSummary) => void
   /** 取りこぼしたかもしれない（つながった、など）ので、差分を取る */
   catchUp: () => void
 }
+
+/** 続きの一覧が古いときに、取り直す回数。サーバーの番号は減らないので、ふつうは1〜2回で終わる */
+const MAX_BEFORE_ATTEMPTS = 3
 
 export function createConversation(
   getPosts: (before?: number) => Promise<PostPage>,
@@ -71,6 +76,13 @@ export function createConversation(
       early.push(change)
     } else {
       apply(receiveChange(state.window, change))
+    }
+  }
+
+  function changeUser(userId: number, user: UserSummary) {
+    const { window } = state
+    if (window !== null && userId in window.users) {
+      set({ window: { ...window, users: { ...window.users, [userId]: user } } })
     }
   }
 
@@ -137,8 +149,13 @@ export function createConversation(
    * そのまま足すと、変わる前の投稿が残り、反映済みの番号は先へ進んでいるので、あとからも直らないため
    */
   async function getBefore(before?: number): Promise<PostPage> {
-    const page = await getPosts(before)
-    return page.lastSeq < state.window!.appliedSeq ? getBefore(before) : page
+    for (let attempt = 1; attempt <= MAX_BEFORE_ATTEMPTS; attempt++) {
+      const page = await getPosts(before)
+      if (page.lastSeq >= state.window!.appliedSeq) {
+        return page
+      }
+    }
+    throw new Error('続きの一覧が古いまま')
   }
 
   async function loadBefore() {
@@ -167,6 +184,7 @@ export function createConversation(
     load: () => void load(),
     loadBefore: () => void loadBefore(),
     receive,
+    changeUser,
     catchUp,
   }
 }

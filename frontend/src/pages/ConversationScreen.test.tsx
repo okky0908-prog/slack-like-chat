@@ -520,6 +520,18 @@ describe('スクロール', () => {
     expect(newPosts()).not.toBeInTheDocument()
   })
 
+  test('AC-F39-4 上へ動かした直後_スクロールの通知の前に投稿が届いても_下へ引き戻さない', async () => {
+    await open(server(many(1, 10)))
+    const { element, scrollTo } = layout()
+    scrollTo(700)
+
+    element.scrollTop = 400
+    arrives(post(11))
+
+    expect(element.scrollTop).toBe(400)
+    expect(newPosts()).toBeInTheDocument()
+  })
+
   test('自分で下まで進んだら_新しい投稿の印は消える', async () => {
     await open(server(many(1, 10)))
     const { scrollTo } = layout()

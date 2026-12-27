@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Navigate } from 'react-router'
 import { AuthLayout } from '../components/AuthLayout'
 import { CreateWorkspaceDialog } from '../components/CreateWorkspaceDialog'
 import { MeMenu } from '../components/MeMenu'
+import { Redirect } from '../components/Redirect'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { useMe } from '../lib/auth'
 import { pickWorkspace } from '../lib/lastWorkspace'
@@ -34,7 +34,7 @@ export function HomePage() {
     <WithWorkspaces>
       {(workspaces) => {
         const workspace = me ? pickWorkspace(me.id, workspaces) : undefined
-        return workspace ? <Navigate to={`/w/${workspace.id}`} replace /> : <NoWorkspace />
+        return workspace ? <Redirect to={`/w/${workspace.id}`} /> : <NoWorkspace />
       }}
     </WithWorkspaces>
   )

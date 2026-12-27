@@ -8,7 +8,7 @@ const bodies = (page: Page) => page.getByRole('log', { name: '投稿' }).getByTe
 const input = (page: Page) => page.getByRole('textbox', { name: 'メッセージを入力' })
 const dmList = (page: Page) => page.getByRole('list', { name: 'ダイレクトメッセージ' })
 
-test('AC-F14-3 AC-F31-1 AC-F31-4 メンバー一覧から DM を始めると_相手の一覧に再読み込みなしで出て_相手がいなくなると送れない理由が出る', async ({
+test('UC-05 AC-F14-3 AC-F31-1 AC-F31-4 メンバー一覧から DM を始めると_相手の一覧に再読み込みなしで出て_相手がいなくなると送れない理由が出る', async ({
   page,
   browser,
 }) => {

@@ -15,6 +15,9 @@ import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.calc.Profile;
 import com.okimoto.chat.profile.redis.ProfileCache;
 import com.okimoto.chat.profile.repository.ProfileRepository;
+import com.okimoto.chat.realtime.redis.EventPublisher;
+import com.okimoto.chat.realtime.repository.ChangeRepository;
+import com.okimoto.chat.realtime.service.Announcer;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +31,11 @@ class ProfileServiceTest {
 
   private final ProfileRepository repository = mock(ProfileRepository.class);
   private final ProfileCache cache = mock(ProfileCache.class);
-  private final ProfileService service = new ProfileService(repository, cache);
+  private final ProfileService service =
+      new ProfileService(
+          repository,
+          cache,
+          new Announcer(mock(EventPublisher.class), mock(ChangeRepository.class)));
 
   @Test
   void キャッシュを読めなければ_DBから答える() {

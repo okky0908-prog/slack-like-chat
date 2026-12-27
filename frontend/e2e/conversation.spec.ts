@@ -188,7 +188,7 @@ async function deletePost(page: Page, text: string) {
     .click()
 }
 
-test('AC-F32-1 AC-F32-2 AC-F41-1 編集と削除は相手の画面に再読み込みなしで届き_上を読んでいる位置は動かない', async ({
+test('UC-08 AC-F32-1 AC-F32-2 AC-F41-1 編集と削除は相手の画面に再読み込みなしで届き_上を読んでいる位置は動かない', async ({
   page,
   browser,
 }) => {
