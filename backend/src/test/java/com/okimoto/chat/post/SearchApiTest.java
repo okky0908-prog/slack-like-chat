@@ -215,6 +215,18 @@ class SearchApiTest {
   }
 
   @Test
+  void AC_F21_2_削除したチャンネルの投稿は_検索に残らない() {
+    Team team = team();
+    posted(team.alice(), team.dev(), "消える話");
+    assertThat(found(team.alice(), team.workspace(), "q", "消える")).hasSize(1);
+
+    assertThat(team.owner().browser().delete("/api/channels/" + team.dev()).status())
+        .isEqualTo(204);
+
+    assertThat(found(team.alice(), team.workspace(), "q", "消える")).isEmpty();
+  }
+
+  @Test
   void AC_F38_4_返信も見つかり_投稿は一覧と同じ形で_人の情報と一緒に返る() {
     Team team = team();
     long root = posted(team.alice(), team.general(), "元の投稿");

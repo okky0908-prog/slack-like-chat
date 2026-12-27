@@ -178,7 +178,7 @@ CSRF の値（Cookie `XSRF-TOKEN`）は、どの応答でも、まだ持って�
 | `GET /api/conversations/{c}/posts` | 本体の投稿50件。`before`・`after`・`around` に `seq` を渡す。なければ最新。会話の `lastSeq` も返す | 参加者 | F-30, F-39 |
 | `GET /api/conversations/{c}/changes?since=` | その番号より後に変わった投稿。200件を超えたら `tooMany: true` とし、投稿は返さない。画面は最新を取り直す | 参加者 | F-40 |
 | `POST /api/conversations/{c}/posts` | 投稿・返信。`clientPostId`・`body`・`parentId`・`attachmentIds` | 参加者 | F-30, F-33, F-35, F-37 |
-| `GET /api/posts/{p}` | 1件。`?post=` の URL を開くときに、場所を知るために使う | 参加者 | F-38, F-54 |
+| `GET /api/posts/{p}` | 1件（`{"post", "root", "users"}`、`root` は `null`）。`?post=` の URL を開くときに、場所を知るために使う。ない・見られない・消えた投稿は 404 | 参加者 | F-38, F-54 |
 | `PATCH /api/posts/{p}` | 編集 | 書いた人 | F-32, F-37 |
 | `DELETE /api/posts/{p}` | 削除 | 書いた人、チャンネルに参加しているオーナー | F-32, F-41 |
 | `GET /api/posts/{p}/replies` | 返信50件。渡し方は本体と同じ | 参加者 | F-33, F-39 |
@@ -240,10 +240,12 @@ sequenceDiagram
 | `PUT /api/posts/{p}/thread-read` | スレッドをここまで表示した（`seq`） | F-53, F-62 |
 | `GET /api/workspaces/{w}/activity` | メンションと返信を20件ずつ | F-51, F-53, F-54 |
 | `PUT /api/activity/{p}/read` | 1件を既読にする（編集で足されたメンションなど） | F-51 |
-| `GET /api/workspaces/{w}/search` | 検索。`q`・`from`（人）・`in`（会話）・`after`・`before`（日時）。合計の件数と20件 | F-38, F-43 |
+| `GET /api/workspaces/{w}/search` | 検索。`q`・`from`（人）・`in`（会話）・`after`・`before`（日時）・`olderThan`。合計の件数と20件 | F-38, F-43 |
 
 - 既読は、画面が約1秒ごとにまとめて送る（N-20）
 - 検索の日付は、画面が見ている人の時間帯で「始まりの日の0時」「終わりの日の翌日の0時」に変えて送る。サーバーは `after` 以上、`before` 未満で探す
+- 検索が返すのは `{"total", "posts", "users", "hasMore"}`。`posts` は新しい順で、形は 3.1 と同じ（返信も含む）。続きは、`olderThan` に最後の投稿の ID を渡して取る（読んでいる間に投稿が増えても、ずれない）
+- 検索の条件が1つもない、`q` が100文字を超える、日時や番号として読めないものは 400。見られない場所を `in` に渡すと、ない場所と同じく0件。ワークスペースのメンバーでなければ 404
 
 ## 3. 主なデータの形
 

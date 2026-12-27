@@ -128,3 +128,37 @@ test('AC-F35-5 送信に失敗した添付だけを送り直せ_ファイルを�
     await context.close()
   }
 })
+
+test('UC-06 A が画像とマークダウンで投稿し_B がリアクションとスレッドで返す', async ({
+  page,
+  browser,
+}) => {
+  const { guest, context } = await team(page, browser, 'ユースケース6')
+  try {
+    await page.getByLabel('ファイルを選ぶ').setInputFiles({
+      name: '図.png',
+      mimeType: 'image/png',
+      buffer: await draw(page, 'image/png'),
+    })
+    await input(page).fill('**案**です')
+    await expect(send(page)).toBeEnabled()
+    await send(page).click()
+
+    const received = log(guest).getByRole('article')
+    await expect(received.locator('strong')).toHaveText('案')
+    await expect(received.getByRole('img', { name: '図.png' })).toBeVisible()
+    await received.hover()
+    await received.getByRole('button', { name: 'リアクション' }).click()
+    await received.getByRole('group').getByRole('button', { name: '👍' }).click()
+    await received.hover()
+    await received.getByRole('button', { name: '返信する' }).click()
+    await guest.getByRole('textbox', { name: '返信を入力' }).fill('進めましょう')
+    await guest.getByRole('textbox', { name: '返信を入力' }).press('Enter')
+
+    await expect(log(page).getByRole('button', { name: '👍 1人' })).toBeVisible()
+    await log(page).getByRole('button', { name: '返信 1件' }).click()
+    await expect(page.getByRole('log', { name: '返信' }).getByText('進めましょう')).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
