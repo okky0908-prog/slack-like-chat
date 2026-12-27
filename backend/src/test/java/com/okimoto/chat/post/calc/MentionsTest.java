@@ -18,6 +18,8 @@ class MentionsTest {
     // 前後に _ のあるユーザーID は、斜体と区別するために \ を付けて書く（画面の候補が付ける）
     assertThat(Mentions.usernames("@\\_bob_ さん")).containsExactly("_bob_");
     assertThat(Mentions.usernames("| 表 |\n|---|\n| @tanaka |")).containsExactly("tanaka");
+    // 終わりが数字なら、メールアドレスのリンクにならない
+    assertThat(Mentions.usernames("x-@tanaka.c1")).containsExactly("tanaka");
   }
 
   @ParameterizedTest
@@ -25,6 +27,7 @@ class MentionsTest {
       strings = {
         "mail@tanaka",
         "1@tanaka",
+        "x-@tanaka.com",
         "`@tanaka`",
         "``a ` @tanaka``",
         "```\n@tanaka\n```",

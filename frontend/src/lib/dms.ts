@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { ReadState, Sidebar, SidebarDm } from './api/client'
+import type { ActivityCounts, ReadState, Sidebar, SidebarDm } from './api/client'
 import { useMe } from './auth'
 import { sidebarKey } from './channels'
 import { throttle } from './reads'
 import { useRealtime } from './realtime/context'
 import type { PostChanged } from './realtime/posts'
-import { applyRead, countPost, type Counted } from './unread'
+import { applyActivity, applyRead, countPost, type Counted } from './unread'
 
 export const DM_KEY = ['dm'] as const
 
@@ -57,6 +57,12 @@ export function useSidebarUpdates(workspaceId: number) {
         )
       } else if (type === 'read.changed') {
         update((sidebar) => applyRead(sidebar, data as ReadState))
+      } else if (type === 'activity.changed') {
+        const counts = data as ActivityCounts
+        // 知らせは、ほかのワークスペースの分も届く
+        if (counts.workspaceId === workspaceId) {
+          update((sidebar) => ({ sidebar: applyActivity(sidebar, counts), stale: false }))
+        }
       }
     },
     onCatchUp: () => {},

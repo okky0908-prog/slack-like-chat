@@ -2,44 +2,21 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
+import { PostLink } from '../components/PostLink'
+import linkStyles from '../components/PostLink.module.css'
 import { WithWorkspaces } from '../components/WithWorkspaces'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
-import {
-  listMembers,
-  searchPosts,
-  type Post,
-  type Sidebar,
-  type UserSummary,
-  type Workspace,
-} from '../lib/api/client'
-import { channelLabel, useSidebar } from '../lib/channels'
-import { formatDateTime } from '../lib/datetime'
+import { listMembers, searchPosts, type Workspace } from '../lib/api/client'
+import { useSidebar } from '../lib/channels'
 import { membersKey } from '../lib/dms'
 import { errorMessage, fieldErrorMessages } from '../lib/messages'
-import { apiQuery, excerpt, hasCondition, readConditions, toQuery } from '../lib/search'
+import { placesOf, type Place } from '../lib/places'
+import { apiQuery, hasCondition, readConditions, toQuery } from '../lib/search'
 import { findWorkspace } from '../lib/workspaces'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './SearchPage.module.css'
 import pageStyles from './WorkspacePages.module.css'
 import { setTitle } from '../lib/title'
-
-/** 探せる場所（参加しているチャンネルと DM） */
-function placesOf(sidebar: Sidebar | undefined) {
-  return [
-    ...(sidebar?.channels ?? []).map((c) => ({
-      id: c.conversationId,
-      kind: 'c',
-      label: channelLabel(c),
-    })),
-    ...(sidebar?.dms ?? []).map((d) => ({
-      id: d.conversationId,
-      kind: 'd',
-      label: `DM：${sidebar?.users[d.partnerId].displayName}`,
-    })),
-  ]
-}
-
-type Place = ReturnType<typeof placesOf>[number]
 
 /** S-25 の中身。条件は URL に入れるので、戻っても同じ結果が出る */
 function SearchScreen({ workspace }: { workspace: Workspace }) {
@@ -183,11 +160,11 @@ function Results({ workspaceId, places }: { workspaceId: number; places: Place[]
         {total > 0 ? `${total}件` : '見つかりません。言葉を短くするか、条件を減らしてください'}
       </output>
       {total > 0 && (
-        <ul className={styles.list} aria-label="検索の結果">
+        <ul className={linkStyles.list} aria-label="検索の結果">
           {pages.flatMap((page) =>
             page.posts.map((post) => (
               <li key={post.id}>
-                <Result
+                <PostLink
                   workspaceId={workspaceId}
                   post={post}
                   author={page.users[post.authorId]}
@@ -213,46 +190,6 @@ function Results({ workspaceId, places }: { workspaceId: number; places: Place[]
         </div>
       )}
     </>
-  )
-}
-
-function Result({
-  workspaceId,
-  post,
-  author,
-  place,
-  q,
-}: {
-  workspaceId: number
-  post: Post
-  author: UserSummary
-  /** サイドバーを読めなかったときは、分からない */
-  place: Place | undefined
-  q: string
-}) {
-  const thread = post.parentId === null ? '' : `thread=${post.parentId}&`
-  const where = [
-    place?.label,
-    author.displayName,
-    formatDateTime(post.createdAt),
-    post.parentId !== null && '返信',
-  ]
-  return (
-    <Link
-      className={styles.result}
-      to={`/w/${workspaceId}/${place?.kind ?? 'c'}/${post.conversationId}?${thread}post=${post.id}`}
-    >
-      <span className={styles.where}>{where.filter(Boolean).join('・')}</span>
-      <span>
-        {excerpt(post.body ?? '', q).map((part, i) =>
-          // oxlint-disable-next-line react/no-array-index-key -- 並びが変わらない
-          part.hit ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
-        )}
-        {post.attachments.length > 0 && (
-          <span className={styles.where}> 添付 {post.attachments.length}件</span>
-        )}
-      </span>
-    </Link>
   )
 }
 

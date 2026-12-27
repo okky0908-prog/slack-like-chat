@@ -15,6 +15,7 @@ import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
 
+import com.okimoto.chat.activity.repository.ActivityItems;
 import com.okimoto.chat.attachment.calc.Attachment;
 import com.okimoto.chat.attachment.repository.AttachmentRepository;
 import com.okimoto.chat.common.repository.VisibleConversations;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -98,11 +100,16 @@ public class PostRepository {
    *
    * @param root 返信なら、返信の数の変わった元の投稿
    * @param startedDmIn DM の最初の投稿なら、そのワークスペース。2人の一覧に、この DM が増える
+   * @param notified 「メンションと返信」の数が変わった人
    */
   public record Creation(
-      Outcome outcome, @Nullable Post post, @Nullable Post root, @Nullable Long startedDmIn) {
+      Outcome outcome,
+      @Nullable Post post,
+      @Nullable Post root,
+      @Nullable Long startedDmIn,
+      Set<Long> notified) {
     public Creation(Outcome outcome, @Nullable Post post) {
-      this(outcome, post, null, null);
+      this(outcome, post, null, null, Set.of());
     }
   }
 
@@ -110,10 +117,12 @@ public class PostRepository {
    * 編集・削除・リアクションの結果。{@code CHANGED}・{@code UNCHANGED} のときだけ {@code post} がある
    *
    * @param root 返信を消したときの、返信の数の変わった元の投稿
+   * @param notified 「メンションと返信」の一覧か数が変わった人
    */
-  public record Change(Outcome outcome, @Nullable Post post, @Nullable Post root) {
+  public record Change(
+      Outcome outcome, @Nullable Post post, @Nullable Post root, Set<Long> notified) {
     public Change(Outcome outcome, @Nullable Post post) {
-      this(outcome, post, null);
+      this(outcome, post, null, Set.of());
     }
   }
 
@@ -129,7 +138,7 @@ public class PostRepository {
         userId,
         Permitted.AUTHOR,
         mentioned,
-        (tx, changeSeq) -> {
+        (tx, changeSeq, target) -> {
           if (isEmpty && !AttachmentRepository.existsOn(tx, postId)) {
             throw new Cancelled(Outcome.BODY_REQUIRED);
           }
@@ -143,8 +152,13 @@ public class PostRepository {
                   .returning()
                   .fetchOne();
           if (edited != null) {
+            Set<Long> before = ActivityItems.mentioned(tx, target.isDm(), edited);
             deleteMentions(tx, postId);
             addMentions(tx, edited.getConversationId(), postId, mentioned);
+            Set<Long> after = ActivityItems.mentioned(tx, target.isDm(), edited);
+            target
+                .notified()
+                .addAll(ActivityItems.edited(tx, target.workspaceId(), edited, before, after));
           }
           return edited;
         });
@@ -157,8 +171,9 @@ public class PostRepository {
         userId,
         Permitted.AUTHOR_OR_OWNER,
         Set.of(),
-        (tx, changeSeq) -> {
+        (tx, changeSeq, target) -> {
           deleteMentions(tx, postId);
+          target.notified().addAll(ActivityItems.deleted(tx, postId));
           AttachmentRepository.deleteOf(tx, postId);
           tx.deleteFrom(REACTIONS).where(REACTIONS.POST_ID.eq(postId)).execute();
           return tx.update(POSTS)
@@ -183,7 +198,7 @@ public class PostRepository {
         userId,
         Permitted.PARTICIPANT,
         Set.of(),
-        (tx, changeSeq) -> {
+        (tx, changeSeq, target) -> {
           int count =
               on
                   ? tx.insertInto(REACTIONS, REACTIONS.POST_ID, REACTIONS.EMOJI, REACTIONS.USER_ID)
@@ -213,9 +228,16 @@ public class PostRepository {
     PARTICIPANT
   }
 
+  /**
+   * 変える投稿のある場所
+   *
+   * @param notified 「メンションと返信」の一覧か数が変わった人を、ここに足す
+   */
+  private record Target(long workspaceId, boolean isDm, Set<Long> notified) {}
+
   /** 投稿の行を変える。変えるものがなければ null */
   private interface RowChange {
-    @Nullable PostsRecord apply(DSLContext tx, long changeSeq);
+    @Nullable PostsRecord apply(DSLContext tx, long changeSeq, Target target);
   }
 
   /**
@@ -268,7 +290,8 @@ public class PostRepository {
         if (changeSeq == null || !visible(tx, conversationId, userId)) {
           throw new Cancelled(Outcome.NOT_FOUND);
         }
-        PostsRecord changed = rowChange.apply(tx, changeSeq);
+        Target target = new Target(found.value2(), found.value3().equals("dm"), new HashSet<>());
+        PostsRecord changed = rowChange.apply(tx, changeSeq, target);
         if (changed == null) {
           throw new Cancelled(Outcome.UNCHANGED);
         }
@@ -276,7 +299,8 @@ public class PostRepository {
         return new Change(
             Outcome.CHANGED,
             toPost(tx, changed),
-            isDeletedReply ? recountReplies(tx, changed.getParentId(), changeSeq) : null);
+            isDeletedReply ? recountReplies(tx, changed.getParentId(), changeSeq) : null,
+            target.notified());
       });
     } catch (Cancelled e) {
       return e.outcome == Outcome.UNCHANGED ? unchanged(postId) : new Change(e.outcome, null);
@@ -415,12 +439,20 @@ public class PostRepository {
           throw new Cancelled(Outcome.ATTACHMENT_INVALID);
         }
         addMentions(tx, conversationId, inserted.getId(), mentioned);
+        if (root != null) {
+          ActivityItems.follow(tx, root, inserted);
+        }
+        Set<Long> notified =
+            root == null && mentioned.isEmpty()
+                ? Set.of()
+                : ActivityItems.added(tx, conversation.getWorkspaceId(), isDm, inserted);
         // 編集も削除も投稿のあとにしか起きないので、1番は最初の投稿
         return new Creation(
             Outcome.CREATED,
             toPost(tx, inserted),
             parentId == null ? null : countReply(tx, parentId, inserted),
-            isDm && seq == 1 ? conversation.getWorkspaceId() : null);
+            isDm && seq == 1 ? conversation.getWorkspaceId() : null,
+            notified);
       });
     } catch (Cancelled e) {
       return e.outcome == Outcome.EXISTING
@@ -504,7 +536,11 @@ public class PostRepository {
     }
     PostsRecord root = parentId == null ? null : root(db, conversationId, parentId);
     return new Creation(
-        Outcome.EXISTING, toPost(db, found), root == null ? null : toPost(db, root), null);
+        Outcome.EXISTING,
+        toPost(db, found),
+        root == null ? null : toPost(db, root),
+        null,
+        Set.of());
   }
 
   /**
@@ -668,7 +704,7 @@ public class PostRepository {
   }
 
   /** メンション・添付・リアクションは、投稿の数によらず1回ずつの問い合わせで読む */
-  static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
+  public static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
     List<Long> ids = rows.stream().map(PostsRecord::getId).toList();
     Map<Long, List<Attachment>> attachments = AttachmentRepository.ofPosts(db, ids);
     Map<Long, List<Mention>> mentions =

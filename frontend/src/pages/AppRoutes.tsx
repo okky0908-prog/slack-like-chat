@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 import { GuestOnly, RequireAuth } from '../components/MeGate'
 import { useSignOutOnUnauthorized } from '../lib/auth'
 import { AccountPage } from './AccountPage'
+import { ActivityPage } from './ActivityPage'
 import { ChannelsPage } from './ChannelsPage'
 import { DmPage } from './DmPage'
 import { HomePage } from './HomePage'
@@ -31,6 +32,7 @@ export function AppRoutes() {
         <Route path="/w/:workspaceId/d/:dmId" element={<DmPage />} />
         <Route path="/w/:workspaceId/channels" element={<ChannelsPage />} />
         <Route path="/w/:workspaceId/members" element={<MembersPage />} />
+        <Route path="/w/:workspaceId/activity" element={<ActivityPage />} />
         <Route path="/w/:workspaceId/search" element={<SearchPage />} />
         <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsPage />} />
         <Route path="/settings/profile" element={<ProfilePage />} />

@@ -12,6 +12,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.okimoto.chat.activity.repository.ActivityRepository;
+import com.okimoto.chat.activity.service.ActivityNotifier;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.post.calc.Post;
 import com.okimoto.chat.post.repository.PostRepository;
@@ -57,7 +59,13 @@ class PostServiceTest {
   private final ProfileService profiles = mock(ProfileService.class);
   private final EventPublisher events = mock(EventPublisher.class);
   private final PostService service =
-      new PostService(posts, profiles, events, mock(ReadRepository.class));
+      new PostService(
+          posts,
+          profiles,
+          events,
+          mock(ReadRepository.class),
+          mock(ActivityRepository.class),
+          mock(ActivityNotifier.class));
 
   @BeforeEach
   void 書いた人() {

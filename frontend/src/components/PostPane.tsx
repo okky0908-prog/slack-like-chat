@@ -15,7 +15,9 @@ import {
   getPosts,
   getReplies,
   hasErrorCode,
+  markActivityRead,
   markRead,
+  markThreadRead,
   markUnreadFrom,
   type PageRange,
   type Post,
@@ -36,7 +38,7 @@ import {
 } from '../lib/messages'
 import { useOutbox } from '../lib/outbox'
 import { createReader } from '../lib/reads'
-import { clearUnread } from '../lib/unread'
+import { applyRead, clearUnread, isEditedMention } from '../lib/unread'
 import { useUploads } from '../lib/uploads'
 import { useRealtime } from '../lib/realtime/context'
 import type { PostChanged } from '../lib/realtime/posts'
@@ -112,18 +114,32 @@ export function PostPane({
   )
   const state = useSyncExternalStore(conversation.subscribe, conversation.getState)
   useEffect(() => conversation.load(), [conversation])
-  // 読んだ位置を送る（F-52）。スレッドの既読は、返信の通知と一緒に作る
+  // 読んだ位置を送る（F-52）。本体とスレッドは、別の位置を持つ
   const queryClient = useQueryClient()
-  const [reader] = useState(() => createReader((seq) => markRead(conversationId, seq)))
+  const [reader] = useState(() =>
+    createReader((seq) =>
+      rootId === undefined ? markRead(conversationId, seq) : markThreadRead(rootId, seq),
+    ),
+  )
   useEffect(() => reader.flush, [reader])
   const { readSeq } = state
-  const onSeen = (seq: number, isEnd: boolean) => {
-    if (rootId !== undefined || reader.isPaused()) {
+  /** 1件ずつ既読にした、編集されたメンション */
+  const [marked] = useState(() => new Set<string>())
+  const onSeen = (seq: number, isEnd: boolean, visible: Post[]) => {
+    if (reader.isPaused()) {
       return
     }
     reader.start(readSeq)
     reader.see(seq)
-    if (isEnd) {
+    for (const post of visible.filter((p) => isEditedMention(p, me?.id))) {
+      const key = `${post.id} ${post.editedAt}`
+      if (!marked.has(key)) {
+        marked.add(key)
+        // 失敗したら、次に確かめるときに送り直す
+        markActivityRead(post.id).catch(() => marked.delete(key))
+      }
+    }
+    if (isEnd && rootId === undefined) {
       queryClient.setQueryData<Sidebar>(
         sidebarKey(workspaceId),
         (sidebar) => sidebar && clearUnread(sidebar, conversationId),
@@ -133,10 +149,21 @@ export function PostPane({
   const rewind = useMutation({
     mutationFn: async (post: Post) => {
       await reader.pause()
-      await markUnreadFrom(conversationId, post.id)
+      return markUnreadFrom(conversationId, post.id)
     },
     networkMode: 'always',
-    onSuccess: (_, post) => conversation.setUnreadFrom(post.seq),
+    onSuccess: (read, post) => {
+      conversation.setUnreadFrom(post.seq)
+      // 切れていて知らせが届かなくても、自分の画面には出す
+      const sidebar = queryClient.getQueryData<Sidebar>(sidebarKey(workspaceId))
+      if (sidebar) {
+        const counted = applyRead(sidebar, read)
+        queryClient.setQueryData(sidebarKey(workspaceId), counted.sidebar)
+        if (counted.stale) {
+          void queryClient.invalidateQueries({ queryKey: sidebarKey(workspaceId) })
+        }
+      }
+    },
     onError: () => reader.resume(),
   })
   useRealtime({
@@ -149,7 +176,7 @@ export function PostPane({
       } else if (event.type === 'read.changed') {
         // この画面か別の画面で「ここから未読にする」を選んだ
         const { conversationId: id, rewound } = event.data as ReadState
-        if (id === conversationId && rewound) {
+        if (id === conversationId && rewound && rootId === undefined) {
           void reader.pause()
         }
       } else if (event.type === 'user.changed') {

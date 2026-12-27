@@ -27,6 +27,10 @@ public final class Mentions {
   private static final Pattern MENTION =
       Pattern.compile("(?<![A-Za-z0-9])@([A-Za-z0-9_]{4,20})(?![A-Za-z0-9_])");
 
+  /** 画面では、メールアドレスもリンクになる（終わりが数字・{@code -}・{@code _} ならならない） */
+  private static final Pattern EMAIL =
+      Pattern.compile("[-.\\w+]++@[-\\w]++(?:\\.[-\\w]++)++(?<![-\\d_])");
+
   /** 画面では、書かれたままの URL もリンクになる */
   private static final Pattern URL = Pattern.compile("(?i)(https?://|www\\.)\\S+");
 
@@ -41,13 +45,17 @@ public final class Mentions {
     Node root = PARSER.parse(body);
     for (Node node = root; node != null; node = next(node, root)) {
       if (node instanceof Text text) {
-        Matcher matcher = MENTION.matcher(URL.matcher(text.getLiteral()).replaceAll(" "));
+        Matcher matcher = MENTION.matcher(withoutLinks(text.getLiteral()));
         while (matcher.find()) {
           found.add(matcher.group(1).toLowerCase(Locale.ROOT));
         }
       }
     }
     return found;
+  }
+
+  private static String withoutLinks(String text) {
+    return EMAIL.matcher(URL.matcher(text).replaceAll(" ")).replaceAll(" ");
   }
 
   /** 書かれた順の次。リンクと画像の中には入らない */

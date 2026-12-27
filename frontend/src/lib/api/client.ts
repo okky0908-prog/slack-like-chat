@@ -353,6 +353,8 @@ export interface SidebarChannel {
   isMuted: boolean
   /** 本体に未読があるか */
   hasUnread: boolean
+  /** 本体での、自分への未読のメンションの数（100まで） */
+  mentionCount: number
   /** 未読を数えたときの、会話の変更番号 */
   lastSeq: number
 }
@@ -371,6 +373,8 @@ export interface SidebarDm {
 /** サイドバー */
 export interface Sidebar {
   channels: SidebarChannel[]
+  /** 「メンションと返信」の未読の数（100まで） */
+  activityUnreadCount: number
   dms: SidebarDm[]
   /** DM の相手の表示 */
   users: Users
@@ -535,9 +539,9 @@ export interface PostPage {
   lastSeq: number
   hasBefore: boolean
   hasAfter: boolean
-  /** 読んだ位置。本体の一覧だけにある */
+  /** 読んだ位置。スレッドでは、そのスレッドの位置 */
   readSeq?: number
-  /** 未読の始まりの投稿の seq。未読がなければ null。本体の一覧だけにある */
+  /** 未読の始まりの投稿の seq。未読がなければ null。スレッドでは、知らせた返信だけを数える */
   firstUnreadSeq?: number | null
 }
 
@@ -602,6 +606,51 @@ export function markUnreadFrom(conversationId: number, postId: number): Promise<
     method: 'PUT',
     body: { postId },
   })
+}
+
+/** 知らせ `activity.changed`。本人の今の数（docs/api.md 4.3） */
+export interface ActivityCounts {
+  workspaceId: number
+  conversationId: number
+  /** この会話の本体での、未読のメンションの数 */
+  mentionCount: number
+  /** ワークスペースの「メンションと返信」の未読の数 */
+  activityUnreadCount: number
+}
+
+/** 「メンションと返信」の1件 */
+export interface ActivityItem {
+  kind: 'mention' | 'reply'
+  isUnread: boolean
+  post: Post
+}
+
+/** 新しい順に20件まで */
+export interface ActivityPage {
+  items: ActivityItem[]
+  users: Users
+  hasMore: boolean
+}
+
+/** olderThan は、続きを取るときの、前に返った最後の投稿の ID */
+export function listActivity(workspaceId: number, olderThan?: number): Promise<ActivityPage> {
+  const query = olderThan === undefined ? '' : `?olderThan=${olderThan}`
+  return request(`/api/workspaces/${workspaceId}/activity${query}`)
+}
+
+/** 1件を読んだ。読んだ位置より前の投稿に、編集でメンションが足されたときに使う */
+export function markActivityRead(postId: number): Promise<void> {
+  return request(`/api/activity/${postId}/read`, { method: 'PUT' })
+}
+
+/** スレッドをここまで表示した。前には戻らない */
+export function markThreadRead(rootId: number, seq: number): Promise<void> {
+  return request(`/api/posts/${rootId}/thread-read`, { method: 'PUT', body: { seq } })
+}
+
+/** 自分だけの、チャンネルのミュートの切替 */
+export function muteChannel(conversationId: number, isMuted: boolean): Promise<void> {
+  return request(`/api/channels/${conversationId}/mute`, { method: 'PUT', body: { isMuted } })
 }
 
 /** 投稿の1件。場所（会話・スレッド・番号）を知るために使う。ない・消えた・見られないなら 404 */

@@ -250,3 +250,25 @@
   line-height: 20px;
   text-align: center;
 }
+
+/* ふつうの未読（白）と見分ける。白い文字と 4.5:1 以上 */
+.badge.mention {
+  background: #c62828;
+  color: #ffffff;
+}
+
+.name,
+.muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 薄くしても、サイドバーの背景・選んだとき・合わせたときの背景と 4.5:1 以上 */
+.muted {
+  font-style: italic;
+  color: #a3aec3;
+}
+
+.item[aria-current='page'] .muted {
+  color: #ffffff;
+}

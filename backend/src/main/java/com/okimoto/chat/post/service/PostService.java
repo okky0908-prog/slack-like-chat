@@ -1,5 +1,7 @@
 package com.okimoto.chat.post.service;
 
+import com.okimoto.chat.activity.repository.ActivityRepository;
+import com.okimoto.chat.activity.service.ActivityNotifier;
 import com.okimoto.chat.attachment.calc.AttachmentRules;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
@@ -26,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -46,10 +49,19 @@ public class PostService {
   private final ProfileService profiles;
   private final EventPublisher events;
   private final ReadRepository reads;
+  private final ActivityRepository activity;
+  private final ActivityNotifier notifier;
 
   public PostService(
-      PostRepository posts, ProfileService profiles, EventPublisher events, ReadRepository reads) {
+      PostRepository posts,
+      ProfileService profiles,
+      EventPublisher events,
+      ReadRepository reads,
+      ActivityRepository activity,
+      ActivityNotifier notifier) {
     this.posts = posts;
+    this.activity = activity;
+    this.notifier = notifier;
     this.reads = reads;
     this.profiles = profiles;
     this.events = events;
@@ -118,7 +130,7 @@ public class PostService {
     Map<Long, UserSummary> users = users(withRoot(post, result.root()));
     boolean isNew = result.outcome() == Outcome.CREATED;
     if (isNew) {
-      publish(post, result.root(), users);
+      publish(post, result.root(), users, result.notified());
     }
     if (result.startedDmIn() != null) {
       events.publishToConversation(
@@ -182,13 +194,14 @@ public class PostService {
     Post post = Objects.requireNonNull(result.post());
     Map<Long, UserSummary> users = users(withRoot(post, result.root()));
     if (result.outcome() == Outcome.CHANGED) {
-      publish(post, result.root(), users);
+      publish(post, result.root(), users, result.notified());
     }
     return new Changed(post, result.root(), users);
   }
 
   /** 返信と元の投稿は、同じ変更番号で変わるので、1つの知らせにまとめる。分けると、片方だけ届かなかったときに画面が抜けに気づけない */
-  private void publish(Post post, @Nullable Post root, Map<Long, UserSummary> users) {
+  private void publish(
+      Post post, @Nullable Post root, Map<Long, UserSummary> users, Set<Long> notified) {
     Map<String, Object> data = new HashMap<>();
     data.put("conversationId", post.conversationId());
     data.put("changeSeq", post.changeSeq());
@@ -202,6 +215,9 @@ public class PostService {
       data.put("workspaceId", workspaceId);
     }
     events.publishToConversation(post.conversationId(), "post.changed", data);
+    if (workspaceId != null) {
+      notifier.changed(workspaceId, post.conversationId(), notified);
+    }
   }
 
   private static List<Post> withRoot(Post post, @Nullable Post root) {
@@ -251,14 +267,18 @@ public class PostService {
         position.firstUnreadSeq());
   }
 
-  /** スレッド。{@code root} は元の投稿、ほかは返信の一覧で {@link PostList} と同じ */
+  /**
+   * スレッド。{@code root} は元の投稿、{@code firstUnreadSeq} は知らせた返信の未読の始まり、ほかは返信の一覧で {@link PostList} と同じ
+   */
   public record ReplyList(
       Post root,
       List<Post> posts,
       Map<Long, UserSummary> users,
       long lastSeq,
       boolean hasBefore,
-      boolean hasAfter) {}
+      boolean hasAfter,
+      long readSeq,
+      @Nullable Long firstUnreadSeq) {}
 
   /**
    * 元の投稿と、返信を50件まで
@@ -266,6 +286,7 @@ public class PostService {
    * @throws ApiException 元の投稿がない・見られない、返信の ID（404）
    */
   public ReplyList replies(long rootId, long userId, PostRange range) {
+    ActivityRepository.Position position = activity.position(rootId, userId);
     ThreadPage thread =
         posts.thread(rootId, userId, range, PAGE_SIZE).orElseThrow(PostService::notFound);
     Page page = thread.replies();
@@ -277,7 +298,9 @@ public class PostService {
         users(shown),
         page.lastSeq(),
         page.hasBefore(),
-        page.hasAfter());
+        page.hasAfter(),
+        position.readSeq(),
+        position.firstUnreadSeq());
   }
 
   /** 差分。{@code tooMany}・{@code lastSeq} は {@link Changes} と同じ */
@@ -299,7 +322,7 @@ public class PostService {
   }
 
   /** 投稿に出てくる人の表示 */
-  Map<Long, UserSummary> users(Collection<Post> posts) {
+  public Map<Long, UserSummary> users(Collection<Post> posts) {
     Map<Long, UserSummary> users = new HashMap<>();
     profiles
         .profiles(posts.stream().flatMap(PostService::people).distinct().toList())

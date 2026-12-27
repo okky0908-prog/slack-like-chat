@@ -1,7 +1,8 @@
 import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import type { ReadState, Workspace } from '../lib/api/client'
+import type { ActivityCounts, ReadState, Workspace } from '../lib/api/client'
+import { ACTIVITY_KEY, activityKey } from '../lib/activity'
 import { ME_KEY, useMe } from '../lib/auth'
 import { CHANNEL_MEMBERS_KEY, CHANNELS_KEY, SIDEBAR_KEY } from '../lib/channels'
 import { DM_KEY, MEMBERS_KEY } from '../lib/dms'
@@ -37,18 +38,20 @@ const CATCH_UP_KEYS: QueryKey[] = [
   CHANNEL_MEMBERS_KEY,
   MEMBERS_KEY,
   DM_KEY,
+  ACTIVITY_KEY,
 ]
 
 /** 知らせの種類ごとの、取り直すもの。投稿の中の人の表示は、components/ConversationView が直す */
 const REFRESH_KEYS: Record<string, QueryKey[]> = {
-  'user.changed': [SIDEBAR_KEY, CHANNEL_MEMBERS_KEY, MEMBERS_KEY, DM_KEY],
+  'user.changed': [SIDEBAR_KEY, CHANNEL_MEMBERS_KEY, MEMBERS_KEY, DM_KEY, ACTIVITY_KEY],
   'workspace.changed': [WORKSPACES_KEY, CHANNEL_MEMBERS_KEY, MEMBERS_KEY],
   // DM は、相手がいなくなると書けなくなる（AC-F31-4）
   'workspace.membersChanged': [MEMBERS_KEY, CHANNELS_KEY, CHANNEL_MEMBERS_KEY, DM_KEY],
   'workspace.channelsChanged': [CHANNELS_KEY],
-  'conversation.changed': [SIDEBAR_KEY, CHANNELS_KEY, CHANNEL_MEMBERS_KEY],
+  // ミュートを切り替えると、ワークスペースの未読の印も変わる
+  'conversation.changed': [WORKSPACES_KEY, SIDEBAR_KEY, CHANNELS_KEY, CHANNEL_MEMBERS_KEY],
   'conversation.added': [WORKSPACES_KEY, SIDEBAR_KEY, CHANNELS_KEY],
-  'conversation.removed': [SIDEBAR_KEY, CHANNELS_KEY],
+  'conversation.removed': [WORKSPACES_KEY, SIDEBAR_KEY, CHANNELS_KEY, ACTIVITY_KEY],
   'workspace.removed': [WORKSPACES_KEY],
 }
 
@@ -109,17 +112,25 @@ export function RealtimeUpdates() {
     if (workspaceId === undefined || workspaceId === openId) {
       return
     }
-    if (isUnreadPost(post, me?.id)) {
-      markWorkspaceUnread(queryClient, workspaceId)
-    } else if (isUnreadGone(post, me?.id)) {
+    const isMarked = queryClient
+      .getQueryData<Workspace[]>(WORKSPACES_KEY)
+      ?.some((w) => w.id === workspaceId && w.hasUnread)
+    // ミュート中の会話かは、ここでは分からないので、サーバーに聞く（AC-F55-1）
+    if (isUnreadGone(post, me?.id) || (isUnreadPost(post, me?.id) && !isMarked)) {
       refreshWorkspaces()
     }
   }
-  function onRead({ workspaceId, unreadCount }: ReadState) {
+  function onRead({ workspaceId }: ReadState) {
+    if (workspaceId !== openId) {
+      refreshWorkspaces()
+    }
+  }
+  function onActivity({ workspaceId, activityUnreadCount }: ActivityCounts) {
+    void queryClient.invalidateQueries({ queryKey: activityKey(workspaceId) })
     if (workspaceId === openId) {
       return
     }
-    if (unreadCount > 0) {
+    if (activityUnreadCount > 0) {
       markWorkspaceUnread(queryClient, workspaceId)
     } else {
       refreshWorkspaces()
@@ -140,6 +151,8 @@ export function RealtimeUpdates() {
         onPost(data as PostChanged)
       } else if (type === 'read.changed') {
         onRead(data as ReadState)
+      } else if (type === 'activity.changed') {
+        onActivity(data as ActivityCounts)
       }
       if (type === 'workspace.removed') {
         void onWorkspaceRemoved(data as Removed)

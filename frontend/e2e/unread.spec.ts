@@ -4,6 +4,7 @@ import { call, team, watchReady } from './support/team.ts'
 
 // 未読と既読（docs/screens.md 3.1・S-20、docs/features.md F-50・F-52）
 
+// 投稿は完全一致で探す。時刻の「分」が3で終わると、続く「1番の投稿」と合わせて「31番の投稿」に見えるため
 const log = (page: Page) => page.getByRole('log', { name: '投稿' })
 const line = (page: Page) => log(page).getByRole('separator', { name: 'ここから未読' })
 const channels = (page: Page) => page.getByRole('list', { name: 'チャンネル' })
@@ -62,7 +63,7 @@ test('AC-F50-1 AC-F52-1 AC-F52-2 AC-F52-3 AC-F52-4 未読が別の端末にも�
 
     // 下まで見ている間に届いた投稿は、そのまま既読になる
     await posted(page, general, '31番の投稿')
-    await expect(log(guest).getByText('31番の投稿')).toBeInViewport()
+    await expect(log(guest).getByText('31番の投稿', { exact: true })).toBeInViewport()
     const position = async () =>
       (await call(guest, 'GET', `/api/conversations/${general}/posts`)).firstUnreadSeq
     await expect.poll(position).toBeNull()
@@ -77,7 +78,7 @@ test('AC-F50-1 AC-F52-1 AC-F52-2 AC-F52-3 AC-F52-4 未読が別の端末にも�
     await expect(line(guest)).toBeInViewport()
     // 開き直すまで、届いた投稿を見ていても既読にならない
     await posted(page, general, '32番の投稿')
-    await expect(log(guest).getByText('32番の投稿')).toBeInViewport()
+    await expect(log(guest).getByText('32番の投稿', { exact: true })).toBeInViewport()
     await expect(unread(guest)).toBeVisible()
 
     await guest.reload()

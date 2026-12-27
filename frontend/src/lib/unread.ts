@@ -1,4 +1,4 @@
-import type { Post, ReadState, Sidebar } from './api/client'
+import type { ActivityCounts, Post, ReadState, Sidebar } from './api/client'
 import type { PostChanged } from './realtime/posts'
 
 /*
@@ -27,6 +27,13 @@ export function isUnreadPost(post: Post, meId: number | undefined) {
 /** 消えると、未読の数が減るかもしれない投稿 */
 export function isUnreadGone(post: Post, meId: number | undefined) {
   return post.deletedAt !== null && post.parentId === null && post.authorId !== meId
+}
+
+/** 編集で自分へのメンションが足されたかもしれない投稿。読んだ位置より前だと、位置を送るだけでは既読にならない */
+export function isEditedMention(post: Post, meId: number | undefined) {
+  return (
+    post.editedAt !== null && post.authorId !== meId && post.mentions.some((m) => m.userId === meId)
+  )
 }
 
 export interface Counted {
@@ -101,7 +108,21 @@ export function clearUnread(sidebar: Sidebar, conversationId: number): Sidebar {
     : replace(sidebar, conversationId, { ...entry, unreadCount: 0 })
 }
 
+/** 「メンションと返信」の数が変わった（`activity.changed`） */
+export function applyActivity(sidebar: Sidebar, counts: ActivityCounts): Sidebar {
+  const { conversationId, mentionCount, activityUnreadCount } = counts
+  return {
+    ...sidebar,
+    activityUnreadCount,
+    channels: sidebar.channels.map((c) =>
+      c.conversationId === conversationId ? { ...c, mentionCount } : c,
+    ),
+  }
+}
+
 /** タブに出す数（docs/features.md 6章） */
 export function tabCount(sidebar: Sidebar | undefined) {
-  return (sidebar?.dms ?? []).reduce((sum, d) => sum + d.unreadCount, 0)
+  return sidebar === undefined
+    ? 0
+    : sidebar.dms.reduce((sum, d) => sum + d.unreadCount, sidebar.activityUnreadCount)
 }

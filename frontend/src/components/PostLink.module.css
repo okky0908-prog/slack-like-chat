@@ -1,0 +1,46 @@
+/* 投稿へのリンクの一覧（S-24・S-25） */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.list li {
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.result {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.result:hover {
+  background: var(--bg-soft);
+}
+
+.where {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.result mark {
+  background: #fde68a;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.unread {
+  margin-right: var(--space-1);
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
