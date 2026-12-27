@@ -19,6 +19,7 @@ import com.okimoto.chat.post.repository.PostRepository.Page;
 import com.okimoto.chat.post.repository.PostRepository.ThreadPage;
 import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.read.repository.ReadCountRepository;
 import com.okimoto.chat.read.repository.ReadRepository;
 import com.okimoto.chat.read.repository.ReadRepository.Position;
 import com.okimoto.chat.realtime.redis.EventPublisher;
@@ -45,11 +46,15 @@ public class PostService {
   /** 差分で返す投稿の数の上限（docs/api.md 2.4）。超えたら、画面は最新を取り直す */
   private static final int MAX_CHANGES = 200;
 
+  /** 差分と一緒に返す、既読の数の対象（自分の新しい投稿） */
+  private static final int MAX_READ_COUNTS = 100;
+
   private final PostRepository posts;
   private final ProfileService profiles;
   private final EventPublisher events;
   private final ReadRepository reads;
   private final ActivityRepository activity;
+  private final ReadCountRepository readCounts;
   private final ActivityNotifier notifier;
 
   public PostService(
@@ -58,7 +63,9 @@ public class PostService {
       EventPublisher events,
       ReadRepository reads,
       ActivityRepository activity,
-      ActivityNotifier notifier) {
+      ActivityNotifier notifier,
+      ReadCountRepository readCounts) {
+    this.readCounts = readCounts;
     this.posts = posts;
     this.activity = activity;
     this.notifier = notifier;
@@ -237,6 +244,8 @@ public class PostService {
   /**
    * 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page}、{@code readSeq}・{@code
    * firstUnreadSeq} は {@link Position} と同じ
+   *
+   * @param readCounts 自分の投稿の、読んだ人の数（投稿の ID ごと。F-62）。0人の投稿と、他人の投稿は入らない
    */
   public record PostList(
       List<Post> posts,
@@ -245,7 +254,8 @@ public class PostService {
       boolean hasBefore,
       boolean hasAfter,
       long readSeq,
-      @Nullable Long firstUnreadSeq) {}
+      @Nullable Long firstUnreadSeq,
+      Map<Long, Integer> readCounts) {}
 
   /**
    * 本体の投稿を50件まで
@@ -264,7 +274,17 @@ public class PostService {
         page.hasBefore(),
         page.hasAfter(),
         position.readSeq(),
-        position.firstUnreadSeq());
+        position.firstUnreadSeq(),
+        readCounts(page.posts(), userId));
+  }
+
+  /** 自分の投稿の、読んだ人の数 */
+  private Map<Long, Integer> readCounts(List<Post> posts, long userId) {
+    return readCounts.of(
+        posts.stream()
+            .filter(p -> p.authorId() == userId && p.deletedAt() == null)
+            .map(Post::id)
+            .toList());
   }
 
   /**
@@ -278,7 +298,8 @@ public class PostService {
       boolean hasBefore,
       boolean hasAfter,
       long readSeq,
-      @Nullable Long firstUnreadSeq) {}
+      @Nullable Long firstUnreadSeq,
+      Map<Long, Integer> readCounts) {}
 
   /**
    * 元の投稿と、返信を50件まで
@@ -300,12 +321,21 @@ public class PostService {
         page.hasBefore(),
         page.hasAfter(),
         position.readSeq(),
-        position.firstUnreadSeq());
+        position.firstUnreadSeq(),
+        readCounts(shown, userId));
   }
 
-  /** 差分。{@code tooMany}・{@code lastSeq} は {@link Changes} と同じ */
+  /**
+   * 差分。{@code tooMany}・{@code lastSeq} は {@link Changes} と同じ
+   *
+   * @param readCounts 自分の新しい投稿の、読んだ人の数。読まれても投稿の変更番号は進まないので、変わっていない投稿の分も返す
+   */
   public record ChangeList(
-      boolean tooMany, List<Post> posts, Map<Long, UserSummary> users, long lastSeq) {}
+      boolean tooMany,
+      List<Post> posts,
+      Map<Long, UserSummary> users,
+      long lastSeq,
+      Map<Long, Integer> readCounts) {}
 
   /**
    * {@code since} より後に変わった投稿。消えた投稿と返信も含む（F-40）
@@ -318,7 +348,11 @@ public class PostService {
             .changes(conversationId, userId, since, MAX_CHANGES)
             .orElseThrow(PostService::notFound);
     return new ChangeList(
-        changes.tooMany(), changes.posts(), users(changes.posts()), changes.lastSeq());
+        changes.tooMany(),
+        changes.posts(),
+        users(changes.posts()),
+        changes.lastSeq(),
+        readCounts.ofLatest(conversationId, userId, MAX_READ_COUNTS));
   }
 
   /** 投稿に出てくる人の表示 */

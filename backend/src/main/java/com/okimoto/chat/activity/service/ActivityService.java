@@ -9,6 +9,7 @@ import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.post.service.PostService;
 import com.okimoto.chat.profile.calc.UserSummary;
+import com.okimoto.chat.read.service.ReadCountNotifier;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -25,9 +26,14 @@ public class ActivityService {
   private final ActivityRepository activity;
   private final PostService posts;
   private final ActivityNotifier notifier;
+  private final ReadCountNotifier counts;
 
   public ActivityService(
-      ActivityRepository activity, PostService posts, ActivityNotifier notifier) {
+      ActivityRepository activity,
+      PostService posts,
+      ActivityNotifier notifier,
+      ReadCountNotifier counts) {
+    this.counts = counts;
     this.activity = activity;
     this.posts = posts;
     this.notifier = notifier;
@@ -75,6 +81,7 @@ public class ActivityService {
     }
     ThreadRead read =
         activity.readThread(rootId, userId, seq).orElseThrow(ActivityService::notFound);
+    counts.advanced(read.place().conversationId(), rootId, read.before(), read.position());
     if (read.changed()) {
       changed(read.place(), userId);
     }
