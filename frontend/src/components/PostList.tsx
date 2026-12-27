@@ -2,11 +2,13 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Me, Post, PostResult } from '../lib/api/client'
 import { formatDay } from '../lib/datetime'
 import type { UnsentPost } from '../lib/outbox'
+import { useReactions } from '../lib/reactions'
 import type { PostWindow } from '../lib/realtime/posts'
 import type { Person } from './PersonDialog'
 import { PostEditor } from './PostEditor'
 import { PostItem } from './PostItem'
 import styles from './PostList.module.css'
+import { ReactionPeopleDialog, Reactions } from './Reactions'
 
 /** 下からこの距離までは、下まで見ているとみなす（px） */
 const NEAR_BOTTOM = 40
@@ -28,7 +30,8 @@ interface Props {
   onCancel: (clientPostId: string) => void
   /** オーナーか。他人の投稿も消せる（F-41） */
   isOwner: boolean
-  onEdited: (result: PostResult) => void
+  /** 編集したとき・リアクションを変えたとき */
+  onChanged: (result: PostResult) => void
   /** 編集をやめたとき、投稿がもう一覧になかった */
   onEditorGone: () => void
   onDelete: (post: Post) => void
@@ -53,7 +56,7 @@ export function PostList({
   onResend,
   onCancel,
   isOwner,
-  onEdited,
+  onChanged,
   onEditorGone,
   onDelete,
   onOpenPerson,
@@ -73,6 +76,11 @@ export function PostList({
     }
   }
   const list = useRef<HTMLDivElement>(null)
+  const listed = root === null ? shown : [root, ...shown]
+  const reactions = useReactions(list, listed, me.id, onChanged)
+  /** リアクションした人（D-07）を開いている投稿 */
+  const [peopleOf, setPeopleOf] = useState<number | null>(null)
+  const peoplePost = listed.find((p) => p.id === peopleOf)
   /** 下まで見ているか */
   const following = useRef(true)
   /** 見えている中で一番上の投稿と、その位置。描いたあとにずれた分を、スクロールで戻す */
@@ -205,11 +213,27 @@ export function PostList({
               postId={post.id}
               body={started.body ?? ''}
               hasAttachments={started.attachments.length > 0}
-              onSaved={onEdited}
+              onSaved={onChanged}
               onClose={() => closeEditor(post.id)}
             />
           )
         }
+        reactions={
+          exists && (
+            <Reactions
+              post={post}
+              users={users}
+              meId={me.id}
+              picking={!started && reactions.picking === post.id}
+              error={reactions.errorOf(post.id)}
+              onToggle={(emoji) => reactions.toggle(post, emoji)}
+              onClosePicker={() => reactions.closePicker(post.id)}
+              onOpenPeople={() => setPeopleOf(post.id)}
+            />
+          )
+        }
+        onReact={exists ? () => reactions.togglePicker(post.id) : undefined}
+        reacting={reactions.picking === post.id}
         replies={
           onOpenThread && post.replyCount > 0
             ? { count: post.replyCount, lastAt: post.lastReplyAt }
@@ -294,6 +318,9 @@ export function PostList({
           </Fragment>
         ))}
       </div>
+      {peoplePost && (
+        <ReactionPeopleDialog post={peoplePost} users={users} onClose={() => setPeopleOf(null)} />
+      )}
       {hasNew && (
         <button type="button" className={styles.newPosts} onClick={toBottom}>
           <span aria-hidden="true">↓ </span>新しい{root === null ? '投稿' : '返信'}

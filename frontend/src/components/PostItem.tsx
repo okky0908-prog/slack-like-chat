@@ -24,9 +24,14 @@ interface Props {
   edited?: boolean
   /** 編集の欄。編集していなければ null */
   editor?: ReactNode
+  /** 付いたリアクションと、選ぶ候補 */
+  reactions?: ReactNode
   /** 返信の数と、最後の返信の時刻（ISO 8601）。返信がなければ渡さない */
   replies?: { count: number; lastAt: string | null }
   /** 使えない操作は渡さない（docs/screens.md 3.2 の表）。スレッドの中では、スレッドを開く操作（onReply）はない */
+  onReact?: () => void
+  /** リアクションの候補を開いているか */
+  reacting?: boolean
   onReply?: () => void
   onEdit?: () => void
   onDelete?: () => void
@@ -48,7 +53,10 @@ export function PostItem({
   attachments = [],
   edited = false,
   editor = null,
+  reactions,
   replies,
+  onReact,
+  reacting = false,
   onReply,
   onEdit,
   onDelete,
@@ -96,6 +104,7 @@ export function PostItem({
           )
         )}
         {attachments.length > 0 && <AttachmentList attachments={attachments} />}
+        {reactions}
         {replies && (
           <div className={styles.replies}>
             <button type="button" className="link-button" onClick={onReply}>
@@ -116,8 +125,15 @@ export function PostItem({
           </div>
         )}
       </div>
-      {!isEditing && body !== null && (onReply || onEdit || onDelete) && (
-        <PostActions rootRef={actions} onReply={onReply} onEdit={onEdit} onDelete={onDelete} />
+      {!isEditing && body !== null && (onReact || onReply || onEdit || onDelete) && (
+        <PostActions
+          rootRef={actions}
+          onReact={onReact}
+          reacting={reacting}
+          onReply={onReply}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
       )}
     </article>
   )
@@ -129,11 +145,15 @@ export function PostItem({
  */
 function PostActions({
   rootRef,
+  onReact,
+  reacting,
   onReply,
   onEdit,
   onDelete,
 }: {
   rootRef: RefObject<HTMLDivElement | null>
+  onReact?: () => void
+  reacting: boolean
   onReply?: () => void
   onEdit?: () => void
   onDelete?: () => void
@@ -142,6 +162,11 @@ function PostActions({
   return (
     <div ref={rootRef} className={styles.actions} data-open={open}>
       <span className={styles.buttons}>
+        {onReact && (
+          <button type="button" data-react aria-expanded={reacting} onClick={onReact}>
+            リアクション
+          </button>
+        )}
         {onReply && (
           <button type="button" onClick={onReply}>
             返信する

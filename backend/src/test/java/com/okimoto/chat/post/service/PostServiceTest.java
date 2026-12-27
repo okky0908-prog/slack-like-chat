@@ -45,6 +45,7 @@ class PostServiceTest {
           "こんにちは",
           List.of(),
           List.of(),
+          List.of(),
           0,
           null,
           Instant.EPOCH,
