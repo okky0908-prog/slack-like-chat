@@ -76,7 +76,9 @@ describe('S-23 を開く', () => {
 
     await user.click(screen.getByRole('link', { name: 'メンバー' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'メンバー' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'メンバー' })).toHaveFocus(),
+    )
     expect(screen.getByTestId('location')).toHaveTextContent('/w/7/members')
     expect(screen.getByRole('link', { name: 'メンバー' })).toHaveAttribute('aria-current', 'page')
     await waitFor(() => expect(document.title).toBe('メンバー | 開発 | Slack風チャット'))

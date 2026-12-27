@@ -154,7 +154,9 @@ test('AC-F54-1 新しい順に_種類・未読・場所・人・時刻・本文�
   const { user } = renderApp('/w/7/c/70')
   await user.click(await link(/メンションと返信/))
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'メンションと返信' })).toHaveFocus()
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { level: 1, name: 'メンションと返信' })).toHaveFocus(),
+  )
   expect(document.title).toContain('メンションと返信 | 開発 | Slack風チャット')
   const items = within(await list()).getAllByRole('link')
   expect(items.map((e) => e.getAttribute('href'))).toEqual([

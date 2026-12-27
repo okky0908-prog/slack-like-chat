@@ -9,6 +9,7 @@ import com.okimoto.chat.support.TestBrowser;
 import com.okimoto.chat.support.TestWorkspaces;
 import com.okimoto.chat.support.TwoServers;
 import com.okimoto.chat.support.TwoServers.Server;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,10 +97,18 @@ class TypingDeliveryTest {
   }
 
   private static long post(TestBrowser browser, long conversationId) {
+    return send(browser, conversationId, Map.of("body", "x"));
+  }
+
+  private static long reply(TestBrowser browser, long conversationId, long parentId) {
+    return send(browser, conversationId, Map.of("body", "x", "parentId", parentId));
+  }
+
+  private static long send(TestBrowser browser, long conversationId, Map<String, Object> post) {
+    var body = new HashMap<>(post);
+    body.put("clientPostId", UUID.randomUUID().toString());
     return browser
-        .post(
-            "/api/conversations/" + conversationId + "/posts",
-            Map.of("clientPostId", UUID.randomUUID().toString(), "body", "x"))
+        .post("/api/conversations/" + conversationId + "/posts", body)
         .json()
         .get("post")
         .get("id")
@@ -151,11 +160,13 @@ class TypingDeliveryTest {
             .get("conversationId")
             .asLong();
     long elsewhere = post(owner, open);
+    long reply = reply(owner, general, post(owner, general));
     try (StompTestClient watcher = connect(owner, servers.first())) {
       for (String bad :
           List.of(
               at(open),
               at(general, elsewhere),
+              at(general, reply),
               at(general, 0),
               "{}",
               "[1]",
@@ -167,8 +178,7 @@ class TypingDeliveryTest {
           // 同じ接続の、あとの SUBSCRIBE が処理されるのを待つ（切られていない）
           sender.subscribe("/user/queue/events");
           await()
-              .until(
-                  () -> sender.messages().stream().filter(m -> m.contains("ready")).count() > 1);
+              .until(() -> sender.messages().stream().filter(m -> m.contains("ready")).count() > 1);
         }
       }
       try (StompTestClient sender = connect(stranger, servers.second())) {

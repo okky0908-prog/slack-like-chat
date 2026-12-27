@@ -282,7 +282,9 @@ describe('D-03 チャンネルの詳細：設定', () => {
     expect(confirm.getByRole('button', { name: 'やめる' })).toHaveFocus()
     await user.click(confirm.getByRole('button', { name: '退出する' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: '# general' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: '# general' })).toHaveFocus(),
+    )
     expect(screen.getByTestId('location')).toHaveTextContent('/w/7/c/70')
     expect(
       api.calls.some((c) => c.method === 'DELETE' && c.path === '/api/channels/71/members/me'),
@@ -409,7 +411,9 @@ describe('D-03 チャンネルの詳細：設定', () => {
     ).toBeInTheDocument()
     await user.click(confirm.getByRole('button', { name: '削除する' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: '# general' })).toHaveFocus()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: '# general' })).toHaveFocus(),
+    )
     expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/api/channels/71')).toBe(true)
     await waitFor(async () => expect(await sidebarChannels()).not.toContain('# design'))
   })
