@@ -1,39 +1,20 @@
-.conversation {
+.split {
+  position: relative;
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.state {
-  flex: 1;
-  padding: var(--space-4);
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-}
-
-.muted {
-  color: var(--muted);
-}
-
-/* 削除を確かめる投稿。長くても、ボタンが見えるようにする */
-.quote {
-  max-height: 160px;
-  overflow-y: auto;
-  margin: var(--space-2) 0;
-  border-left: 4px solid var(--line);
-  padding-left: var(--space-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* 書けないとき、入力欄の代わりに出す理由 */
-.closed {
-  flex: none;
-  margin: 0 var(--space-4) var(--space-3);
-  border-radius: 8px;
-  padding: var(--space-3);
-  background: var(--bg-soft);
-  color: var(--muted);
+/* 640px 未満は、スレッドが全面を覆う（docs/screens.md 1章）。display: none にすると、本体のスクロールの位置が失われる */
+@media (width < 640px) {
+  .split[data-thread='open'] .main {
+    visibility: hidden;
+  }
 }

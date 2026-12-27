@@ -49,18 +49,18 @@ class PostServiceTest {
 
   private void repositoryReturns(Outcome outcome) {
     Post post = outcome == Outcome.CREATED || outcome == Outcome.EXISTING ? POST : null;
-    when(posts.create(3, 7, CLIENT_ID, "こんにちは")).thenReturn(new Creation(outcome, post));
+    when(posts.create(3, 7, CLIENT_ID, null, "こんにちは")).thenReturn(new Creation(outcome, post));
   }
 
   @Test
   void AC_F30_1_保存が確定してから_会話の参加者に変更番号と投稿と人を知らせる() {
     repositoryReturns(Outcome.CREATED);
 
-    var created = service.create(3, 7, CLIENT_ID, "こんにちは");
+    var created = service.create(3, 7, CLIENT_ID, null, "こんにちは");
 
     assertThat(created.isNew()).isTrue();
     var order = inOrder(posts, events);
-    order.verify(posts).create(3, 7, CLIENT_ID, "こんにちは");
+    order.verify(posts).create(3, 7, CLIENT_ID, null, "こんにちは");
     order
         .verify(events)
         .publishToConversation(
@@ -81,7 +81,7 @@ class PostServiceTest {
   void AC_F30_4_送り直しは_先にできた投稿を返し_もう一度は知らせない() {
     repositoryReturns(Outcome.EXISTING);
 
-    var created = service.create(3, 7, CLIENT_ID, "こんにちは");
+    var created = service.create(3, 7, CLIENT_ID, null, "こんにちは");
 
     assertThat(created.isNew()).isFalse();
     assertThat(created.post()).isEqualTo(POST);
@@ -91,13 +91,13 @@ class PostServiceTest {
   @Test
   void 保存が取り消されたとき_失敗したときは_知らせない() {
     repositoryReturns(Outcome.NOT_FOUND);
-    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, "こんにちは"))
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, "こんにちは"))
         .isInstanceOfSatisfying(
             ApiException.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
 
-    when(posts.create(anyLong(), anyLong(), any(), anyString()))
+    when(posts.create(anyLong(), anyLong(), any(), any(), anyString()))
         .thenThrow(new DataAccessResourceFailureException("確定できない"));
-    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, "こんにちは"))
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, "こんにちは"))
         .isInstanceOf(DataAccessResourceFailureException.class);
 
     verifyNoInteractions(events);
@@ -105,7 +105,7 @@ class PostServiceTest {
 
   @Test
   void AC_F30_2_決まりの外の本文は_保存しない() {
-    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, " "))
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, " "))
         .isInstanceOfSatisfying(
             ApiException.class, e -> assertThat(e.code()).isEqualTo("VALIDATION_ERROR"));
     verifyNoInteractions(posts, events);

@@ -1,4 +1,4 @@
-import type { PostChanges, PostPage, UserSummary } from './api/client'
+import type { Post, PostChanges, PostPage, UserSummary } from './api/client'
 import {
   addBefore,
   failCatchUp,
@@ -21,7 +21,7 @@ export interface ConversationState {
   beforeError: unknown
 }
 
-/** 1つの会話の投稿。取得と、届いた知らせを組み合わせる。計算は realtime/posts.ts */
+/** 1つの会話の本体か、1つのスレッドの投稿。取得と、届いた知らせを組み合わせる。計算は realtime/posts.ts */
 export interface Conversation {
   getState: () => ConversationState
   subscribe: (listener: () => void) => () => void
@@ -41,7 +41,7 @@ export interface Conversation {
 const MAX_BEFORE_ATTEMPTS = 3
 
 export function createConversation(
-  getPosts: (before?: number) => Promise<PostPage>,
+  getPosts: (before?: number) => Promise<PostPage & { root?: Post }>,
   getChanges: (since: number) => Promise<PostChanges>,
 ): Conversation {
   let state: ConversationState = {

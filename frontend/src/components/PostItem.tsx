@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { formatFullDateTime, formatTime } from '../lib/datetime'
+import { formatDateTime, formatFullDateTime, formatTime } from '../lib/datetime'
 import { Avatar } from './Avatar'
 import personStyles from './PersonDialog.module.css'
 import styles from './PostItem.module.css'
@@ -17,7 +17,10 @@ interface Props {
   edited?: boolean
   /** 編集の欄。編集していなければ null */
   editor?: ReactNode
-  /** 使えない操作は渡さない（docs/screens.md 3.2 の表） */
+  /** 返信の数と、最後の返信の時刻（ISO 8601）。返信がなければ渡さない */
+  replies?: { count: number; lastAt: string | null }
+  /** 使えない操作は渡さない（docs/screens.md 3.2 の表）。スレッドの中では、スレッドを開く操作（onReply）はない */
+  onReply?: () => void
   onEdit?: () => void
   onDelete?: () => void
   sending?: boolean
@@ -33,6 +36,8 @@ export function PostItem({
   body,
   edited = false,
   editor = null,
+  replies,
+  onReply,
   onEdit,
   onDelete,
   sending = false,
@@ -78,6 +83,14 @@ export function PostItem({
             {body}
           </p>
         )}
+        {replies && (
+          <div className={styles.replies}>
+            <button type="button" className="link-button" onClick={onReply}>
+              返信 {replies.count}件
+            </button>
+            {replies.lastAt && <span>最後の返信 {formatDateTime(replies.lastAt)}</span>}
+          </div>
+        )}
         {failed && (
           <div className={styles.failed}>
             <span>送信できませんでした</span>
@@ -90,8 +103,8 @@ export function PostItem({
           </div>
         )}
       </div>
-      {!isEditing && (onEdit || onDelete) && (
-        <PostActions rootRef={actions} onEdit={onEdit} onDelete={onDelete} />
+      {!isEditing && body !== null && (onReply || onEdit || onDelete) && (
+        <PostActions rootRef={actions} onReply={onReply} onEdit={onEdit} onDelete={onDelete} />
       )}
     </article>
   )
@@ -103,10 +116,12 @@ export function PostItem({
  */
 function PostActions({
   rootRef,
+  onReply,
   onEdit,
   onDelete,
 }: {
   rootRef: RefObject<HTMLDivElement | null>
+  onReply?: () => void
   onEdit?: () => void
   onDelete?: () => void
 }) {
@@ -114,6 +129,11 @@ function PostActions({
   return (
     <div ref={rootRef} className={styles.actions} data-open={open}>
       <span className={styles.buttons}>
+        {onReply && (
+          <button type="button" onClick={onReply}>
+            返信する
+          </button>
+        )}
         {onEdit && (
           <button type="button" data-edit onClick={onEdit}>
             編集

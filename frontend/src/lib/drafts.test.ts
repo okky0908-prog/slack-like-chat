@@ -43,6 +43,17 @@ test('AC-F42-1 場所と人ごとに_書いたとおりに残し_空にすると
   expect(localStorage).toHaveLength(0)
 })
 
+test('AC-F42-1 スレッドごとに分かれ_AC-F42-5 チャンネルを見られなくなると一緒に消える', () => {
+  const threads = [channel(71, { rootId: 5 }), channel(71, { rootId: 6 })]
+  saveDraft(threads[0], '返信')
+  expect(loadDraft(threads[0])).toBe('返信')
+  expect(loadDraft(threads[1])).toBe('')
+  expect(loadDraft(channel(71))).toBe('')
+
+  expect(left([channel(71), ...threads], () => keepChannelDrafts(7, [71]))).toHaveLength(3)
+  expect(left([channel(71), ...threads], () => keepChannelDrafts(7, [70]))).toEqual([])
+})
+
 test('AC-F42-3 すべて消しても_ほかの覚えは残す', () => {
   localStorage.setItem('chat:lastWorkspace:1', '7')
 

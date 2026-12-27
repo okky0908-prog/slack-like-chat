@@ -96,31 +96,6 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
   }, [workspace.id, channel.conversationId, me])
   return (
     <>
-      <header className={styles.head}>
-        <h1 ref={heading} tabIndex={-1}>
-          {/* 名前を押すと D-03（docs/screens.md S-20） */}
-          <button
-            type="button"
-            className={styles.titleButton}
-            aria-haspopup="dialog"
-            onClick={() => setDetails('name')}
-          >
-            {label}
-          </button>
-        </h1>
-        {info?.description && <p className={styles.headDescription}>{info.description}</p>}
-        {info && (
-          // 参加者の数を押すと D-03 の参加者（docs/screens.md S-20）
-          <button
-            type="button"
-            className={styles.memberCount}
-            aria-haspopup="dialog"
-            onClick={() => setDetails('participants')}
-          >
-            参加者 {info.memberCount}人
-          </button>
-        )}
-      </header>
       {details && (
         <ChannelDetailsDialog
           workspace={workspace}
@@ -134,6 +109,33 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
         />
       )}
       <ConversationView
+        header={
+          <header className={styles.head}>
+            <h1 ref={heading} tabIndex={-1}>
+              {/* 名前を押すと D-03（docs/screens.md S-20） */}
+              <button
+                type="button"
+                className={styles.titleButton}
+                aria-haspopup="dialog"
+                onClick={() => setDetails('name')}
+              >
+                {label}
+              </button>
+            </h1>
+            {info?.description && <p className={styles.headDescription}>{info.description}</p>}
+            {info && (
+              // 参加者の数を押すと D-03 の参加者（docs/screens.md S-20）
+              <button
+                type="button"
+                className={styles.memberCount}
+                aria-haspopup="dialog"
+                onClick={() => setDetails('participants')}
+              >
+                参加者 {info.memberCount}人
+              </button>
+            )}
+          </header>
+        }
         key={channel.conversationId}
         kind="c"
         conversationId={channel.conversationId}

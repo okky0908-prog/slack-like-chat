@@ -117,8 +117,9 @@ describe('操作のボタン', () => {
 
     expect(item(0).getByRole('button', { name: '編集' })).toBeInTheDocument()
     expect(item(0).getByRole('button', { name: '削除' })).toBeInTheDocument()
-    expect(operations(1)).toEqual([])
-    expect(operations(2)).toEqual([])
+    expect(operations(1)).toEqual(['返信する', '…'])
+    // 消えた投稿は、返信を読むだけ
+    expect(operations(2)).toEqual(['返信 1件'])
   })
 
   test('AC-F41-1 AC-F41-2 オーナーには_他人の投稿の削除も出すが_編集は出さない', async () => {
@@ -126,7 +127,7 @@ describe('操作のボタン', () => {
 
     expect(item(1).getByRole('button', { name: '削除' })).toBeInTheDocument()
     expect(item(1).queryByRole('button', { name: '編集' })).not.toBeInTheDocument()
-    expect(operations(2)).toEqual([])
+    expect(operations(2)).toEqual(['返信 1件'])
   })
 
   test('マウスのない端末のための「…」で_操作を開いて閉じられる', async () => {

@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { editPost, type Post, type Users } from '../lib/api/client'
+import { editPost, type PostResult } from '../lib/api/client'
 import { postErrorMessage } from '../lib/messages'
 import { bodyError } from '../lib/postBody'
 import { BodyField, BodyRest } from './BodyField'
@@ -16,7 +16,7 @@ export function PostEditor({
   postId: number
   /** 編集を始めたときの本文 */
   body: string
-  onSaved: (result: { post: Post; users: Users }) => void
+  onSaved: (result: PostResult) => void
   onClose: () => void
 }) {
   const [draft, setDraft] = useState(body)

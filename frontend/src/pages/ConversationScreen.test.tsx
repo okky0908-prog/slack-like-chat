@@ -215,7 +215,11 @@ describe('入力欄', () => {
     expect(input()).toHaveFocus()
     await waitFor(() =>
       expect(sent(api)).toEqual([
-        { clientPostId: expect.stringMatching(/^[0-9a-f-]{36}$/), body: 'こんにちは\n2行目' },
+        {
+          clientPostId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          parentId: null,
+          body: 'こんにちは\n2行目',
+        },
       ]),
     )
     await waitFor(() => expect(bodies()).toEqual(['1番の投稿', 'こんにちは\n2行目']))

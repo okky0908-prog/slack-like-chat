@@ -40,20 +40,6 @@ function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
   }, [workspace.id, dm.conversationId, me])
   return (
     <>
-      <header className={styles.head}>
-        <Avatar {...partner} size={28} />
-        <h1 ref={heading} tabIndex={-1}>
-          <button
-            type="button"
-            className={styles.titleButton}
-            aria-haspopup="dialog"
-            onClick={() => setIntroducing(true)}
-          >
-            {partner.displayName}
-          </button>
-        </h1>
-        {statusText && <p className={styles.headDescription}>{statusText}</p>}
-      </header>
       {introducing && (
         <PersonDialog
           workspaceId={workspace.id}
@@ -62,6 +48,22 @@ function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
         />
       )}
       <ConversationView
+        header={
+          <header className={styles.head}>
+            <Avatar {...partner} size={28} />
+            <h1 ref={heading} tabIndex={-1}>
+              <button
+                type="button"
+                className={styles.titleButton}
+                aria-haspopup="dialog"
+                onClick={() => setIntroducing(true)}
+              >
+                {partner.displayName}
+              </button>
+            </h1>
+            {statusText && <p className={styles.headDescription}>{statusText}</p>}
+          </header>
+        }
         kind="d"
         conversationId={dm.conversationId}
         workspaceId={workspace.id}

@@ -500,6 +500,25 @@ export interface PostPage {
   hasAfter: boolean
 }
 
+/** スレッド。posts は返信 */
+export interface ThreadPage extends PostPage {
+  /** 元の投稿。消えていて、返信だけが残っていることもある */
+  root: Post
+}
+
+/** 元の投稿と、最新の返信。before を渡すと、その seq より前 */
+export function getReplies(rootId: number, before?: number): Promise<ThreadPage> {
+  const query = before === undefined ? '' : `?before=${before}`
+  return request<ThreadPage>(`/api/posts/${rootId}/replies${query}`)
+}
+
+/** 投稿・編集・削除の結果。root は、返信の数の変わった元の投稿（変わっていなければ null） */
+export interface PostResult {
+  post: Post
+  root: Post | null
+  users: Users
+}
+
 /** 最新の投稿。before を渡すと、その seq より前 */
 export function getPosts(conversationId: number, before?: number): Promise<PostPage> {
   const query = before === undefined ? '' : `?before=${before}`
@@ -521,19 +540,19 @@ export function getChanges(conversationId: number, since: number): Promise<PostC
 }
 
 /** 自分の投稿の本文を変える。変わったあとの投稿が返る */
-export function editPost(postId: number, body: string): Promise<{ post: Post; users: Users }> {
+export function editPost(postId: number, body: string): Promise<PostResult> {
   return request(`/api/posts/${postId}`, { method: 'PATCH', body: { body } })
 }
 
 /** 投稿を消す。消えたあとの投稿（本文なし）が返る */
-export function deletePost(postId: number): Promise<{ post: Post; users: Users }> {
+export function deletePost(postId: number): Promise<PostResult> {
   return request(`/api/posts/${postId}`, { method: 'DELETE' })
 }
 
-/** 投稿する。同じ clientPostId なら、何度送っても1件になる */
+/** 投稿する。parentId を渡すと、その投稿への返信。同じ clientPostId なら、何度送っても1件になる */
 export function sendPost(
   conversationId: number,
-  input: { clientPostId: string; body: string },
-): Promise<{ post: Post; users: Users }> {
+  input: { clientPostId: string; body: string; parentId: number | null },
+): Promise<PostResult> {
   return request(`/api/conversations/${conversationId}/posts`, { method: 'POST', body: input })
 }

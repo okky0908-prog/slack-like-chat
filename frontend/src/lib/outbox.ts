@@ -1,6 +1,6 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
-import { sendPost, type Post, type Users } from './api/client'
+import { sendPost, type Post, type PostResult } from './api/client'
 
 /** 投稿を送る操作の名前。ログアウトのときに、送れていない投稿を消すのにも使う（lib/auth） */
 export const SEND_POST_KEY = ['sendPost'] as const
@@ -28,19 +28,21 @@ export interface UnsentPost {
  */
 export function useOutbox(
   conversationId: number,
-  onSent: (result: { post: Post; users: Users }) => void,
+  /** スレッドなら、元の投稿の ID。本体なら null */
+  rootId: number | null,
+  onSent: (result: PostResult) => void,
   onFailed: (error: Error) => void,
 ) {
   const queryClient = useQueryClient()
-  const mutationKey = [...SEND_POST_KEY, conversationId]
+  const mutationKey = [...SEND_POST_KEY, conversationId, rootId]
   /** 応答が届いた自分の投稿の、一番新しい番号。1件ずつ送るので、送信中の投稿はこれより後になる */
   const sentSeq = useRef(0)
   const { mutate } = useMutation({
     mutationKey,
     mutationFn: ({ clientPostId, body }: Outgoing) =>
-      sendPost(conversationId, { clientPostId, body }),
-    // 書いた順に並ぶように、会話ごとに1件ずつ送る
-    scope: { id: `sendPost-${conversationId}` },
+      sendPost(conversationId, { clientPostId, body, parentId: rootId }),
+    // 書いた順に並ぶように、本体・スレッドごとに1件ずつ送る
+    scope: { id: `sendPost-${conversationId}-${rootId}` },
     // 切れているときは待たずに失敗にし、送り直せるようにする
     networkMode: 'always',
     // 失敗した投稿を、時間がたっても消さない

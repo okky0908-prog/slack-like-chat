@@ -7,10 +7,13 @@ import styles from './Composer.module.css'
 /** 入力欄（docs/screens.md 3.3）。Enter で送り、Shift + Enter で改行する。書きかけは、場所ごとに残す（F-42） */
 export function Composer({
   place,
+  label,
   inputRef,
   onSend,
 }: {
   place: DraftPlace
+  /** 入力欄の名前 */
+  label: string
   inputRef: RefObject<HTMLTextAreaElement | null>
   onSend: (body: string) => void
 }) {
@@ -41,7 +44,7 @@ export function Composer({
       <div className={styles.row}>
         <BodyField
           inputRef={inputRef}
-          label="メッセージを入力"
+          label={label}
           value={body}
           onChange={change}
           onEnter={send}
