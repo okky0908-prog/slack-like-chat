@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import type { Post, PostChanges, PostPage } from './api/client'
+import type { PageRange, Post, PostChanges, PostPage } from './api/client'
 import { createConversation } from './conversation'
 
 // 1つの会話の投稿を、取得と知らせから組み立てる（docs/api.md 5章）。取得は、テストが好きな順に終わらせる
@@ -46,9 +46,11 @@ const change = (seq: number) => ({
   users: {},
 })
 
-function setup() {
+function setup(target?: number) {
   const requests: {
+    range?: PageRange
     before?: number
+    after?: number
     resolve: (page: PostPage) => Promise<void>
     reject: (error: unknown) => Promise<void>
   }[] = []
@@ -63,10 +65,12 @@ function setup() {
     }
   }
   const conversation = createConversation(
-    (before) =>
+    (range) =>
       new Promise((resolve, reject) => {
         requests.push({
-          before,
+          range,
+          before: range?.before,
+          after: range?.after,
           resolve: (p) => (resolve(p), flush()),
           reject: (e) => (reject(e), flush()),
         })
@@ -79,6 +83,7 @@ function setup() {
           reject: (e) => (reject(e), flush()),
         })
       }),
+    target,
   )
   const seqs = () => conversation.getState().window?.posts.map((p) => p.seq)
   return { conversation, requests, differences, seqs }
@@ -185,6 +190,104 @@ describe('続き（古い投稿）', () => {
     const c = setup()
     c.conversation.loadBefore()
     expect(c.requests).toHaveLength(0)
+  })
+})
+
+describe('古い投稿の場所から開く', () => {
+  async function around(numbers: number[], overrides: Partial<PostPage> = {}) {
+    const c = setup(50)
+    c.conversation.load()
+    expect(c.requests[0].range).toEqual({ around: 50 })
+    await c.requests[0].resolve(
+      page(numbers, { lastSeq: 90, hasBefore: true, hasAfter: true, ...overrides }),
+    )
+    return c
+  }
+
+  test('AC-F39-3 前後を取り_下へも続きを取れて_最新まで取ったらもう取らない', async () => {
+    const c = await around([49, 50, 51])
+
+    c.conversation.loadAfter()
+    c.conversation.loadAfter()
+    expect(c.requests.map((r) => r.after)).toEqual([undefined, 51])
+    expect(c.conversation.getState().loadingAfter).toBe(true)
+    await c.requests[1].resolve(page([52, 53], { lastSeq: 90 }))
+
+    expect(c.seqs()).toEqual([49, 50, 51, 52, 53])
+    await vi.waitFor(() => expect(c.conversation.getState().loadingAfter).toBe(false))
+    c.conversation.loadAfter()
+    expect(c.requests).toHaveLength(2)
+  })
+
+  test('AC-F39-3 下の続きを待つ間に届いた投稿は_続きの一覧が古ければ取り直して_抜けない', async () => {
+    const c = await around([50])
+
+    c.conversation.loadAfter()
+    c.conversation.receive(change(91))
+    expect(c.seqs()).toEqual([50])
+    await c.requests[1].resolve(page([90], { lastSeq: 90 }))
+    expect(c.requests[2].after).toBe(50)
+    await c.requests[2].resolve(page([90, 91]))
+
+    expect(c.seqs()).toEqual([50, 90, 91])
+    c.conversation.receive(change(92))
+    expect(c.seqs()).toEqual([50, 90, 91, 92])
+  })
+
+  test('下の続きに失敗したら理由を持ち_取り直せる', async () => {
+    const c = await around([50])
+    const error = new Error('x')
+    c.conversation.loadAfter()
+    await c.requests[1].reject(error)
+    expect(c.conversation.getState()).toMatchObject({ afterError: error, loadingAfter: false })
+
+    c.conversation.loadAfter()
+    expect(c.conversation.getState().afterError).toBeNull()
+  })
+
+  test('最新へ移ると_最新の一覧に入れ替わり_移ったことが分かる', async () => {
+    const c = await around([50])
+    c.conversation.showLatest()
+    // 取っている間は二重に取らない
+    c.conversation.showLatest()
+    expect(c.requests).toHaveLength(2)
+    expect(c.requests[1].range).toBeUndefined()
+    c.conversation.receive(change(91))
+    await c.requests[1].resolve(page([89, 90], { lastSeq: 90, hasBefore: true }))
+    await c.requests[2].resolve(page([90, 91], { hasBefore: true }))
+
+    expect(c.seqs()).toEqual([90, 91])
+    expect(c.conversation.getState()).toMatchObject({ jumps: 1, afterError: null })
+  })
+
+  test('最新へ移れなかったら_今の投稿を残し_もう一度移れる', async () => {
+    const c = await around([50])
+    c.conversation.showLatest()
+    const error = new Error('x')
+    await c.requests[1].reject(error)
+    expect(c.seqs()).toEqual([50])
+    expect(c.conversation.getState()).toMatchObject({ jumps: 0, afterError: error })
+
+    c.conversation.showLatest()
+    await c.requests[2].resolve(page([90]))
+    expect(c.seqs()).toEqual([90])
+  })
+
+  test('もう最新まで出していれば_最新へ移っても取り直さない', async () => {
+    const c = await opened([1])
+    c.conversation.showLatest()
+    c.conversation.loadAfter()
+    expect(c.requests).toHaveLength(1)
+  })
+
+  test('差分が多すぎたら_見ているあたりを取り直す', async () => {
+    const c = await around([49, 50, 51])
+    c.conversation.catchUp()
+    await c.differences[0].resolve({ tooMany: true, posts: [], users: {}, lastSeq: 400 })
+
+    expect(c.requests[1].range).toEqual({ around: 50 })
+    await c.requests[1].resolve(page([49, 50], { lastSeq: 400, hasAfter: true }))
+    expect(c.seqs()).toEqual([49, 50])
   })
 })
 

@@ -10,6 +10,18 @@
   background: var(--bg-soft);
 }
 
+/* URL で開いた投稿（?post=） */
+.post[data-highlight] {
+  animation: highlight 3s ease-out;
+}
+
+@keyframes highlight {
+  from,
+  40% {
+    background: #fef3c7;
+  }
+}
+
 .head {
   display: flex;
   flex-wrap: wrap;

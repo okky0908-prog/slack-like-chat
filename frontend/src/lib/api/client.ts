@@ -536,10 +536,24 @@ export interface ThreadPage extends PostPage {
   root: Post
 }
 
-/** 元の投稿と、最新の返信。before を渡すと、その seq より前 */
-export function getReplies(rootId: number, before?: number): Promise<ThreadPage> {
-  const query = before === undefined ? '' : `?before=${before}`
-  return request<ThreadPage>(`/api/posts/${rootId}/replies${query}`)
+/** 取る場所（seq）。その番号より前・より後・前後のどれか1つ。渡さなければ最新 */
+export interface PageRange {
+  before?: number
+  after?: number
+  around?: number
+}
+
+function rangeQuery(range: PageRange = {}) {
+  // 出している投稿がすべて消えると、続きの番号がない。何も付けずに、最新を取る
+  return Object.entries(range)
+    .filter(([, seq]) => seq !== undefined)
+    .map(([key, seq]) => `?${key}=${seq}`)
+    .join('')
+}
+
+/** 元の投稿と、返信 */
+export function getReplies(rootId: number, range?: PageRange): Promise<ThreadPage> {
+  return request<ThreadPage>(`/api/posts/${rootId}/replies${rangeQuery(range)}`)
 }
 
 /** 投稿・編集・削除の結果。root は、返信の数の変わった元の投稿（変わっていなければ null） */
@@ -549,10 +563,27 @@ export interface PostResult {
   users: Users
 }
 
-/** 最新の投稿。before を渡すと、その seq より前 */
-export function getPosts(conversationId: number, before?: number): Promise<PostPage> {
-  const query = before === undefined ? '' : `?before=${before}`
-  return request<PostPage>(`/api/conversations/${conversationId}/posts${query}`)
+export function getPosts(conversationId: number, range?: PageRange): Promise<PostPage> {
+  return request<PostPage>(`/api/conversations/${conversationId}/posts${rangeQuery(range)}`)
+}
+
+/** 投稿の1件。場所（会話・スレッド・番号）を知るために使う。ない・消えた・見られないなら 404 */
+export function getPost(postId: number): Promise<PostResult> {
+  return request(`/api/posts/${postId}`)
+}
+
+/** 検索の結果。新しい順に20件まで */
+export interface SearchResult {
+  /** 条件に合う投稿の、全部の数 */
+  total: number
+  posts: Post[]
+  users: Users
+  hasMore: boolean
+}
+
+/** query は lib/search.ts の apiQuery で作る */
+export function searchPosts(workspaceId: number, query: string): Promise<SearchResult> {
+  return request(`/api/workspaces/${workspaceId}/search?${query}`)
 }
 
 /** リアクションを付ける（on）か外す。何度送っても結果は同じ。変わったあとの投稿が返る */

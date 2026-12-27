@@ -52,6 +52,11 @@ const FIELD_MESSAGES: Record<string, Record<string, string>> = {
     TOO_LONG: '説明は250文字以内にしてください',
     INVALID_FORMAT: '説明に改行や、文字の向きを変える記号は使えません',
   },
+  q: {
+    REQUIRED: '探す言葉を入れてください',
+    TOO_LONG: '言葉は100文字以内にしてください',
+    INVALID_FORMAT: '言葉に使えない文字があります',
+  },
   file: {
     REQUIRED: '画像のファイルを選んでください',
     TOO_LARGE: 'アバターは5MB までにしてください',

@@ -15,6 +15,7 @@ import {
   getPosts,
   getReplies,
   hasErrorCode,
+  type PageRange,
   type Post,
   type PostResult,
   type UserSummary,
@@ -50,14 +51,16 @@ export interface PostPaneProps {
   isOwner: boolean
   /** 見出し。投稿を消したあとにフォーカスを移す */
   heading: RefObject<HTMLElement | null>
+  /** 初めに出して、目立たせる投稿。なければ最新を出す */
+  target?: Post | null
   /** 書けない理由。書けるなら null */
   closed?: string | null
   onSendFailed?: (error: Error) => void
 }
 
 /** 元の投稿と返信。ほかの会話のものは、ないものとして扱う（URL の会話とスレッドが食い違っているとき） */
-async function getThread(conversationId: number, rootId: number, before?: number) {
-  const page = await getReplies(rootId, before)
+async function getThread(conversationId: number, rootId: number, range?: PageRange) {
+  const page = await getReplies(rootId, range)
   if (page.root.conversationId !== conversationId) {
     throw new ApiError(404, 'NOT_FOUND')
   }
@@ -79,6 +82,7 @@ export function PostPane({
   heading,
   closed = null,
   onSendFailed = () => {},
+  target = null,
   onOpenThread,
 }: PostPaneProps & {
   /** スレッドなら、元の投稿の ID */
@@ -91,11 +95,12 @@ export function PostPane({
   const me = useMe().data
   const [conversation] = useState(() =>
     createConversation(
-      (before) =>
+      (range) =>
         rootId === undefined
-          ? getPosts(conversationId, before)
-          : getThread(conversationId, rootId, before),
+          ? getPosts(conversationId, range)
+          : getThread(conversationId, rootId, range),
       (since) => getChanges(conversationId, since),
+      target?.seq,
     ),
   )
   const state = useSyncExternalStore(conversation.subscribe, conversation.getState)
@@ -205,12 +210,18 @@ export function PostPane({
             me={me}
             window={window}
             unsent={outbox.unsent(window.posts, me.id)}
-            sends={sends}
+            targetId={target?.id}
+            sends={sends + state.jumps}
             loadingBefore={state.loadingBefore}
             beforeFailed={state.beforeError !== null}
             onLoadBefore={conversation.loadBefore}
+            loadingAfter={state.loadingAfter}
+            afterFailed={state.afterError !== null}
+            onLoadAfter={conversation.loadAfter}
+            onShowLatest={conversation.showLatest}
             onResend={(id) => {
               outbox.resend(id)
+              conversation.showLatest()
               setSends((n) => n + 1)
               focusInput()
             }}
@@ -254,6 +265,7 @@ export function PostPane({
             uploads={uploads}
             onSend={(body, attachments) => {
               outbox.send(body, attachments, appliedSeq)
+              conversation.showLatest()
               setSends((n) => n + 1)
             }}
           />

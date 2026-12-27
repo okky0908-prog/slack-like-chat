@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { Avatar } from '../components/Avatar'
 import { ConversationView } from '../components/ConversationView'
@@ -62,6 +62,9 @@ function DmScreen({ workspace, dm }: { workspace: Workspace; dm: Dm }) {
               </button>
             </h1>
             {statusText && <p className={styles.headDescription}>{statusText}</p>}
+            <Link className={styles.searchLink} to={`/w/${workspace.id}/search`}>
+              検索
+            </Link>
           </header>
         }
         kind="d"

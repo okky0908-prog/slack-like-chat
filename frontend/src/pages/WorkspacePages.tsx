@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import formStyles from '../components/AuthLayout.module.css'
 import { ChannelDetailsDialog } from '../components/ChannelDetailsDialog'
 import { ConversationView } from '../components/ConversationView'
@@ -134,6 +134,9 @@ function ChannelScreen({ workspace, channel }: { workspace: Workspace; channel: 
                 参加者 {info.memberCount}人
               </button>
             )}
+            <Link className={styles.searchLink} to={`/w/${workspace.id}/search`}>
+              検索
+            </Link>
           </header>
         }
         key={channel.conversationId}

@@ -50,6 +50,12 @@ public class PostController {
     return posts.list(conversationId, userId(authentication), range(before, after, around));
   }
 
+  /** 投稿の1件。{@code ?post=} の URL を開くときに、場所を知るために使う */
+  @GetMapping("/api/posts/{postId}")
+  PostResponse find(@PathVariable long postId, Authentication authentication) {
+    return response(posts.find(postId, userId(authentication)));
+  }
+
   /** スレッド。元の投稿と返信の一覧。取る場所の渡し方は、本体と同じ */
   @GetMapping("/api/posts/{postId}/replies")
   ReplyList replies(

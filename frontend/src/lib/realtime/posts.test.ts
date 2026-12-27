@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import type { Post, PostPage } from '../api/client'
 import {
+  addAfter,
   addBefore,
   failCatchUp,
   finishCatchUp,
   openWindow,
   receiveChange,
   replaceWithLatest,
+  showLatest,
   type PostChanged,
   type PostWindow,
 } from './posts'
@@ -314,6 +316,61 @@ describe('続き（古い投稿）を読み込む', () => {
     )
 
     expect(added.users).toEqual({ '7': named('今'), '8': named('ボブ') })
+  })
+})
+
+describe('下に続きがある（古い投稿の場所から開いたとき）', () => {
+  const old = (overrides: Partial<PostWindow> = {}) => shown({ hasAfter: true, ...overrides })
+
+  test('AC-F39-3 続きを後ろに足す', () => {
+    const added = addAfter(old(), page([6, 7], { lastSeq: 9, hasAfter: true }), 5)
+
+    expect(seqs(added)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(added).toMatchObject({ appliedSeq: 5, hasAfter: true })
+    expect(addAfter(added, page([]), 7).hasAfter).toBe(false)
+  })
+
+  test('待っている間に出ている投稿が入れ替わっていたら_足さない', () => {
+    const window = old()
+
+    expect(addAfter(window, page([81]), 80)).toBe(window)
+  })
+
+  test('出していた投稿がすべて消えていたら_最新の一覧になり_上の続きがあることも分かる', () => {
+    const empty = old({ posts: [], hasBefore: false })
+
+    const added = addAfter(empty, page([80, 81], { hasBefore: true }), undefined)
+
+    expect(seqs(added)).toEqual([80, 81])
+    expect(added).toMatchObject({ hasBefore: true, hasAfter: false })
+  })
+
+  test('AC-F39-4 届いた投稿は足さず_新しいものがあることだけを覚え_最新まで読んだら忘れる', () => {
+    const { window } = receiveChange(old(), change(post(6)))
+
+    expect(seqs(window)).toEqual([1, 2, 3, 4, 5])
+    expect(window).toMatchObject({ appliedSeq: 6, hasNew: true })
+    expect(addAfter(window, page([6]), 5).hasNew).toBe(false)
+  })
+
+  test('範囲の外の編集・削除・返信では_新しいものがあることにしない', () => {
+    const window = old({ appliedSeq: 80 })
+    for (const changed of [
+      post(60, { changeSeq: 81, body: '編集後' }),
+      post(81, { deletedAt: '2026-12-27T00:01:00Z', body: null }),
+      post(81, { parentId: 10 }),
+    ]) {
+      expect(receiveChange(window, change(changed)).window.hasNew).toBeFalsy()
+    }
+  })
+
+  test('最新へ移ると_最新の一覧に入れ替え_差分を取っている間に届いたものは残す', () => {
+    const during = receiveChange(old(), change(post(82))).window
+
+    const latest = showLatest(during, page([79, 80], { hasBefore: true }))
+
+    expect(seqs(latest)).toEqual([79, 80])
+    expect(latest).toMatchObject({ appliedSeq: 80, hasAfter: false, catchUp: during.catchUp })
   })
 })
 

@@ -64,6 +64,16 @@
   background: var(--bg-soft);
 }
 
+/* 右端に置く。参加者の数があれば、その隣 */
+.searchLink {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.memberCount + .searchLink {
+  margin-left: 0;
+}
+
 .body {
   padding: var(--space-4);
   display: grid;

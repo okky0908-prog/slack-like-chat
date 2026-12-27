@@ -124,7 +124,7 @@ public class PostService {
     return new Created(isNew, post, result.root(), users);
   }
 
-  /** 編集・削除・リアクションのあとの投稿と、投稿に出てくる人。返信を消したときは、返信の数の変わった元の投稿（{@code root}）も */
+  /** 投稿の1件か、編集・削除・リアクションのあとの投稿と、投稿に出てくる人。返信を消したときは、返信の数の変わった元の投稿（{@code root}）も */
   public record Changed(Post post, @Nullable Post root, Map<Long, UserSummary> users) {}
 
   /**
@@ -199,6 +199,16 @@ public class PostService {
     return root == null ? List.of(post) : List.of(post, root);
   }
 
+  /**
+   * 投稿の1件。画面が、投稿の場所（会話・スレッド・番号）を知るために使う
+   *
+   * @throws ApiException ない・見られない・消えた投稿（404）
+   */
+  public Changed find(long postId, long userId) {
+    Post post = posts.find(postId, userId).orElseThrow(PostService::notFound);
+    return new Changed(post, null, users(List.of(post)));
+  }
+
   /** 投稿の一覧。{@code lastSeq}・{@code hasBefore}・{@code hasAfter} は {@link Page} と同じ */
   public record PostList(
       List<Post> posts,
@@ -266,7 +276,8 @@ public class PostService {
         changes.tooMany(), changes.posts(), users(changes.posts()), changes.lastSeq());
   }
 
-  private Map<Long, UserSummary> users(Collection<Post> posts) {
+  /** 投稿に出てくる人の表示 */
+  Map<Long, UserSummary> users(Collection<Post> posts) {
     Map<Long, UserSummary> users = new HashMap<>();
     profiles
         .profiles(posts.stream().flatMap(PostService::people).distinct().toList())
