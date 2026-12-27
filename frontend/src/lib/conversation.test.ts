@@ -297,6 +297,20 @@ describe('取りこぼし', () => {
     expect(c.requests.at(-1)?.before).toBe(80)
   })
 
+  test('古い一覧が返り続けたら_3回であきらめて_理由を持つ（取り直しが止まらなくならないように）', async () => {
+    const c = await opened([4, 5], { hasBefore: true })
+    c.conversation.loadBefore()
+    for (let i = 1; i <= 3; i++) {
+      expect(c.requests).toHaveLength(1 + i)
+      await c.requests[i].resolve(page([1, 2, 3], { lastSeq: 4 }))
+    }
+
+    expect(c.requests).toHaveLength(4)
+    expect(c.seqs()).toEqual([4, 5])
+    expect(c.conversation.getState()).toMatchObject({ loadingBefore: false })
+    expect(c.conversation.getState().beforeError).not.toBeNull()
+  })
+
   test('続きを取っている間に反映した変更が_続きに入っていなければ_取り直す', async () => {
     const c = await opened([4, 5], { hasBefore: true })
     c.conversation.loadBefore()

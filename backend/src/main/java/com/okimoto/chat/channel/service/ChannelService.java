@@ -8,6 +8,9 @@ import com.okimoto.chat.channel.repository.ChannelRepository.Change;
 import com.okimoto.chat.channel.repository.ChannelRepository.Creation;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.realtime.repository.ChangeRepository.ChannelInfo;
+import com.okimoto.chat.realtime.service.Announcer;
+import com.okimoto.chat.realtime.service.Announcer.Reason;
 import com.okimoto.chat.workspace.calc.Membership;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,9 +28,11 @@ import org.springframework.stereotype.Service;
 public class ChannelService {
 
   private final ChannelRepository channels;
+  private final Announcer announcer;
 
-  public ChannelService(ChannelRepository channels) {
+  public ChannelService(ChannelRepository channels, Announcer announcer) {
     this.channels = channels;
+    this.announcer = announcer;
   }
 
   /**
@@ -63,7 +68,12 @@ public class ChannelService {
     if (result.nameTaken()) {
       throw new ApiException(HttpStatus.CONFLICT, "CHANNEL_NAME_TAKEN");
     }
-    return Objects.requireNonNull(result.channel());
+    ChannelListing channel = Objects.requireNonNull(result.channel());
+    announcer.conversationAdded(workspaceId, channel.conversationId(), List.of(userId));
+    if (!channel.isPrivate()) {
+      announcer.channelsChanged(workspaceId);
+    }
+    return channel;
   }
 
   /**
@@ -90,9 +100,13 @@ public class ChannelService {
    * @throws ApiException チャンネルがない・見えない（404）
    */
   public void join(long conversationId, long userId) {
+    ChannelInfo channel = announcer.before().channel(conversationId);
     if (channels.join(conversationId, userId) == Change.NOT_FOUND) {
       throw notFound();
     }
+    announcer.conversationAdded(
+        Objects.requireNonNull(channel).workspaceId(), conversationId, List.of(userId));
+    announcer.channelChanged(channel);
   }
 
   /**
@@ -101,6 +115,7 @@ public class ChannelService {
    * @throws ApiException 参加していない・見えない（404）。{@code #general}（409 {@code GENERAL_CHANNEL}）
    */
   public void leave(long conversationId, long userId) {
+    ChannelInfo channel = announcer.before().channel(conversationId);
     Change result = channels.leave(conversationId, userId);
     if (result == Change.NOT_FOUND) {
       throw notFound();
@@ -108,6 +123,8 @@ public class ChannelService {
     if (result == Change.GENERAL) {
       throw new ApiException(HttpStatus.CONFLICT, "GENERAL_CHANNEL");
     }
+    announcer.channelRemoved(channel, Reason.LEFT, userId, List.of(userId));
+    announcer.channelChanged(channel);
   }
 
   private static ApiException notFound() {

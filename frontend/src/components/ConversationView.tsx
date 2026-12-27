@@ -7,7 +7,14 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from 'react'
-import { deletePost, getChanges, getPosts, type Post, type Users } from '../lib/api/client'
+import {
+  deletePost,
+  getChanges,
+  getPosts,
+  type Post,
+  type Users,
+  type UserSummary,
+} from '../lib/api/client'
 import { useMe } from '../lib/auth'
 import { createConversation } from '../lib/conversation'
 import type { DraftPlace } from '../lib/drafts'
@@ -65,6 +72,9 @@ export function ConversationView({
         if (change.conversationId === conversationId) {
           conversation.receive(change)
         }
+      } else if (event.type === 'user.changed') {
+        const { userId, user } = event.data as { userId: number; user: UserSummary }
+        conversation.changeUser(userId, user)
       }
     },
     onCatchUp: conversation.catchUp,

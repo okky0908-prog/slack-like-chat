@@ -10,6 +10,9 @@ import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.calc.Profile;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.realtime.repository.ChangeRepository.ChannelInfo;
+import com.okimoto.chat.realtime.service.Announcer;
+import com.okimoto.chat.realtime.service.Announcer.Reason;
 import com.okimoto.chat.workspace.calc.Member;
 import com.okimoto.chat.workspace.calc.MemberRules;
 import java.util.ArrayList;
@@ -35,10 +38,13 @@ public class ChannelAdminService {
 
   private final ChannelAdminRepository channels;
   private final ProfileService profiles;
+  private final Announcer announcer;
 
-  public ChannelAdminService(ChannelAdminRepository channels, ProfileService profiles) {
+  public ChannelAdminService(
+      ChannelAdminRepository channels, ProfileService profiles, Announcer announcer) {
     this.channels = channels;
     this.profiles = profiles;
+    this.announcer = announcer;
   }
 
   /**
@@ -57,6 +63,7 @@ public class ChannelAdminService {
     if (!errors.isEmpty()) {
       throw ApiException.validation(errors);
     }
+    ChannelInfo channel = announcer.before().channel(conversationId);
     Edit result =
         channels.edit(
             conversationId,
@@ -64,6 +71,7 @@ public class ChannelAdminService {
             name == null ? null : ChannelRules.normalizeName(name),
             description == null ? null : ChannelRules.normalizeDescription(description));
     refuse(result.outcome());
+    announcer.channelChanged(channel);
     return Objects.requireNonNull(result.channel());
   }
 
@@ -73,7 +81,13 @@ public class ChannelAdminService {
    * @throws ApiException 見えない（404）。オーナーでない（403）。{@code #general}（409）
    */
   public void delete(long conversationId, long userId) {
+    ChannelInfo channel = announcer.before().channel(conversationId);
+    List<Long> participants = announcer.before().participants(conversationId);
     refuse(channels.delete(conversationId, userId));
+    announcer.channelRemoved(channel, Reason.DELETED, userId, participants);
+    if (!Objects.requireNonNull(channel).isPrivate()) {
+      announcer.channelsChanged(channel.workspaceId());
+    }
   }
 
   /**
@@ -85,7 +99,13 @@ public class ChannelAdminService {
     if (isPrivate == null) {
       throw ApiException.validation(List.of(new FieldError("isPrivate", "REQUIRED")));
     }
+    ChannelInfo channel = announcer.before().channel(conversationId);
     refuse(channels.changeVisibility(conversationId, userId, isPrivate));
+    announcer.channelChanged(channel);
+    if (Objects.requireNonNull(channel).isPrivate()) {
+      // 公開になったので、一覧に増える
+      announcer.channelsChanged(channel.workspaceId());
+    }
   }
 
   /**
@@ -119,7 +139,11 @@ public class ChannelAdminService {
     if (invited.size() > INVITE_MAX) {
       throw ApiException.validation(List.of(new FieldError("userIds", "TOO_MANY")));
     }
+    ChannelInfo channel = announcer.before().channel(conversationId);
     refuse(channels.invite(conversationId, userId, invited));
+    announcer.conversationAdded(
+        Objects.requireNonNull(channel).workspaceId(), conversationId, invited);
+    announcer.channelChanged(channel);
   }
 
   /**
@@ -128,7 +152,10 @@ public class ChannelAdminService {
    * @throws ApiException 見えない・相手が参加していない（404）。オーナーでない・参加していない・自分（403）。{@code #general}（409）
    */
   public void remove(long conversationId, long userId, long targetId) {
+    ChannelInfo channel = announcer.before().channel(conversationId);
     refuse(channels.remove(conversationId, userId, targetId));
+    announcer.channelRemoved(channel, Reason.REMOVED, userId, List.of(targetId));
+    announcer.channelChanged(channel);
   }
 
   private static void refuse(Outcome outcome) {

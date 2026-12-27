@@ -8,7 +8,9 @@ import com.okimoto.chat.channel.calc.VanishingChannel;
 import com.okimoto.chat.channel.repository.ChannelRepository;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.service.ProfileService;
+import com.okimoto.chat.realtime.service.Announcer;
 import com.okimoto.chat.workspace.calc.OwnedWorkspace;
 import com.okimoto.chat.workspace.repository.WorkspaceRepository;
 import java.util.ArrayList;
@@ -36,6 +38,7 @@ public class AccountService {
   private final ProfileService profiles;
   private final WorkspaceRepository workspaces;
   private final ChannelRepository channels;
+  private final Announcer announcer;
 
   public AccountService(
       UserRepository users,
@@ -43,13 +46,15 @@ public class AccountService {
       UserSessions sessions,
       ProfileService profiles,
       WorkspaceRepository workspaces,
-      ChannelRepository channels) {
+      ChannelRepository channels,
+      Announcer announcer) {
     this.users = users;
     this.gate = gate;
     this.sessions = sessions;
     this.profiles = profiles;
     this.workspaces = workspaces;
     this.channels = channels;
+    this.announcer = announcer;
   }
 
   /** 退会の前の確認。オーナーのワークスペースがあれば、退会できない（AC-F04-4）。自分だけのプライベートチャンネルは、退会で消える（AC-F22-4） */
@@ -115,6 +120,10 @@ public class AccountService {
       throw ApiException.validation(errors);
     }
     confirm(userId, password);
+    List<Long> joined = announcer.before().workspaces(userId);
+    // 本人の画面は、ログインが消えたことで閉じられる
+    List<Long> peers =
+        announcer.before().peers(userId).stream().filter(id -> id != userId).toList();
     switch (users.withdraw(userId)) {
       case NOT_FOUND -> throw unauthenticated();
       case OWNER_OF_WORKSPACE ->
@@ -134,6 +143,8 @@ public class AccountService {
       // 退会は確定している。ほかの人の画面の名前は、キャッシュの期限（10分）まで退会前のまま出る
       log.warn("退会したが、プロフィールのキャッシュを直せなかった", e);
     }
+    announcer.userChanged(userId, UserSummary.DELETED, peers);
+    joined.forEach(announcer::membersChanged);
   }
 
   /** 今のパスワードが入っていないのは、入れ忘れ。確かめずに断る（失敗に数えない） */

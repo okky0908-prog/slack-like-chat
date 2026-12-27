@@ -2,6 +2,8 @@ package com.okimoto.chat.workspace.service;
 
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
+import com.okimoto.chat.realtime.service.Announcer;
+import com.okimoto.chat.realtime.service.Announcer.Reason;
 import com.okimoto.chat.workspace.calc.Membership;
 import com.okimoto.chat.workspace.calc.WorkspaceRules;
 import com.okimoto.chat.workspace.calc.WorkspaceSummary;
@@ -25,9 +27,11 @@ import org.springframework.stereotype.Service;
 public class WorkspaceService {
 
   private final WorkspaceRepository workspaces;
+  private final Announcer announcer;
 
-  public WorkspaceService(WorkspaceRepository workspaces) {
+  public WorkspaceService(WorkspaceRepository workspaces, Announcer announcer) {
     this.workspaces = workspaces;
+    this.announcer = announcer;
   }
 
   /**
@@ -63,6 +67,7 @@ public class WorkspaceService {
         workspaces.rename(
             workspaceId, userId, WorkspaceRules.normalizeName(Objects.requireNonNull(name)));
     requireOwner(renamed.membership());
+    announcer.workspaceChanged(workspaceId);
     return Objects.requireNonNull(renamed.workspace());
   }
 
@@ -76,6 +81,8 @@ public class WorkspaceService {
     if (!errors.isEmpty()) {
       throw ApiException.validation(errors);
     }
+    String current = announcer.before().workspaceName(workspaceId);
+    List<Long> members = announcer.before().members(workspaceId);
     Deletion result = workspaces.delete(workspaceId, userId, Objects.requireNonNull(name));
     if (result == Deletion.CALLER_NOT_MEMBER) {
       throw notFound();
@@ -86,6 +93,7 @@ public class WorkspaceService {
     if (result == Deletion.MISMATCH) {
       throw ApiException.validation(List.of(new FieldError("name", "MISMATCH")));
     }
+    announcer.workspaceRemoved(workspaceId, current, Reason.DELETED, userId, members);
   }
 
   /**
@@ -104,6 +112,7 @@ public class WorkspaceService {
     if (result == Transfer.CALLER_NOT_OWNER) {
       throw forbidden();
     }
+    announcer.workspaceChanged(workspaceId);
   }
 
   private static void requireOwner(Membership membership) {

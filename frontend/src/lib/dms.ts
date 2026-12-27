@@ -4,13 +4,17 @@ import { sidebarKey } from './channels'
 import { useRealtime } from './realtime/context'
 import type { PostChanged } from './realtime/posts'
 
+export const DM_KEY = ['dm'] as const
+
 export function dmKey(conversationId: number) {
-  return ['dm', conversationId] as const
+  return [...DM_KEY, conversationId] as const
 }
+
+export const MEMBERS_KEY = ['members'] as const
 
 /** メンバー一覧（S-23・D-08） */
 export function membersKey(workspaceId: number) {
-  return ['members', workspaceId] as const
+  return [...MEMBERS_KEY, workspaceId] as const
 }
 
 /** 届いた投稿で、DM の並び（最後の投稿が新しい順）を直す。一覧にない会話・編集・削除・返信では変えない */
@@ -23,15 +27,12 @@ export function bumpDm(dms: SidebarDm[], { conversationId, post }: PostChanged):
   return [{ ...dm, lastPostAt: post.createdAt }, ...dms.filter((d) => d !== dm)]
 }
 
-/** サイドバーを、届いた知らせで直す。取りこぼしの読み直しは components/RealtimeConnection が行う */
+/** DM の並びを、届いた投稿で直す。ほかの知らせと、取りこぼしの読み直しは components/RealtimeUpdates が行う */
 export function useSidebarUpdates(workspaceId: number) {
   const queryClient = useQueryClient()
   useRealtime({
     onEvent: (event) => {
-      if (event.type === 'conversation.added') {
-        const added = event.data as { workspaceId: number }
-        void queryClient.invalidateQueries({ queryKey: sidebarKey(added.workspaceId) })
-      } else if (event.type === 'post.changed') {
+      if (event.type === 'post.changed') {
         queryClient.setQueryData<Sidebar>(
           sidebarKey(workspaceId),
           (sidebar) =>

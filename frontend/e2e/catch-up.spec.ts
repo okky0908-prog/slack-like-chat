@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { expect, test, type Page } from '@playwright/test'
 import { openWorkspaceSettings, PASSWORD, signUp } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
@@ -281,4 +282,41 @@ test('AC-F42-3 AC-F42-4 期限が切れても書きかけは残り_ログアウ�
   await logIn()
   await expect(page.getByRole('heading', { level: 1, name: '# general' })).toBeVisible()
   await expect(input(page)).toHaveValue('')
+})
+
+test('N-10 AC-F40-1 つながっているサーバーが止まると_もう片方へつなぎ直し_その間の投稿も抜けも重複もなく出る', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const servers = (...args: string[]) =>
+    execFileSync('docker', ['compose', '--profile', 'servers', ...args], { cwd: '..', stdio: 'pipe' })
+  const context = await browser.newContext()
+  try {
+    const link = await createWorkspace(page)
+    const other = await context.newPage()
+    let readies = 0
+    other.on('websocket', (socket) =>
+      socket.on('framereceived', ({ payload }) => {
+        readies += String(payload).includes('"type":"ready"') ? 1 : 0
+      }),
+    )
+    await join(other, link)
+
+    // 1台目を止めると、どちらの画面も2台目につながる。1台目を戻してから2台目を止めると、必ずつなぎ直しになる
+    servers('stop', 'api1')
+    await act(page, [{ post: '1台目が止まっている' }])
+    await expect(bodies(other)).toHaveText(['1台目が止まっている'], { timeout: 30_000 })
+    servers('up', '-d', '--wait', '--no-recreate', 'api1')
+    await expect(other.getByText(OFFLINE)).toBeHidden({ timeout: 30_000 })
+    const before = readies
+    servers('stop', 'api2')
+    await act(page, [{ post: '2台目が止まっている' }])
+    await expect.poll(() => readies, { timeout: 30_000 }).toBeGreaterThan(before)
+    await expect(other.getByText(OFFLINE)).toBeHidden()
+    await expect(bodies(other)).toHaveText(['1台目が止まっている', '2台目が止まっている'])
+  } finally {
+    servers('up', '-d', '--wait', '--no-recreate', 'api1', 'api2')
+    await context.close()
+  }
 })

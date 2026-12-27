@@ -4,8 +4,10 @@ import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.profile.calc.Profile;
 import com.okimoto.chat.profile.calc.ProfileRules;
+import com.okimoto.chat.profile.calc.UserSummary;
 import com.okimoto.chat.profile.redis.ProfileCache;
 import com.okimoto.chat.profile.repository.ProfileRepository;
+import com.okimoto.chat.realtime.service.Announcer;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -30,10 +32,12 @@ public class ProfileService {
 
   private final ProfileRepository profiles;
   private final ProfileCache cache;
+  private final Announcer announcer;
 
-  public ProfileService(ProfileRepository profiles, ProfileCache cache) {
+  public ProfileService(ProfileRepository profiles, ProfileCache cache, Announcer announcer) {
     this.profiles = profiles;
     this.cache = cache;
+    this.announcer = announcer;
   }
 
   /**
@@ -78,6 +82,7 @@ public class ProfileService {
     if (!errors.isEmpty()) {
       throw ApiException.validation(errors);
     }
+    List<Long> peers = announcer.before().peers(id);
     // 1つの命令なので、返ったときには DB で確定している。キャッシュは、その後に上書きする（docs/redis.md 6.2）。
     // ここにトランザクションを足すときは、キャッシュに書くのを確定のあとに動かす
     Profile updated =
@@ -85,6 +90,7 @@ public class ProfileService {
             .update(id, displayName, statusText)
             .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
     remember(updated);
+    announcer.userChanged(id, UserSummary.of(updated), peers);
     return updated;
   }
 
