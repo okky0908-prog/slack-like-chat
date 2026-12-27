@@ -460,11 +460,22 @@ export function removeFromChannel(conversationId: number, userId: number): Promi
   return request<void>(`/api/channels/${conversationId}/members/${userId}`, { method: 'DELETE' })
 }
 
-/** 投稿（docs/api.md 3.1）。メンション・添付・リアクション・既読の数は、それぞれを作る段階で足す */
+/** 投稿（docs/api.md 3.1）。リアクション・既読の数は、それぞれを作る段階で足す */
 /** 本文でメンションされた参加者（F-37）。username は、本文と照らし合わせるための小文字 */
 export interface Mention {
   userId: number
   username: string
+}
+
+/** 添付（F-35）。中身は lib/attachments の attachmentUrl で読む */
+export interface Attachment {
+  id: number
+  kind: 'image' | 'video'
+  fileName: string
+  byteSize: number
+  /** 分からなければ、どちらも null */
+  width: number | null
+  height: number | null
 }
 
 export interface Post {
@@ -480,6 +491,8 @@ export interface Post {
   /** 消えた投稿は null */
   body: string | null
   mentions: Mention[]
+  /** 付けた順 */
+  attachments: Attachment[]
   replyCount: number
   lastReplyAt: string | null
   createdAt: string
@@ -559,7 +572,42 @@ export function deletePost(postId: number): Promise<PostResult> {
 /** 投稿する。parentId を渡すと、その投稿への返信。同じ clientPostId なら、何度送っても1件になる */
 export function sendPost(
   conversationId: number,
-  input: { clientPostId: string; body: string; parentId: number | null },
+  input: {
+    clientPostId: string
+    body: string
+    parentId: number | null
+    attachmentIds: number[]
+  },
 ): Promise<PostResult> {
   return request(`/api/conversations/${conversationId}/posts`, { method: 'POST', body: input })
+}
+
+/** 送るファイルの申告 */
+export interface NewAttachment {
+  fileName: string
+  contentType: string
+  byteSize: number
+  width: number | null
+  height: number | null
+}
+
+/** ファイルを送る先の URL を発行する。送り終えたら completeAttachment を呼ぶ */
+export function issueAttachment(
+  conversationId: number,
+  input: NewAttachment,
+): Promise<{ id: number; uploadUrl: string }> {
+  return request(`/api/conversations/${conversationId}/attachments`, {
+    method: 'POST',
+    body: input,
+  })
+}
+
+/** 送ったファイルの中身を、サーバーに確かめてもらう */
+export function completeAttachment(id: number): Promise<Attachment> {
+  return request(`/api/attachments/${id}/completion`, { method: 'POST' })
+}
+
+/** 投稿する前の添付を取り消す */
+export function cancelAttachment(id: number): Promise<void> {
+  return request(`/api/attachments/${id}`, { method: 'DELETE' })
 }

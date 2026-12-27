@@ -14,6 +14,7 @@ function post(seq: number): Post {
     changeSeq: seq,
     body: `${seq}番`,
     mentions: [],
+    attachments: [],
     replyCount: 0,
     lastReplyAt: null,
     createdAt: '2026-12-27T00:00:00Z',

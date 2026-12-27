@@ -35,7 +35,21 @@ class PostServiceTest {
 
   private static final UUID CLIENT_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
   private static final Post POST =
-      new Post(120, 3, null, 7, 45, 45, "こんにちは", List.of(), 0, null, Instant.EPOCH, null, null);
+      new Post(
+          120,
+          3,
+          null,
+          7,
+          45,
+          45,
+          "こんにちは",
+          List.of(),
+          List.of(),
+          0,
+          null,
+          Instant.EPOCH,
+          null,
+          null);
 
   private final PostRepository posts = mock(PostRepository.class);
   private final ProfileService profiles = mock(ProfileService.class);
@@ -50,18 +64,19 @@ class PostServiceTest {
 
   private void repositoryReturns(Outcome outcome) {
     Post post = outcome == Outcome.CREATED || outcome == Outcome.EXISTING ? POST : null;
-    when(posts.create(3, 7, CLIENT_ID, null, "こんにちは")).thenReturn(new Creation(outcome, post));
+    when(posts.create(3, 7, CLIENT_ID, null, "こんにちは", List.of()))
+        .thenReturn(new Creation(outcome, post));
   }
 
   @Test
   void AC_F30_1_保存が確定してから_会話の参加者に変更番号と投稿と人を知らせる() {
     repositoryReturns(Outcome.CREATED);
 
-    var created = service.create(3, 7, CLIENT_ID, null, "こんにちは");
+    var created = service.create(3, 7, CLIENT_ID, null, "こんにちは", null);
 
     assertThat(created.isNew()).isTrue();
     var order = inOrder(posts, events);
-    order.verify(posts).create(3, 7, CLIENT_ID, null, "こんにちは");
+    order.verify(posts).create(3, 7, CLIENT_ID, null, "こんにちは", List.of());
     order
         .verify(events)
         .publishToConversation(
@@ -82,7 +97,7 @@ class PostServiceTest {
   void AC_F30_4_送り直しは_先にできた投稿を返し_もう一度は知らせない() {
     repositoryReturns(Outcome.EXISTING);
 
-    var created = service.create(3, 7, CLIENT_ID, null, "こんにちは");
+    var created = service.create(3, 7, CLIENT_ID, null, "こんにちは", null);
 
     assertThat(created.isNew()).isFalse();
     assertThat(created.post()).isEqualTo(POST);
@@ -92,13 +107,13 @@ class PostServiceTest {
   @Test
   void 保存が取り消されたとき_失敗したときは_知らせない() {
     repositoryReturns(Outcome.NOT_FOUND);
-    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, "こんにちは"))
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, "こんにちは", null))
         .isInstanceOfSatisfying(
             ApiException.class, e -> assertThat(e.code()).isEqualTo("NOT_FOUND"));
 
-    when(posts.create(anyLong(), anyLong(), any(), any(), anyString()))
+    when(posts.create(anyLong(), anyLong(), any(), any(), anyString(), any()))
         .thenThrow(new DataAccessResourceFailureException("確定できない"));
-    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, "こんにちは"))
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, "こんにちは", null))
         .isInstanceOf(DataAccessResourceFailureException.class);
 
     verifyNoInteractions(events);
@@ -106,7 +121,7 @@ class PostServiceTest {
 
   @Test
   void AC_F30_2_決まりの外の本文は_保存しない() {
-    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, " "))
+    assertThatThrownBy(() -> service.create(3, 7, CLIENT_ID, null, " ", null))
         .isInstanceOfSatisfying(
             ApiException.class, e -> assertThat(e.code()).isEqualTo("VALIDATION_ERROR"));
     verifyNoInteractions(posts, events);
@@ -114,21 +129,21 @@ class PostServiceTest {
 
   @Test
   void AC_F32_1_編集が確定してから知らせ_本文が同じで変わらなければ知らせない() {
-    when(posts.edit(120, 7, "直した")).thenReturn(new Change(Outcome.CHANGED, POST));
-    when(posts.edit(120, 7, "同じ")).thenReturn(new Change(Outcome.UNCHANGED, POST));
+    when(posts.edit(120, 7, "直した", false)).thenReturn(new Change(Outcome.CHANGED, POST));
+    when(posts.edit(120, 7, "同じ", false)).thenReturn(new Change(Outcome.UNCHANGED, POST));
 
     assertThat(service.edit(120, 7, "同じ").post()).isEqualTo(POST);
     verifyNoInteractions(events);
 
     assertThat(service.edit(120, 7, "直した").post()).isEqualTo(POST);
     var order = inOrder(posts, events);
-    order.verify(posts).edit(120, 7, "直した");
+    order.verify(posts).edit(120, 7, "直した", false);
     order.verify(events).publishToConversation(eq(3L), eq("post.changed"), any());
   }
 
   @Test
   void AC_F32_4_断られた編集と削除は_理由を返し_知らせない() {
-    when(posts.edit(120, 8, "直した")).thenReturn(new Change(Outcome.FORBIDDEN, null));
+    when(posts.edit(120, 8, "直した", false)).thenReturn(new Change(Outcome.FORBIDDEN, null));
     when(posts.delete(120, 8)).thenReturn(new Change(Outcome.NOT_FOUND, null));
 
     assertThatThrownBy(() -> service.edit(120, 8, "直した"))

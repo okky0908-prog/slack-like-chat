@@ -10,12 +10,15 @@ import styles from './PostEditor.module.css'
 export function PostEditor({
   postId,
   body,
+  hasAttachments,
   onSaved,
   onClose,
 }: {
   postId: number
   /** 編集を始めたときの本文 */
   body: string
+  /** 添付があれば、本文を空にできる */
+  hasAttachments: boolean
   onSaved: (result: PostResult) => void
   onClose: () => void
 }) {
@@ -30,7 +33,7 @@ export function PostEditor({
       onClose()
     },
   })
-  const canSave = bodyError(draft) === null && !save.isPending
+  const canSave = bodyError(draft, hasAttachments) === null && !save.isPending
 
   useEffect(() => {
     const field = input.current!

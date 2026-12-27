@@ -29,6 +29,7 @@ import {
   THREAD_GONE_MESSAGE,
 } from '../lib/messages'
 import { useOutbox } from '../lib/outbox'
+import { useUploads } from '../lib/uploads'
 import { useRealtime } from '../lib/realtime/context'
 import type { PostChanged } from '../lib/realtime/posts'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -124,6 +125,7 @@ export function PostPane({
     onSendFailed(error)
   })
   const input = useRef<HTMLTextAreaElement>(null)
+  const uploads = useUploads(conversationId)
   // 自分が送るたびに増やす。上を見ていても、下へ移るため
   const [sends, setSends] = useState(0)
   const focusInput = useCallback(() => input.current?.focus(), [])
@@ -184,7 +186,19 @@ export function PostPane({
 
   return (
     <MentionContext value={mentionContext}>
-      <div className={styles.conversation}>
+      {/* 会話のどこに置いても付けられる。書けないときも、ブラウザがファイルを開いて画面が移るのを防ぐ */}
+      <div
+        className={styles.conversation}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault()
+          const files = Array.from(event.dataTransfer.files)
+          if (canWrite && files.length > 0) {
+            uploads.add(files)
+            focusInput()
+          }
+        }}
+      >
         {window !== null && me ? (
           <PostList
             intro={intro}
@@ -237,8 +251,9 @@ export function PostPane({
             place={{ userId: me.id, workspaceId, kind, conversationId, rootId }}
             label={rootId === undefined ? 'メッセージを入力' : '返信を入力'}
             inputRef={input}
-            onSend={(body) => {
-              outbox.send(body, appliedSeq)
+            uploads={uploads}
+            onSend={(body, attachments) => {
+              outbox.send(body, attachments, appliedSeq)
               setSends((n) => n + 1)
             }}
           />
@@ -260,7 +275,10 @@ export function PostPane({
             onClose={() => setDeleting(null)}
           >
             <p>この投稿を削除します。元に戻せません。</p>
-            <blockquote className={styles.quote}>{deleting.body}</blockquote>
+            <blockquote className={styles.quote}>
+              {deleting.body}
+              {deleting.attachments.length > 0 && <p>添付 {deleting.attachments.length}件</p>}
+            </blockquote>
           </ConfirmDialog>
         )}
       </div>

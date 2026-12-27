@@ -33,6 +33,7 @@ function post(seq: number, body: string, overrides: Partial<Post> = {}): Post {
     changeSeq: seq,
     body,
     mentions: [],
+    attachments: [],
     replyCount: 0,
     lastReplyAt: null,
     createdAt: '2026-12-27T01:02:00Z',

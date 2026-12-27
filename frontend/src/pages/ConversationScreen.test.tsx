@@ -25,6 +25,7 @@ function post(seq: number, overrides: Partial<Post> = {}): Post {
     changeSeq: seq,
     body: `${seq}番の投稿`,
     mentions: [],
+    attachments: [],
     replyCount: 0,
     lastReplyAt: null,
     createdAt: '2026-12-27T01:02:00Z',
@@ -219,6 +220,7 @@ describe('入力欄', () => {
         {
           clientPostId: expect.stringMatching(/^[0-9a-f-]{36}$/),
           parentId: null,
+          attachmentIds: [],
           body: 'こんにちは\n2行目',
         },
       ]),

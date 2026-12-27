@@ -20,6 +20,7 @@ function change(conversationId: number, overrides: Partial<Post> = {}) {
     changeSeq: 5,
     body: 'a',
     mentions: [],
+    attachments: [],
     replyCount: 0,
     lastReplyAt: null,
     createdAt: '2026-12-27T01:09:00Z',

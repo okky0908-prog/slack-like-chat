@@ -13,6 +13,8 @@ import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
 
+import com.okimoto.chat.attachment.calc.Attachment;
+import com.okimoto.chat.attachment.repository.AttachmentRepository;
 import com.okimoto.chat.common.repository.VisibleConversations;
 import com.okimoto.chat.jooq.tables.Posts;
 import com.okimoto.chat.jooq.tables.records.PostsRecord;
@@ -80,7 +82,11 @@ public class PostRepository {
     /** DM の相手が、ワークスペースにいない（AC-F31-4） */
     PARTNER_LEFT,
     /** 返信する元の投稿が消えている（AC-F33-4） */
-    ROOT_DELETED
+    ROOT_DELETED,
+    /** 付けられない添付がある（AC-F35-6） */
+    ATTACHMENT_INVALID,
+    /** 添付のない投稿の本文を、空にしようとした */
+    BODY_REQUIRED
   }
 
   /**
@@ -107,39 +113,49 @@ public class PostRepository {
     }
   }
 
-  /** 自分の投稿の本文を変える（AC-F32-1）。{@code body} は決まりの内のもの。返ったときには確定している */
-  public Change edit(long postId, long userId, String body) {
+  /**
+   * 自分の投稿の本文を変える（AC-F32-1）。{@code body} は決まりの内のもの。返ったときには確定している
+   *
+   * @param isEmpty 本文が空か。空にできるのは、添付のある投稿だけ
+   */
+  public Change edit(long postId, long userId, String body, boolean isEmpty) {
     return change(
         postId,
         userId,
         false,
         Mentions.usernames(body),
-        (tx, changeSeq) ->
-            tx.update(POSTS)
-                .set(POSTS.BODY, body)
-                .set(POSTS.EDITED_AT, NOW)
-                .set(POSTS.CHANGE_SEQ, changeSeq)
-                .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
-                .and(POSTS.BODY.ne(body))
-                .returning()
-                .fetchOne());
+        (tx, changeSeq) -> {
+          if (isEmpty && !AttachmentRepository.existsOn(tx, postId)) {
+            throw new Cancelled(Outcome.BODY_REQUIRED);
+          }
+          return tx.update(POSTS)
+              .set(POSTS.BODY, body)
+              .set(POSTS.EDITED_AT, NOW)
+              .set(POSTS.CHANGE_SEQ, changeSeq)
+              .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+              .and(POSTS.BODY.ne(body))
+              .returning()
+              .fetchOne();
+        });
   }
 
-  /** 投稿を消す（AC-F32-2・AC-F41-1）。行は残し、本文を消す。返ったときには確定している */
+  /** 投稿を消す（AC-F32-2・AC-F41-1）。行は残し、本文と添付を消す。返ったときには確定している */
   public Change delete(long postId, long userId) {
     return change(
         postId,
         userId,
         true,
         Set.of(),
-        (tx, changeSeq) ->
-            tx.update(POSTS)
-                .setNull(POSTS.BODY)
-                .set(POSTS.DELETED_AT, NOW)
-                .set(POSTS.CHANGE_SEQ, changeSeq)
-                .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
-                .returning()
-                .fetchOne());
+        (tx, changeSeq) -> {
+          AttachmentRepository.deleteOf(tx, postId);
+          return tx.update(POSTS)
+              .setNull(POSTS.BODY)
+              .set(POSTS.DELETED_AT, NOW)
+              .set(POSTS.CHANGE_SEQ, changeSeq)
+              .where(POSTS.ID.eq(postId).and(POSTS.DELETED_AT.isNull()))
+              .returning()
+              .fetchOne();
+        });
   }
 
   /** 投稿の行を変える。変えるものがなければ null */
@@ -270,9 +286,15 @@ public class PostRepository {
    * を進めてロックし、同じ会話の投稿を1つずつ並べる（AC-F30-5）。作れなかったときは番号ごと取り消す（番号が飛ぶと、画面が抜けと見て差分を取りに来るため）
    *
    * @param parentId 返信なら、元の投稿。同じ会話の、本体の投稿でなければ {@code NOT_FOUND}
+   * @param attachmentIds 付ける順。1つでも付けられなければ、投稿しない
    */
   public Creation create(
-      long conversationId, long authorId, UUID clientPostId, @Nullable Long parentId, String body) {
+      long conversationId,
+      long authorId,
+      UUID clientPostId,
+      @Nullable Long parentId,
+      String body,
+      List<Long> attachmentIds) {
     Set<String> mentioned = Mentions.usernames(body);
     try {
       return db.transactionResult(configuration -> {
@@ -332,6 +354,10 @@ public class PostRepository {
         }
         if (isDm && !partnerIsMember(tx, conversationId, authorId)) {
           throw new Cancelled(Outcome.PARTNER_LEFT);
+        }
+        if (!AttachmentRepository.attach(
+            tx, inserted.getId(), conversationId, authorId, attachmentIds)) {
+          throw new Cancelled(Outcome.ATTACHMENT_INVALID);
         }
         addMentions(tx, conversationId, inserted.getId(), mentioned);
         // 編集も削除も投稿のあとにしか起きないので、1番は最初の投稿
@@ -565,23 +591,30 @@ public class PostRepository {
     return toPosts(db, List.of(row)).getFirst();
   }
 
-  /** メンションは、投稿の数によらず1回の問い合わせで読む */
+  /** メンションと添付は、投稿の数によらず1回ずつの問い合わせで読む */
   private static List<Post> toPosts(DSLContext db, List<PostsRecord> rows) {
+    List<Long> ids = rows.stream().map(PostsRecord::getId).toList();
+    Map<Long, List<Attachment>> attachments = AttachmentRepository.ofPosts(db, ids);
     Map<Long, List<Mention>> mentions =
         db.select(POST_MENTIONS.POST_ID, USERS.ID, USERS.USERNAME)
             .from(POST_MENTIONS)
             .join(USERS)
             .on(USERS.ID.eq(POST_MENTIONS.USER_ID))
-            .where(POST_MENTIONS.POST_ID.in(rows.stream().map(PostsRecord::getId).toList()))
+            .where(POST_MENTIONS.POST_ID.in(ids))
             .orderBy(USERS.ID)
             .fetchGroups(
                 POST_MENTIONS.POST_ID, found -> new Mention(found.value2(), found.value3()));
     return rows.stream()
-        .map(row -> toPost(row, mentions.getOrDefault(row.getId(), List.of())))
+        .map(row ->
+            toPost(
+                row,
+                mentions.getOrDefault(row.getId(), List.of()),
+                attachments.getOrDefault(row.getId(), List.of())))
         .toList();
   }
 
-  private static Post toPost(PostsRecord row, List<Mention> mentions) {
+  private static Post toPost(
+      PostsRecord row, List<Mention> mentions, List<Attachment> attachments) {
     return new Post(
         row.getId(),
         row.getConversationId(),
@@ -591,6 +624,7 @@ public class PostRepository {
         row.getChangeSeq(),
         row.getBody(),
         mentions,
+        attachments,
         row.getReplyCount(),
         instant(row.getLastReplyAt()),
         Objects.requireNonNull(instant(row.getCreatedAt())),

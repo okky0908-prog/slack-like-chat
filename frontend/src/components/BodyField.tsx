@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { use, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { listChannelMembers, listMembers, type Member } from '../lib/api/client'
+import { pastedFiles } from '../lib/attachments'
 import { channelMembersKey } from '../lib/channels'
 import { membersKey } from '../lib/dms'
 import { isConverting } from '../lib/keyboard'
@@ -38,6 +39,7 @@ export function BodyField({
   onChange,
   onEnter,
   onEscape,
+  onPasteFiles,
   inlineCandidates = false,
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>
@@ -46,6 +48,8 @@ export function BodyField({
   onChange: (value: string) => void
   onEnter: () => void
   onEscape?: () => void
+  /** 画像などを貼り付けたとき。渡さなければ、ファイルは貼り付けられない */
+  onPasteFiles?: (files: File[]) => void
   /** 候補を、上に重ねずに欄の中に出す。スクロールする一覧の中では、重ねると端で切れるため */
   inlineCandidates?: boolean
 }) {
@@ -160,6 +164,13 @@ export function BodyField({
           }
         }}
         onBlur={() => setCaret(null)}
+        onPaste={(event) => {
+          const files = onPasteFiles ? pastedFiles(event.clipboardData) : []
+          if (files.length > 0) {
+            event.preventDefault()
+            onPasteFiles?.(files)
+          }
+        }}
         onKeyDown={(event) => {
           if (isConverting(event)) {
             return

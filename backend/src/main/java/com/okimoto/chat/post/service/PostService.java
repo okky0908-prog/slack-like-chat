@@ -1,5 +1,6 @@
 package com.okimoto.chat.post.service;
 
+import com.okimoto.chat.attachment.calc.AttachmentRules;
 import com.okimoto.chat.common.calc.FieldError;
 import com.okimoto.chat.common.service.ApiException;
 import com.okimoto.chat.post.calc.Mention;
@@ -63,6 +64,7 @@ public class PostService {
    * の投稿が先にできていれば、それを返して、もう一度は知らせない（AC-F30-4）
    *
    * @param parentId 返信なら、元の投稿
+   * @param attachmentIds 確かめ終えた添付。付ける順
    * @throws ApiException 入力が決まりの外（400）。会話や元の投稿がない・見られない（404）。{@code clientPostId} を別の場所で使っている（409
    *     {@code CONFLICT}）。DM の相手がいない（409 {@code DM_PARTNER_LEFT}）。元の投稿が消えている（409 {@code
    *     THREAD_ROOT_DELETED}）
@@ -72,8 +74,11 @@ public class PostService {
       long userId,
       @Nullable UUID clientPostId,
       @Nullable Long parentId,
-      @Nullable String body) {
-    List<FieldError> errors = new ArrayList<>(PostRules.bodyErrors(body));
+      @Nullable String body,
+      @Nullable List<@Nullable Long> attachmentIds) {
+    List<Long> files = attachmentIds == null ? List.of() : attachmentIds;
+    List<FieldError> errors = new ArrayList<>(PostRules.bodyErrors(body, !files.isEmpty()));
+    errors.addAll(AttachmentRules.idErrors(files));
     if (clientPostId == null) {
       errors.add(new FieldError("clientPostId", "REQUIRED"));
     }
@@ -86,7 +91,8 @@ public class PostService {
             userId,
             Objects.requireNonNull(clientPostId),
             parentId,
-            Objects.requireNonNull(body));
+            body == null ? "" : body,
+            files);
     if (result.outcome() == Outcome.NOT_FOUND) {
       throw notFound();
     }
@@ -95,6 +101,9 @@ public class PostService {
     }
     if (result.outcome() == Outcome.PARTNER_LEFT) {
       throw new ApiException(HttpStatus.CONFLICT, "DM_PARTNER_LEFT");
+    }
+    if (result.outcome() == Outcome.ATTACHMENT_INVALID) {
+      throw ApiException.validation(List.of(new FieldError("attachmentIds", "INVALID")));
     }
     if (result.outcome() == Outcome.ROOT_DELETED) {
       throw new ApiException(HttpStatus.CONFLICT, "THREAD_ROOT_DELETED");
@@ -118,16 +127,18 @@ public class PostService {
   public record Changed(Post post, @Nullable Post root, Map<Long, UserSummary> users) {}
 
   /**
-   * 自分の投稿の本文を変え、確定したあとに参加者へ知らせる（F-32）。本文が同じなら、何も変えず、知らせもしない
+   * 自分の投稿の本文を変え、確定したあとに参加者へ知らせる（F-32）。本文が同じなら、何も変えず、知らせもしない。添付があれば、本文を空にできる
    *
    * @throws ApiException 本文が決まりの外（400）。他人の投稿（403）。ない・見られない・消えた投稿（404）
    */
   public Changed edit(long postId, long userId, @Nullable String body) {
-    List<FieldError> errors = PostRules.bodyErrors(body);
+    // 添付があるかは、変えてよい人かを確かめてから見る
+    List<FieldError> errors = PostRules.bodyErrors(body, true);
     if (!errors.isEmpty()) {
       throw ApiException.validation(errors);
     }
-    return changed(posts.edit(postId, userId, Objects.requireNonNull(body)));
+    boolean isEmpty = !PostRules.bodyErrors(body, false).isEmpty();
+    return changed(posts.edit(postId, userId, body == null ? "" : body, isEmpty));
   }
 
   /**
@@ -142,6 +153,9 @@ public class PostService {
   private Changed changed(Change result) {
     if (result.outcome() == Outcome.NOT_FOUND) {
       throw notFound();
+    }
+    if (result.outcome() == Outcome.BODY_REQUIRED) {
+      throw ApiException.validation(List.of(new FieldError("body", "REQUIRED")));
     }
     if (result.outcome() == Outcome.FORBIDDEN) {
       throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");

@@ -95,7 +95,8 @@ public class PostController {
             userId(authentication),
             body.clientPostId(),
             body.parentId(),
-            body.body());
+            body.body(),
+            body.attachmentIds());
     return ResponseEntity.status(created.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
         .body(new PostResponse(created.post(), created.root(), created.users()));
   }
@@ -121,8 +122,12 @@ public class PostController {
     return Long.parseLong(authentication.getName());
   }
 
-  /** 投稿するときに送るもの。{@code parentId} は、返信なら元の投稿 */
-  record NewPost(@Nullable UUID clientPostId, @Nullable Long parentId, @Nullable String body) {}
+  /** 投稿するときに送るもの。{@code parentId} は、返信なら元の投稿。{@code attachmentIds} は、確かめ終えた添付 */
+  record NewPost(
+      @Nullable UUID clientPostId,
+      @Nullable Long parentId,
+      @Nullable String body,
+      @Nullable List<@Nullable Long> attachmentIds) {}
 
   /** 編集するときに送るもの */
   record EditedPost(@Nullable String body) {}
