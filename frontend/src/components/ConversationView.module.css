@@ -12,6 +12,13 @@
   flex-direction: column;
 }
 
+/* 読んでいる間と、?post= の投稿がないとき */
+.notice {
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg-soft);
+  font-size: 13px;
+}
+
 /* 640px 未満は、スレッドが全面を覆う（docs/screens.md 1章）。display: none にすると、本体のスクロールの位置が失われる */
 @media (width < 640px) {
   .split[data-thread='open'] .main {

@@ -1,11 +1,13 @@
-import type { Post, PostChanges, PostPage, UserSummary } from './api/client'
+import type { PageRange, Post, PostChanges, PostPage, UserSummary } from './api/client'
 import {
+  addAfter,
   addBefore,
   failCatchUp,
   finishCatchUp,
   openWindow,
   receiveChange,
   replaceWithLatest,
+  showLatest,
   type PostChanged,
   type PostWindow,
   type SyncResult,
@@ -19,6 +21,11 @@ export interface ConversationState {
   loadingBefore: boolean
   /** 続き（古い投稿）の取得の失敗 */
   beforeError: unknown
+  loadingAfter: boolean
+  /** 下の続き（新しい投稿）か、最新の取得の失敗 */
+  afterError: unknown
+  /** 最新へ移った回数。増えたら、画面は一番下を出す */
+  jumps: number
 }
 
 /** 1つの会話の本体か、1つのスレッドの投稿。取得と、届いた知らせを組み合わせる。計算は realtime/posts.ts */
@@ -29,6 +36,10 @@ export interface Conversation {
   load: () => void
   /** 続き（古い投稿）を取る。読んでいる間・もう続きがないときは何もしない */
   loadBefore: () => void
+  /** 下の続き（新しい投稿）を取る。読んでいる間・もう続きがないときは何もしない */
+  loadAfter: () => void
+  /** 下に続きがあれば、最新の一覧に入れ替える */
+  showLatest: () => void
   /** 投稿の知らせか、自分の投稿の応答が届いた */
   receive: (change: PostChanged) => void
   /** 人の表示名・アバターが変わった。過去の投稿の表示も変わる（AC-F03-1） */
@@ -38,17 +49,22 @@ export interface Conversation {
 }
 
 /** 続きの一覧が古いときに、取り直す回数。サーバーの番号は減らないので、ふつうは1〜2回で終わる */
-const MAX_BEFORE_ATTEMPTS = 3
+const MAX_ATTEMPTS = 3
 
+/** @param target 初めに出す場所（seq）。その前後を取る。なければ最新 */
 export function createConversation(
-  getPosts: (before?: number) => Promise<PostPage & { root?: Post }>,
+  getPosts: (range?: PageRange) => Promise<PostPage & { root?: Post }>,
   getChanges: (since: number) => Promise<PostChanges>,
+  target?: number,
 ): Conversation {
   let state: ConversationState = {
     window: null,
     error: null,
     loadingBefore: false,
     beforeError: null,
+    loadingAfter: false,
+    afterError: null,
+    jumps: 0,
   }
   const listeners = new Set<() => void>()
   let loading = false
@@ -56,6 +72,9 @@ export function createConversation(
   let early: PostChanged[] = []
   /** 今の取得が終わったら、もう一度取る */
   let again = false
+  let jumping = false
+
+  const around = (seq?: number) => (seq === undefined ? undefined : { around: seq })
 
   function set(change: Partial<ConversationState>) {
     state = { ...state, ...change }
@@ -112,7 +131,7 @@ export function createConversation(
     loading = true
     set({ error: null })
     try {
-      const page = await getPosts()
+      const page = await getPosts(around(target))
       set({ window: openWindow(page) })
     } catch (error) {
       set({ error })
@@ -133,7 +152,10 @@ export function createConversation(
     try {
       const changes = await getChanges(shown().appliedSeq)
       if (changes.tooMany) {
-        const page = await getPosts()
+        // 古い投稿を読んでいれば、見ているあたりを取り直す
+        const { posts, hasAfter } = shown()
+        const middle = hasAfter ? posts.at(Math.floor(posts.length / 2))?.seq : undefined
+        const page = await getPosts(around(middle))
         apply(replaceWithLatest(shown(), page))
       } else {
         apply(finishCatchUp(shown(), changes))
@@ -145,12 +167,12 @@ export function createConversation(
   }
 
   /**
-   * 続きを取る。待っている間に反映した変更（まだ出していない投稿の編集・削除）が入っていない一覧なら、取り直す。
+   * 続きか最新を取る。待っている間に反映した変更（まだ出していない投稿の編集・削除）が入っていない一覧なら、取り直す。
    * そのまま足すと、変わる前の投稿が残り、反映済みの番号は先へ進んでいるので、あとからも直らないため
    */
-  async function getBefore(before?: number): Promise<PostPage> {
-    for (let attempt = 1; attempt <= MAX_BEFORE_ATTEMPTS; attempt++) {
-      const page = await getPosts(before)
+  async function getFresh(range?: PageRange) {
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      const page = await getPosts(range)
       if (page.lastSeq >= state.window!.appliedSeq) {
         return page
       }
@@ -166,13 +188,45 @@ export function createConversation(
     const before = window.posts.at(0)?.seq
     set({ loadingBefore: true, beforeError: null })
     try {
-      const page = await getBefore(before)
+      const page = await getFresh({ before })
       set({ window: addBefore(state.window!, page, before) })
       // 足した古い投稿を読み上げないよう、画面に出てから「読んでいる間」を終える（components/PostList の aria-live）
       setTimeout(() => set({ loadingBefore: false }))
     } catch (beforeError) {
       set({ loadingBefore: false, beforeError })
     }
+  }
+
+  async function loadAfter() {
+    const { window } = state
+    if (window === null || !window.hasAfter || state.loadingAfter) {
+      return
+    }
+    const after = window.posts.at(-1)?.seq
+    set({ loadingAfter: true, afterError: null })
+    try {
+      const page = await getFresh({ after })
+      set({ window: addAfter(state.window!, page, after) })
+      // 読み上げを止めておく理由は、loadBefore と同じ
+      setTimeout(() => set({ loadingAfter: false }))
+    } catch (afterError) {
+      set({ loadingAfter: false, afterError })
+    }
+  }
+
+  async function jump() {
+    if (jumping || !state.window?.hasAfter) {
+      return
+    }
+    jumping = true
+    set({ afterError: null })
+    try {
+      const page = await getFresh()
+      set({ window: showLatest(state.window, page), jumps: state.jumps + 1 })
+    } catch (afterError) {
+      set({ afterError })
+    }
+    jumping = false
   }
 
   return {
@@ -183,6 +237,8 @@ export function createConversation(
     },
     load: () => void load(),
     loadBefore: () => void loadBefore(),
+    loadAfter: () => void loadAfter(),
+    showLatest: () => void jump(),
     receive,
     changeUser,
     catchUp,

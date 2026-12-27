@@ -27,6 +27,8 @@ export interface PostWindow {
   /** 読み込んだ範囲の前・後ろに、まだ投稿があるか */
   hasBefore: boolean
   hasAfter: boolean
+  /** hasAfter の間に、新しい投稿が届いた。まだ出していない */
+  hasNew?: boolean
   /** 差分を取っている間に届いた、反映済みより先の変更。取っていなければ null */
   catchUp: PostChanged[] | null
 }
@@ -75,8 +77,12 @@ function applyPost(window: PostWindow, post: Post): PostWindow {
   // 反映済み以下で一覧にないものは、もう消えた投稿か範囲の外。足すと、消えた投稿が戻ってしまう
   const isNew = post.changeSeq > window.appliedSeq
   const isElsewhere = post.parentId !== (window.root?.id ?? null)
-  if (!isNew || isElsewhere || isGone(post) || !isInRange(window, post.seq)) {
+  if (!isNew || isElsewhere || isGone(post)) {
     return window
+  }
+  if (!isInRange(window, post.seq)) {
+    // 変更番号と同じように進む seq が反映済みより先なら、編集ではなく新しい投稿
+    return window.hasAfter && post.seq > window.appliedSeq ? { ...window, hasNew: true } : window
   }
   return { ...window, posts: [...window.posts, post].sort((a, b) => a.seq - b.seq) }
 }
@@ -167,8 +173,31 @@ export function addBefore(window: PostWindow, page: PostPage, before?: number): 
   }
 }
 
+/** 下の続きを後ろに足す。addBefore の逆 */
+export function addAfter(window: PostWindow, page: PostPage, after?: number): PostWindow {
+  if (window.posts.at(-1)?.seq !== after) {
+    return window
+  }
+  return {
+    ...window,
+    posts: [...window.posts, ...page.posts],
+    users: { ...page.users, ...window.users },
+    hasAfter: page.hasAfter,
+    hasNew: page.hasAfter && window.hasNew,
+  }
+}
+
+/** 最新の一覧に入れ替える。`page` は、反映済みの番号より古くないもの。差分を取っている途中なら、そのまま続ける */
+export function showLatest(window: PostWindow, page: PostPage & { root?: Post }): PostWindow {
+  return {
+    ...openWindow(page),
+    users: { ...window.users, ...page.users },
+    catchUp: window.catchUp,
+  }
+}
+
 /**
- * 差分が多すぎて取れなかったので、最新の一覧に入れ替える。取っている間に届いたものは重ねる。
+ * 差分が多すぎて取れなかったので、取り直した一覧に入れ替える。取っている間に届いたものは重ねる。
  * 前から出している投稿とつながっていても残さない（その間の編集・削除が抜けているかもしれないため）
  */
 export function replaceWithLatest(

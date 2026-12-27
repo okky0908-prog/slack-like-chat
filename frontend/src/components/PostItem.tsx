@@ -11,6 +11,8 @@ import styles from './PostItem.module.css'
 interface Props {
   /** 送れていない投稿にはない */
   postId?: number
+  /** URL で開いた投稿か。短い時間だけ目立たせる */
+  highlighted?: boolean
   author: { displayName: string; avatarUrl: string | null }
   /** 名前を押したとき（D-08） */
   onOpenAuthor?: () => void
@@ -45,6 +47,7 @@ const NO_MENTIONS: Mention[] = []
 /** 投稿の1件（docs/screens.md 3.2） */
 export function PostItem({
   postId,
+  highlighted = false,
   author,
   onOpenAuthor,
   createdAt,
@@ -74,7 +77,11 @@ export function PostItem({
     wasEditing.current = isEditing
   }, [isEditing])
   return (
-    <article className={styles.post} data-post-id={postId}>
+    <article
+      className={styles.post}
+      data-post-id={postId}
+      data-highlight={highlighted || undefined}
+    >
       <Avatar displayName={author.displayName} avatarUrl={author.avatarUrl} />
       <div className={styles.main}>
         <div className={styles.head}>

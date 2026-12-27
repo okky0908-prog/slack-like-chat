@@ -12,8 +12,8 @@ import { ReactionPeopleDialog, Reactions } from './Reactions'
 
 /** 下からこの距離までは、下まで見ているとみなす（px） */
 const NEAR_BOTTOM = 40
-/** 上からこの距離まで進んだら、続きを読み込む（px） */
-const NEAR_TOP = 200
+/** 上・下の端からこの距離まで進んだら、続きを読み込む（px） */
+const NEAR_EDGE = 200
 
 interface Props {
   /** 最初の投稿の上に出す、始まりの文。スレッドでは、代わりに元の投稿と返信の数を出す */
@@ -21,11 +21,18 @@ interface Props {
   me: Me
   window: PostWindow
   unsent: UnsentPost[]
-  /** 自分が送った回数。増えたら下へ移る */
+  /** 初めに真ん中に出して、目立たせる投稿 */
+  targetId?: number
+  /** 自分が送った・最新へ移った回数。増えたら下へ移る */
   sends: number
   loadingBefore: boolean
   beforeFailed: boolean
   onLoadBefore: () => void
+  loadingAfter: boolean
+  afterFailed: boolean
+  onLoadAfter: () => void
+  /** 下に続きがあるときに、最新へ移る */
+  onShowLatest: () => void
   onResend: (clientPostId: string) => void
   onCancel: (clientPostId: string) => void
   /** オーナーか。他人の投稿も消せる（F-41） */
@@ -49,10 +56,15 @@ export function PostList({
   me,
   window,
   unsent,
+  targetId,
   sends,
   loadingBefore,
   beforeFailed,
   onLoadBefore,
+  loadingAfter,
+  afterFailed,
+  onLoadAfter,
+  onShowLatest,
   onResend,
   onCancel,
   isOwner,
@@ -62,7 +74,7 @@ export function PostList({
   onOpenPerson,
   onOpenThread,
 }: Props) {
-  const { root, posts, users, hasBefore } = window
+  const { root, posts, users, hasBefore, hasAfter } = window
   /** 編集を始めたときの投稿。途中で消えても、書いたものを失わないように、元の場所に欄を残す（AC-F32-5） */
   const [editing, setEditing] = useState<Post[]>([])
   const isListed = (id: number) => posts.some((p) => p.id === id)
@@ -81,8 +93,12 @@ export function PostList({
   /** リアクションした人（D-07）を開いている投稿 */
   const [peopleOf, setPeopleOf] = useState<number | null>(null)
   const peoplePost = listed.find((p) => p.id === peopleOf)
-  /** 下まで見ているか */
-  const following = useRef(true)
+  /** 最新の投稿を、下まで見ているか */
+  const following = useRef(targetId === undefined)
+  /** 初めの位置を決めたか */
+  const placed = useRef(targetId === undefined)
+  /** 前に描いたとき、下に続きがあったか */
+  const hadAfter = useRef(hasAfter)
   /** 見えている中で一番上の投稿と、その位置。描いたあとにずれた分を、スクロールで戻す */
   const anchor = useRef<{ id: number; top: number } | null>(null)
   /** 最後に見た・直したあとのスクロールの位置 */
@@ -117,10 +133,26 @@ export function PostList({
   // 描くたびに、画面に出る前に位置を直す
   useLayoutEffect(() => {
     const element = list.current!
+    if (!placed.current) {
+      placed.current = true
+      const target = element.querySelector<HTMLElement>(`[data-post-id="${targetId}"]`)
+      if (target) {
+        // 真ん中に出す。枠より高ければ、初めから読めるようにする
+        const above = Math.max(0, (element.clientHeight - target.offsetHeight) / 2)
+        element.scrollTop = target.offsetTop - above
+        rememberAnchor()
+        return
+      }
+      following.current = !hasAfter
+    }
     // 上へ動かしてから scroll の通知が来るまでの間に描き直しても、下へ引き戻さない。
     // 投稿が減って位置が詰まったときは、下に着いたままなので付いていく
     if (element.scrollTop < seenTop.current && !isNearBottom()) {
       following.current = false
+    }
+    // 続きを最後まで読み終えた
+    if (hadAfter.current && !hasAfter && isNearBottom()) {
+      following.current = true
     }
     if (seenSends.current !== sends) {
       seenSends.current = sends
@@ -138,11 +170,13 @@ export function PostList({
   })
 
   useEffect(() => {
-    if (lastSeq > seenSeq.current) {
+    // 下の続きを足したときは、新しい投稿とはみなさない
+    if (lastSeq > seenSeq.current && !hadAfter.current) {
       setHasNew(!following.current)
     }
     seenSeq.current = lastSeq
-  }, [lastSeq])
+    hadAfter.current = hasAfter
+  }, [lastSeq, hasAfter])
 
   // 入力欄が伸びる・窓の大きさが変わると、一覧の高さが変わる。下まで見ていたら、下のままにする
   useEffect(() => {
@@ -160,25 +194,29 @@ export function PostList({
   // 50件でも枠が埋まらなければ、スクロールできないので、ここで続きを読む
   useEffect(() => {
     const element = list.current!
-    if (
-      hasBefore &&
-      !beforeFailed &&
-      element.clientHeight > 0 &&
-      element.scrollHeight <= element.clientHeight
-    ) {
-      onLoadBefore()
+    if (element.clientHeight > 0 && element.scrollHeight <= element.clientHeight) {
+      if (hasBefore && !beforeFailed) {
+        onLoadBefore()
+      }
+      if (hasAfter && !afterFailed) {
+        onLoadAfter()
+      }
     }
   })
 
   const onScroll = () => {
     const element = list.current!
-    following.current = isNearBottom()
+    following.current = !hasAfter && isNearBottom()
     if (following.current) {
       setHasNew(false)
     }
     rememberAnchor()
-    if (element.scrollTop < NEAR_TOP && hasBefore && !beforeFailed) {
+    if (element.scrollTop < NEAR_EDGE && hasBefore && !beforeFailed) {
       onLoadBefore()
+    }
+    const below = element.scrollHeight - element.scrollTop - element.clientHeight
+    if (below < NEAR_EDGE && hasAfter && !afterFailed) {
+      onLoadAfter()
     }
   }
 
@@ -200,6 +238,7 @@ export function PostList({
     return (
       <PostItem
         postId={post.id}
+        highlighted={post.id === targetId}
         author={users[post.authorId]}
         onOpenAuthor={() => onOpenPerson({ id: post.authorId, ...users[post.authorId] })}
         createdAt={post.createdAt}
@@ -256,7 +295,7 @@ export function PostList({
         ref={list}
         role="log"
         aria-label={root === null ? '投稿' : '返信'}
-        aria-live={loadingBefore ? 'off' : 'polite'}
+        aria-live={loadingBefore || loadingAfter ? 'off' : 'polite'}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
         className={styles.list}
@@ -299,6 +338,20 @@ export function PostList({
             {item(post)}
           </Fragment>
         ))}
+        {hasAfter && (
+          <div className={styles.more}>
+            {afterFailed ? (
+              <>
+                <span>続きを読めませんでした</span>
+                <button type="button" className="link-button" onClick={onLoadAfter}>
+                  もう一度試す
+                </button>
+              </>
+            ) : (
+              loadingAfter && '続きを読み込んでいます…'
+            )}
+          </div>
+        )}
         {unsent.map((sent, i) => (
           <Fragment key={sent.clientPostId}>
             {dayLine(shown.length + i)}
@@ -321,9 +374,15 @@ export function PostList({
       {peoplePost && (
         <ReactionPeopleDialog post={peoplePost} users={users} onClose={() => setPeopleOf(null)} />
       )}
-      {hasNew && (
-        <button type="button" className={styles.newPosts} onClick={toBottom}>
-          <span aria-hidden="true">↓ </span>新しい{root === null ? '投稿' : '返信'}
+      {(hasNew || hasAfter) && (
+        <button
+          type="button"
+          className={styles.newPosts}
+          onClick={hasAfter ? onShowLatest : toBottom}
+        >
+          <span aria-hidden="true">↓ </span>
+          {hasNew || window.hasNew ? '新しい' : '最新の'}
+          {root === null ? '投稿' : '返信'}
         </button>
       )}
     </div>
