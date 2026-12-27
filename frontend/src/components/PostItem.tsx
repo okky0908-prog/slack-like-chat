@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import type { Mention } from '../lib/api/client'
+import type { Attachment, Mention } from '../lib/api/client'
 import { formatDateTime, formatFullDateTime, formatTime } from '../lib/datetime'
+import { isBlank } from '../lib/postBody'
+import { AttachmentList } from './AttachmentList'
 import { Avatar } from './Avatar'
 import { MarkdownBody } from './MarkdownBody'
 import personStyles from './PersonDialog.module.css'
@@ -18,6 +20,7 @@ interface Props {
   body: string | null
   /** 送れていない投稿では、まだ分からない */
   mentions?: Mention[]
+  attachments?: Attachment[]
   edited?: boolean
   /** 編集の欄。編集していなければ null */
   editor?: ReactNode
@@ -42,6 +45,7 @@ export function PostItem({
   createdAt,
   body,
   mentions = NO_MENTIONS,
+  attachments = [],
   edited = false,
   editor = null,
   replies,
@@ -84,10 +88,14 @@ export function PostItem({
         ) : body === null ? (
           <p className={styles.deleted}>この投稿は削除されました</p>
         ) : (
-          <div data-testid="post-body" className={sending ? styles.pale : undefined}>
-            <MarkdownBody body={body} mentions={mentions} />
-          </div>
+          // 添付だけの投稿には、本文がない
+          !isBlank(body) && (
+            <div data-testid="post-body" className={sending ? styles.pale : undefined}>
+              <MarkdownBody body={body} mentions={mentions} />
+            </div>
+          )
         )}
+        {attachments.length > 0 && <AttachmentList attachments={attachments} />}
         {replies && (
           <div className={styles.replies}>
             <button type="button" className="link-button" onClick={onReply}>

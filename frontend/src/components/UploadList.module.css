@@ -1,0 +1,78 @@
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 240px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-1);
+}
+
+.preview {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  background: var(--bg-soft);
+  object-fit: cover;
+}
+
+.main {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.main progress {
+  width: 100%;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.failed,
+.error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.error {
+  margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.remove {
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: var(--bg-soft);
+}

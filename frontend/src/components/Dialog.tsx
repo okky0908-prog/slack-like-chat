@@ -11,6 +11,7 @@ export function Dialog({
   onClose,
   returnFocus,
   initialFocus,
+  wide = false,
   children,
 }: {
   title: string
@@ -20,6 +21,8 @@ export function Dialog({
   returnFocus?: RefObject<HTMLElement | null>
   /** 開いたときにフォーカスを置く先。なければ、ブラウザが中の最初の操作できるものに置く */
   initialFocus?: RefObject<HTMLElement | null>
+  /** 画面の幅いっぱいまで広げる（画像を見るとき） */
+  wide?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -39,7 +42,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
+      className={wide ? `${styles.dialog} ${styles.wide}` : styles.dialog}
       aria-labelledby={titleId}
       onCancel={(event) => {
         // ブラウザに閉じさせず、呼ぶ側が描くのをやめて閉じる（開いている状態を、画面の状態と食い違わせない）

@@ -12,9 +12,15 @@ public final class PostRules {
 
   private PostRules() {}
 
-  /** 本文の違反。送られなかった（null）ときは、入っていないとみなす。前後の空白は、除かずに数える（書かれたまま保存するため） */
-  public static List<FieldError> bodyErrors(@Nullable String body) {
+  /**
+   * 本文の違反。送られなかった（null）ときは、入っていないとみなす。前後の空白は、除かずに数える（書かれたまま保存するため）
+   *
+   * @param mayBeEmpty 添付があれば、本文は空でもよい（AC-F35-1）
+   */
+  public static List<FieldError> bodyErrors(@Nullable String body, boolean mayBeEmpty) {
     String code = body == null ? "REQUIRED" : TextRules.requiredTextError(body, BODY_MAX);
-    return code == null ? List.of() : List.of(new FieldError("body", code));
+    return code == null || (mayBeEmpty && code.equals("REQUIRED"))
+        ? List.of()
+        : List.of(new FieldError("body", code));
   }
 }

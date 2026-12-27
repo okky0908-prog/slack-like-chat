@@ -197,12 +197,14 @@ export function PostList({
         createdAt={post.createdAt}
         body={exists ? post.body : null}
         mentions={post.mentions}
+        attachments={post.attachments}
         edited={exists && post.editedAt !== null}
         editor={
           started && (
             <PostEditor
               postId={post.id}
               body={started.body ?? ''}
+              hasAttachments={started.attachments.length > 0}
               onSaved={onEdited}
               onClose={() => closeEditor(post.id)}
             />
@@ -280,6 +282,7 @@ export function PostList({
               author={me}
               createdAt={sent.submittedAt}
               body={sent.body}
+              attachments={sent.attachments}
               sending={!sent.failed}
               failed={
                 sent.failed && {

@@ -29,7 +29,7 @@ test('AC-F30-4 送り直すを続けて押しても_1回だけ送り_消えた�
       ),
     },
   )
-  act(() => result.current.send('はい', 0))
+  act(() => result.current.send('はい', [], 0))
   await waitFor(() => expect(result.current.unsent([], 1)[0]?.failed).toBe(true))
   const { clientPostId } = result.current.unsent([], 1)[0]
 

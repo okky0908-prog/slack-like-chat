@@ -154,11 +154,7 @@ public class WorkspaceRepository {
     CALLER_NOT_OWNER
   }
 
-  /**
-   * オーナーが今の名前を入れていれば、削除する（AC-F16-2）。チャンネル・招待リンク・メンバーは、外部キーで一緒に消える
-   *
-   * <p>添付のファイルを S3 から消す予定表に写すのは、添付を作る段階3 で足す（docs/database.md 3章 file_deletions）
-   */
+  /** オーナーが今の名前を入れていれば、削除する（AC-F16-2）。チャンネル・招待リンク・メンバー・投稿・添付は、外部キーで一緒に消える */
   public Deletion delete(long workspaceId, long userId, String confirmation) {
     return db.transactionResult(configuration -> {
       DSLContext tx = configuration.dsl();
