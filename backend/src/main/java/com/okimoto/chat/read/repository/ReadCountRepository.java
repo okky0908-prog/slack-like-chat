@@ -5,15 +5,20 @@ import static com.okimoto.chat.jooq.Tables.POSTS;
 import static com.okimoto.chat.jooq.Tables.THREAD_MEMBERS;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.exists;
+import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 
 import com.okimoto.chat.common.repository.VisibleConversations;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Table;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
@@ -21,28 +26,31 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ReadCountRepository {
 
-  /** この投稿を読んだ人の参加の行：投稿より前から参加していて、今も見られる、書いた人でない人。返信は、スレッドを開いて読んだ人だけ */
-  private static final Condition HAS_READ =
-      CONVERSATION_MEMBERS
-          .CONVERSATION_ID
-          .eq(POSTS.CONVERSATION_ID)
-          .and(CONVERSATION_MEMBERS.USER_ID.ne(POSTS.AUTHOR_ID))
-          .and(CONVERSATION_MEMBERS.JOINED_SEQ.lt(POSTS.SEQ))
-          .and(
-              POSTS
-                  .PARENT_ID
-                  .isNull()
-                  .and(CONVERSATION_MEMBERS.MAX_READ_SEQ.ge(POSTS.SEQ))
-                  .or(
-                      exists(
-                          selectOne()
-                              .from(THREAD_MEMBERS)
-                              .where(THREAD_MEMBERS.ROOT_POST_ID.eq(POSTS.PARENT_ID))
-                              .and(THREAD_MEMBERS.USER_ID.eq(CONVERSATION_MEMBERS.USER_ID))
-                              .and(THREAD_MEMBERS.READ_SEQ.ge(POSTS.SEQ)))))
-          .and(
-              VisibleConversations.visible(
-                  CONVERSATION_MEMBERS.CONVERSATION_ID, CONVERSATION_MEMBERS.USER_ID));
+  /** この投稿を読んだ人の参加の行：投稿より前から参加していて、書いた人でない人。返信は、スレッドを開いて読んだ人だけ。今も見られる人かは、別に確かめる */
+  private static Condition hasRead(
+      Field<Long> conversationId, Field<Long> userId, Field<Long> joinedSeq, Field<Long> readSeq) {
+    return conversationId
+        .eq(POSTS.CONVERSATION_ID)
+        .and(userId.ne(POSTS.AUTHOR_ID))
+        .and(joinedSeq.lt(POSTS.SEQ))
+        .and(
+            POSTS
+                .PARENT_ID
+                .isNull()
+                .and(readSeq.ge(POSTS.SEQ))
+                .or(
+                    exists(
+                        selectOne()
+                            .from(THREAD_MEMBERS)
+                            .where(THREAD_MEMBERS.ROOT_POST_ID.eq(POSTS.PARENT_ID))
+                            .and(THREAD_MEMBERS.USER_ID.eq(userId))
+                            .and(THREAD_MEMBERS.READ_SEQ.ge(POSTS.SEQ)))));
+  }
+
+  /** 今も会話を見られる人の行 */
+  private static final Condition STILL_VISIBLE =
+      VisibleConversations.visible(
+          CONVERSATION_MEMBERS.CONVERSATION_ID, CONVERSATION_MEMBERS.USER_ID);
 
   private final DSLContext db;
 
@@ -55,13 +63,37 @@ public class ReadCountRepository {
     if (postIds.isEmpty()) {
       return Map.of();
     }
-    return db.select(POSTS.ID, count())
+    // 見られるかは、参加者ごとに1回だけ確かめる。投稿ごとに確かめ直すと、500人の会話で約50ms かかった（docs/test-plan.md 9.1）
+    var members =
+        name("members")
+            .asMaterialized(
+                select(
+                        CONVERSATION_MEMBERS.CONVERSATION_ID,
+                        CONVERSATION_MEMBERS.USER_ID,
+                        CONVERSATION_MEMBERS.JOINED_SEQ,
+                        CONVERSATION_MEMBERS.MAX_READ_SEQ)
+                    .from(CONVERSATION_MEMBERS)
+                    .where(
+                        CONVERSATION_MEMBERS.CONVERSATION_ID.in(
+                            select(POSTS.CONVERSATION_ID).from(POSTS).where(POSTS.ID.in(postIds))))
+                    .and(STILL_VISIBLE));
+    return db.with(members)
+        .select(POSTS.ID, count())
         .from(POSTS)
-        .join(CONVERSATION_MEMBERS)
-        .on(HAS_READ)
+        .join(members)
+        .on(
+            hasRead(
+                member(members, CONVERSATION_MEMBERS.CONVERSATION_ID),
+                member(members, CONVERSATION_MEMBERS.USER_ID),
+                member(members, CONVERSATION_MEMBERS.JOINED_SEQ),
+                member(members, CONVERSATION_MEMBERS.MAX_READ_SEQ)))
         .where(POSTS.ID.in(postIds))
         .groupBy(POSTS.ID)
         .fetchMap(POSTS.ID, count());
+  }
+
+  private static Field<Long> member(Table<?> members, Field<Long> field) {
+    return Objects.requireNonNull(members.field(field));
   }
 
   /** 会話の中の、この人が書いた新しい {@code limit} 件（返信を含む）の、読んだ人の数 */
@@ -109,8 +141,14 @@ public class ReadCountRepository {
     return db.select(CONVERSATION_MEMBERS.USER_ID)
         .from(POSTS)
         .join(CONVERSATION_MEMBERS)
-        .on(HAS_READ)
+        .on(
+            hasRead(
+                CONVERSATION_MEMBERS.CONVERSATION_ID,
+                CONVERSATION_MEMBERS.USER_ID,
+                CONVERSATION_MEMBERS.JOINED_SEQ,
+                CONVERSATION_MEMBERS.MAX_READ_SEQ))
         .where(POSTS.ID.eq(postId))
+        .and(STILL_VISIBLE)
         .orderBy(CONVERSATION_MEMBERS.USER_ID)
         .fetch(CONVERSATION_MEMBERS.USER_ID);
   }

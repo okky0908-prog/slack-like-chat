@@ -6,6 +6,9 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:chat}
     username: ${POSTGRES_USER:chat}
     password: ${POSTGRES_PASSWORD:chat}
+    hikari:
+      # 短い問い合わせばかりなので、JIT（実行の前に機械語へ直す仕組み）は切る。1回に約25ms かかり、かえって遅くなる（docs/test-plan.md 9.1）
+      connection-init-sql: SET jit = off
   jooq:
     sql-dialect: postgres
   # Redis（Valkey）。本番（ElastiCache）は TLS と認証を使う（docs/redis.md 8章）
@@ -81,6 +84,9 @@ app:
     interval: 10s
     ttl: 30s
     active-within: 15s
+  # プロフィールのキャッシュ（docs/redis.md 6章）。効果を測るときだけ切る（docs/test-plan.md 9.2）
+  profile-cache:
+    enabled: ${PROFILE_CACHE:true}
   # DB・Redis につながるかを確かめる間隔。つながらなければ、確かめるたびに dependency_down のログを出す（docs/infrastructure.md 5章）
   dependency-probe:
     interval: 10s

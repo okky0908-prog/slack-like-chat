@@ -11,6 +11,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.connection.RedisStringCommands.SetOption;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -48,8 +49,16 @@ public class ProfileCache {
 
   private final StringRedisTemplate redis;
   private final JsonMapper json;
+  private final boolean enabled;
 
-  public ProfileCache(StringRedisTemplate redis, JsonMapper json) {
+  /**
+   * @param enabled false なら、読み書きせずに毎回 DB を読ませる（効果を測るときだけ。docs/test-plan.md 9.2）
+   */
+  public ProfileCache(
+      StringRedisTemplate redis,
+      JsonMapper json,
+      @Value("${app.profile-cache.enabled}") boolean enabled) {
+    this.enabled = enabled;
     this.redis = redis;
     this.json = json;
   }
@@ -60,7 +69,7 @@ public class ProfileCache {
 
   /** キャッシュにある人だけを返す（まとめて1回で読む） */
   public Map<Long, Profile> getAll(Collection<Long> ids) {
-    if (ids.isEmpty()) {
+    if (!enabled || ids.isEmpty()) {
       return Map.of();
     }
     List<Long> order = List.copyOf(ids);
@@ -81,7 +90,7 @@ public class ProfileCache {
 
   /** DB から読んだ値を、まだないときだけ足す（そのあいだに変えた人の新しい値を、古い値で上書きしないため） */
   public void addIfAbsent(Collection<Profile> profiles) {
-    if (profiles.isEmpty()) {
+    if (!enabled || profiles.isEmpty()) {
       return;
     }
     redis.executePipelined(
@@ -102,7 +111,9 @@ public class ProfileCache {
 
   /** 変えた値で上書きする。DB の確定のあとに呼ぶ */
   public void put(Profile profile) {
-    redis.opsForValue().set(key(profile.id()), json.writeValueAsString(profile), TTL);
+    if (enabled) {
+      redis.opsForValue().set(key(profile.id()), json.writeValueAsString(profile), TTL);
+    }
   }
 
   /**
