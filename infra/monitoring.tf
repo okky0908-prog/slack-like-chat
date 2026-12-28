@@ -39,10 +39,10 @@ locals {
         comparison  = "GreaterThanThreshold", threshold = 80, period = 300
       }
       db-storage = {
-        description = "DB の空き容量が5GBを下回った。いっぱいになると書き込めなくなる"
+        description = "DB の空き容量が、割り当ての25%を下回った。いっぱいになると書き込めなくなる"
         namespace   = "AWS/RDS", metric = "FreeStorageSpace", statistic = "Minimum"
         dimensions  = { DBInstanceIdentifier = aws_db_instance.this.identifier }
-        comparison  = "LessThanThreshold", threshold = 5 * 1024 * 1024 * 1024, period = 300
+        comparison  = "LessThanThreshold", threshold = aws_db_instance.this.allocated_storage * 0.25 * 1024 * 1024 * 1024, period = 300
       }
       db-connections = {
         description = "DB の接続の数が、上限の80%を超えた"
@@ -61,12 +61,13 @@ locals {
       }
     },
     {
-      # サーバーは、つながらないあいだ、1分に4〜5回 dependency_down のログを出す（1分続いたら知らせる）
+      # サーバーは、つながらないあいだ、1台につき1分に4〜5回 dependency_down のログを出す。
+      # 2台分を合わせて数えるので、1分の枠1つだけでは30秒ほどで鳴る。2つ続いたときだけ知らせる
       for dependency in ["db", "redis"] : "dependency-down-${dependency}" => {
-        description = "API から ${dependency} に、1分間つながらない"
+        description = "API から ${dependency} に、1分を超えてつながらない"
         namespace   = var.project_name, metric = "dependency-down-${dependency}", statistic = "Sum"
         dimensions  = {}
-        comparison  = "GreaterThanOrEqualToThreshold", threshold = 4, period = 60
+        comparison  = "GreaterThanOrEqualToThreshold", threshold = 4, period = 60, evaluations = 2
       }
     },
   )
@@ -96,7 +97,7 @@ resource "aws_cloudwatch_metric_alarm" "simple" {
   statistic           = each.value.statistic
   dimensions          = each.value.dimensions
   period              = each.value.period
-  evaluation_periods  = 1
+  evaluation_periods  = lookup(each.value, "evaluations", 1)
   comparison_operator = each.value.comparison
   threshold           = each.value.threshold
   treat_missing_data  = "notBreaching"
