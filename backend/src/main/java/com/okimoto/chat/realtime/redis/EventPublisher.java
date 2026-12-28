@@ -1,5 +1,6 @@
 package com.okimoto.chat.realtime.redis;
 
+import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +29,12 @@ public class EventPublisher {
 
   private final StringRedisTemplate redis;
   private final JsonMapper json;
+  private final Clock clock;
 
-  public EventPublisher(StringRedisTemplate redis, JsonMapper json) {
+  public EventPublisher(StringRedisTemplate redis, JsonMapper json, Clock clock) {
     this.redis = redis;
     this.json = json;
+    this.clock = clock;
   }
 
   /** この人たちに、知らせを出す */
@@ -49,10 +52,10 @@ public class EventPublisher {
     publish(Envelope.toWorkspace(workspaceId, type, data));
   }
 
-  /** 知らせを、形のまま出す */
+  /** 知らせを、出した時刻を入れて出す */
   public void publish(Envelope envelope) {
     try {
-      redis.convertAndSend(CHANNEL, json.writeValueAsString(envelope));
+      redis.convertAndSend(CHANNEL, json.writeValueAsString(envelope.publishedAt(clock.millis())));
     } catch (RuntimeException e) {
       log.warn("知らせを出せなかった（type={}）。画面の取りこぼしの確認で補う", envelope.type(), e);
     }

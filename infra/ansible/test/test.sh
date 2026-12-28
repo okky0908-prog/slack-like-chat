@@ -42,5 +42,7 @@ docker exec "$target" /opt/load/load.sh seed | grep "もう入っている"
 step 負荷テスト
 docker exec -e ORIGIN=http://localhost:5173 -e VUS=20 -e POSTS_PER_SECOND=2 -e WARMUP=10 -e DURATION=20 "$target" /opt/load/load.sh run test
 docker exec "$target" grep -q "checks_succeeded...: 100.00%" /opt/load/results/test.txt
+step 障害を測る道具
+docker exec -e ORIGIN=http://localhost:5173 -e DURATION=5 "$target" /opt/load/load.sh probe
 step 終わり
 echo "○ Ansible のロール"

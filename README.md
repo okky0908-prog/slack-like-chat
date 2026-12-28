@@ -140,6 +140,7 @@ docker compose --profile servers up -d --wait --build      # 加えて、サー�
 frontend/load/run.sh up                       # 作る。500人・投稿10万件のデータも入れる
 frontend/load/run.sh run                      # 流す（約2分）。結果は frontend/load/results/latest.txt
 PROFILE_CACHE=false frontend/load/run.sh up   # プロフィールのキャッシュを切って、サーバーを作り直す
+frontend/load/run.sh probe                    # 1秒ごとに投稿し続け、サーバーなどを止めたときの、止まった時間と失われた投稿を数える
 frontend/load/run.sh down                     # 負荷テスト用のものを、データごと消す
 ```
 
@@ -157,6 +158,8 @@ frontend/load/run.sh down                     # 負荷テスト用のものを�
 ## AWS に作る
 
 `infra/` の Terraform で作る。手順と消し方は [AWS の構成 9章](docs/infrastructure.md#9-構築の手順)。作っている間は1日約4.5ドルかかるので、確かめたら消す。
+
+`main` へマージすると、CI のあとに GitHub Actions が自動でデプロイする（AWS を動かしている間だけ）。流れ・シークレットの管理・確かめ方は [AWS の構成 3章](docs/infrastructure.md#3-自動デプロイ)。
 
 負荷テストを流す EC2 は、Terraform で外側を作り、Ansible で中身を整える（[AWS の構成 10章](docs/infrastructure.md#10-負荷テスト用のサーバーterraform-と-ansible)）。
 

@@ -6,7 +6,7 @@
 #
 #   network.tf … VPC・サブネット・セキュリティグループ    alb.tf … ALB        ecs.tf … ECR・ECS・権限・台数の増減
 #   database.tf … RDS    redis.tf … ElastiCache    storage.tf … S3（画面・添付）    cloudfront.tf … 入口とヘッダー
-#   monitoring.tf … 警告と請求の知らせ
+#   monitoring.tf … 警告と請求の知らせ    deploy.tf … 自動デプロイの権限    load.tf … 負荷テスト用の EC2
 #
 # state（作ったものの記録）には DB と Redis のパスワードも入る。手元に置き、Git に入れない
 

@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.messaging.core.MessagePostProcessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
@@ -62,7 +63,9 @@ class EventDeliveryTest {
     delivery().accept(Envelope.toConversation(10, "test.hello", Map.of()));
 
     verify(audience).viewers(eq(10L), eq(Set.of(1L, 2L)));
-    verify(messaging).convertAndSendToUser(eq("1"), eq("/queue/events"), any(Event.class));
+    verify(messaging)
+        .convertAndSendToUser(
+            eq("1"), eq("/queue/events"), any(Event.class), any(MessagePostProcessor.class));
   }
 
   @Test
@@ -73,6 +76,8 @@ class EventDeliveryTest {
 
     assertThatCode(() -> delivery().accept(Envelope.toWorkspace(7, "test.lost", Map.of())))
         .doesNotThrowAnyException();
-    verify(messaging, never()).convertAndSendToUser(anyString(), anyString(), any(Object.class));
+    verify(messaging, never())
+        .convertAndSendToUser(
+            anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class));
   }
 }

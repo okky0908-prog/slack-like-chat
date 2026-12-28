@@ -76,6 +76,8 @@ app:
     idle-check-interval: 5s
     # つながっている接続のログインを確かめ直す間隔。消えた通知が届かなかったときに、ここで閉じる（docs/api.md 4.1、N-41）
     login-recheck-interval: 60s
+    # 接続の数と、配信にかかった時間を、ログ（realtime_stats）に出す間隔（docs/infrastructure.md 5章、N-52）
+    stats-interval: 60s
   # サーバーのあいだの知らせ（docs/redis.md 7章）。10秒ごとに自分あての確認を chat:events に出し、
   # 30秒戻ってこなければ購読をつなぎ直して、つながっている画面へ resync を送る
   realtime:

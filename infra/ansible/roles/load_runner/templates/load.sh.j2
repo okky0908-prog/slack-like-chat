@@ -2,6 +2,7 @@
 # {{ ansible_managed }}
 # 負荷テストを流す（docs/test-plan.md 9章）。手元の frontend/load/run.sh の、AWS 版。
 #   load.sh seed          データを入れる（500人・投稿10万件。入っていれば何もしない）
+#   load.sh probe         障害を測る（1秒ごとに投稿し、止まっていた時間と失われた投稿を数える）。DURATION（秒）で変えられる
 #   load.sh run [名前]     流す。結果を出し、results/<名前>.txt にも残す。WARMUP・DURATION・VUS・POSTS_PER_SECOND で変えられる
 set -euo pipefail
 cd {{ load_dir }}
@@ -14,6 +15,7 @@ export PGPASSWORD='{{ load_db_password }}'
 PGPASSWORD=$(aws ssm get-parameter --region {{ load_region }} --name '{{ load_db_password_parameter }}' --with-decryption --query Parameter.Value --output text)
 export PGPASSWORD
 {% endif %}
+k6() { docker run --rm --network host --user root -v {{ load_dir }}:/load -w /load -e BASE="$app" -e ORIGIN="${ORIGIN:-$app}" "$@"; }
 sql() { psql -v ON_ERROR_STOP=1 -q "$@"; }
 
 case "${1:-}" in
@@ -32,12 +34,12 @@ case "${1:-}" in
   run)
     out=results/${2:-latest}.txt
     sql -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" -c "SELECT pg_stat_statements_reset()" >/dev/null
-    docker run --rm --network host --user root -v {{ load_dir }}:/load -w /load -e BASE="$app" -e ORIGIN="${ORIGIN:-$app}" \
-      -e WARMUP="${WARMUP:-40}" -e DURATION="${DURATION:-60}" -e VUS="${VUS:-200}" -e POSTS_PER_SECOND="${POSTS_PER_SECOND:-5}" \
+    k6 -e WARMUP="${WARMUP:-40}" -e DURATION="${DURATION:-60}" -e VUS="${VUS:-200}" -e POSTS_PER_SECOND="${POSTS_PER_SECOND:-5}" \
       {{ load_k6_image }} run --quiet chat.ts >"$out" 2>&1 || echo "基準に届かなかったか、途中で失敗した（${out}）"
     sql <stats.sql >>"$out"
     cat "$out"
     ;;
+  probe) k6 -e DURATION="${DURATION:-300}" {{ load_k6_image }} run --quiet --log-format raw probe.ts ;;
   *)
     sed -n '4,6p' load.sh
     exit 2

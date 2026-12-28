@@ -20,26 +20,33 @@ import org.jspecify.annotations.Nullable;
  * @param workspaceId 届けるワークスペース
  * @param type 画面へ送る知らせの種類（docs/api.md 4.3）
  * @param data 画面へ送る中身
+ * @param publishedAt 出した時刻（ミリ秒）。配信にかかった時間を測る（N-52）。デプロイの途中は、これを入れない古い版の知らせも届くので、ないことがある
  */
 public record Envelope(
     List<Long> userIds,
     @Nullable Long conversationId,
     @Nullable Long workspaceId,
     String type,
-    Map<String, Object> data) {
+    Map<String, Object> data,
+    @Nullable Long publishedAt) {
 
   /** 人の ID で宛先を指定する */
   public Envelope(List<Long> userIds, String type, Map<String, Object> data) {
-    this(userIds, null, null, type, data);
+    this(userIds, null, null, type, data, null);
   }
 
   /** 会話を今見られる人に届ける */
   public static Envelope toConversation(long conversationId, String type, Map<String, ?> data) {
-    return new Envelope(List.of(), conversationId, null, type, Map.copyOf(data));
+    return new Envelope(List.of(), conversationId, null, type, Map.copyOf(data), null);
   }
 
   /** ワークスペースの今のメンバーに届ける */
   public static Envelope toWorkspace(long workspaceId, String type, Map<String, ?> data) {
-    return new Envelope(List.of(), null, workspaceId, type, Map.copyOf(data));
+    return new Envelope(List.of(), null, workspaceId, type, Map.copyOf(data), null);
+  }
+
+  /** 出した時刻を入れる */
+  Envelope publishedAt(long millis) {
+    return new Envelope(userIds, conversationId, workspaceId, type, data, millis);
   }
 }

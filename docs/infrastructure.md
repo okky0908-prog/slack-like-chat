@@ -97,13 +97,29 @@ ECS のサービスのオートスケーリング（目標の値に合わせて�
 
 ## 3. 自動デプロイ
 
-`main` へのマージで、CI のあとに続けて動く。
+### 3.1 CI/CD の全体像
+
+- **CI**（継続的インテグレーション）：変更のたびに、ビルドとテストを自動で行い、壊れていないかを確かめる
+- **CD**（継続的デプロイ）：CI を通った変更を、公開の環境へ自動で届ける。人が手順を間違えることも、手元の古いコードを出すこともなくなる
+
+| 段階 | きっかけ（トリガー） | 動くもの | 人がすること |
+|---|---|---|---|
+| 1 作る | Terraform を手で実行 | AWS の外側（ネットワーク・ECS・DB など。9章） | 内容と料金を見て `apply` する |
+| 2 整える | Ansible を手で実行 | EC2 の中身（負荷テスト用だけ。10章） | — |
+| 3 確かめる（CI） | PR の作成と、そのブランチへの push | ビルド・テスト・E2E・自動レビュー | 結果を見て、PR をマージする |
+| 4 届ける（CD） | `main` へのマージ | もう一度 CI → 下のデプロイ | — |
+
+1と2は、費用がかかり、消す操作も含むので、わざと手で実行する。ふだんの開発は3と4だけで、**マージすれば公開の環境が変わる**。ワークフローは `.github/workflows/ci.yml`。
+
+### 3.2 デプロイの流れ
+
+`main` へのマージで、CI のあとに続けて動く。AWS を作った直後の初めての1回は、GitHub の Actions の画面から手で流す（`workflow_dispatch`）。
 
 ```mermaid
 flowchart TD
   M[main へマージ] --> T[CI：ビルド・テスト]
   T -->|失敗| X[止まる]
-  T -->|成功| Q{AWS を動かしているか}
+  T -->|成功| Q{"AWS を動かしているか<br>AWS_DEPLOY_ENABLED"}
   Q -->|いいえ| E[飛ばして終わり]
   Q -->|はい| I[イメージを作り、脆弱性を調べて ECR へ]
   I --> S[ECS を1台ずつ入れ替え]
@@ -122,13 +138,36 @@ flowchart TD
 | 動作の確認 | CloudFront を通して、画面が開く、`/api/health` が新しい版を返す、`/api/me` と `/ws` が未ログインとして断る（401）ことを確かめる。ログインからの確認は、段階5 で手で行う |
 | 起動の猶予 | 180秒。時間のかかる DB の変更は、この間に終わることを先に確かめる |
 | Terraform との分担 | 動かす版は自動デプロイが決める。Terraform は ECS のサービスの版と台数を変えない（`ignore_changes`）。前の版に戻してしまうのを防ぐため |
-| 同時の実行 | 1つずつ。途中では止めない |
-| 脆弱性 | 重大（CRITICAL）が見つかったら止める |
+| 同時の実行 | 1つずつ。途中では止めない。待っている間に次のマージがあれば、最新のものだけを流す |
+| 脆弱性 | 直し方のある重大なもの（CRITICAL）が見つかったら、AWS に触る前に止める（Trivy） |
+| イメージ | ECS と同じ ARM64 の実行環境で作る。土台は毎回最新を取る。起動を速くする AOT キャッシュを入れる（0.5 CPU で約24秒 → 約13秒。2026-12-28 に手元で2回ずつ） |
 
 - **DB の変更は、古い版でも動く形にする**。入れ替え中は新旧が同時に動き、失敗すると古い版に戻るため。列を消す・名前を変えるときは、使わなくする PR と、消す PR を分ける
 - DB の変更は、API の起動時に Flyway で行う。2台が同時に起動しても、Flyway が順番に行う
 - 画面は API のあとに送る。開いたままの古い画面のために、前の版の JS・CSS は消さない。`index.html` は CloudFront でもブラウザでもキャッシュせず、JS・CSS（名前に中身の印が付く）だけを長くキャッシュするので、キャッシュを消す作業は要らない
 - 自動レビューのワークフローには、AWS の権限を渡さない
+
+### 3.3 環境変数とシークレットの管理
+
+| 置き場所 | 入れるもの | 理由 |
+|---|---|---|
+| SSM パラメータストア（暗号化） | DB と Redis のパスワード | 起動のときに ECS だけが読む。GitHub には渡さない |
+| ECS のタスク定義 | 秘密でない設定（8.1） | Terraform が作る |
+| GitHub のシークレット（environment `production`） | `AWS_DEPLOY_ROLE_ARN`・`WEB_BUCKET` | 鍵ではないが、AWS のアカウントの番号が入る。リポジトリが公開で、ログも誰でも見られるので、伏せ字になるシークレットに置く |
+| GitHub の変数 | `AWS_DEPLOY_ENABLED`（リポジトリ）、`APP_URL`（environment `production`） | 見えてもよい |
+
+**AWS の鍵は、どこにも保存しない**。デプロイのたびに、GitHub が「このリポジトリの environment `production` の実行だ」と証明する札（OIDC）を出し、AWS がそれを確かめて60分だけの権限を渡す。鍵がないので、漏れることも、取り替える手間もない。権限は `infra/deploy.tf`。
+
+このリポジトリは 2026-07-15 より後に作ったので、GitHub が名乗る名前に番号が付く（`repo:okky0908-prog@252522759/slack-like-chat@1495538687:…`）。番号のない古い書き方では、AWS に断られる。
+
+### 3.4 更新されたことの確かめ方（段階5 で行う）
+
+1. 画面で見て分かる小さな変更を、PR にしてマージする
+2. Actions の「AWS へデプロイ」が成功することを見る。終わりに、画面・API の版・ログインなしで断ること（401）を自動で確かめている（`infra/deploy/smoke.sh`）
+3. 公開の URL で画面が変わり、`/api/health` の版がマージのコミットと同じことを見る
+4. 起動に失敗する版を配置し、前の版に戻って、デプロイが失敗になることを見る（6章）
+
+ECS の入れ替えの判定（`infra/deploy/ecs.sh`）は、成功・失敗・戻り終えたあと・時間切れの4通りを、AWS の代わりの偽物で CI のたびに確かめている。
 
 ## 4. 費用
 
@@ -160,7 +199,7 @@ flowchart TD
 1. `AWS_DEPLOY_ENABLED` を `false` にする
 2. 測った結果・画面の記録を保存する
 3. `terraform destroy` を行う（S3 と ECR は、中身が残っていても消せる設定にしておく）
-4. 残りがないかを確かめる：RDS のスナップショット、ElastiCache のバックアップ、ECR のイメージ、S3、CloudWatch のログ、公開 IP
+4. 残りがないかを確かめる：RDS のスナップショット、ElastiCache のバックアップ、ECR のイメージ、S3、CloudWatch のログ、公開 IP、負荷テスト用の EC2。手元の利用者に付けた IAM のポリシーも外す
 5. 次の日に、請求の画面で費用が止まったことを確かめる
 
 ## 5. 監視
@@ -177,22 +216,35 @@ flowchart TD
 
 - 警告は SNS からメールで受け取る。ログは JSON で出し、14日残す
 - **Redis・DB につながらないこと**は、各サーバーが10秒ごとに確かめて（DB は新しい接続を1本作って使えるか、Redis は `PING`）、つながらないあいだは確かめるたびに `dependency_down` のログを出す。項目 `dependency` に `db` か `redis` が入る。戻ったら `dependency_up` を1回出す。確かめる間隔は10秒に打ち切りまでの2秒が足されて約12秒になるので、つながらないあいだは1分に4〜5回出る。CloudWatch Logs のメトリクスフィルター（`{ $.message = "dependency_down*" }` を `dependency` ごとに数える）で、1分に4回以上が2つの枠で続いたら警告にする（2台分を合わせて数えるので、1つの枠だけでは30秒ほどで鳴る）。1回の確かめは2秒で打ち切る。DB は、処理が使う接続の貸し出し（HikariCP）から借りず、確かめるたびに新しい接続を1本作って閉じる。貸し出しから借りると、処理が混んで空きがないときに、DB が動いていても `dependency_down` が出るため（テストで確かめた）。確かめの接続は `DB_*` から作る URL をそのまま使うので、段階5 で RDS に TLS を付けるときは、設定を URL（`sslmode` など）に入れる（Hikari の設定だけに入れると、確かめの接続だけ TLS なしになる）
-- 配信にかかった時間は、保存した時刻から、各サーバーが WebSocket に書いた時刻までを測る
+- **WebSocket の接続の数と、配信にかかった時間**は、各サーバーが1分ごとに `realtime_stats` のログに出す（項目は `connections`・`deliveries`・`delivery_p50_ms`・`delivery_p95_ms`・`delivery_max_ms`）。時間は、保存が確定して知らせを出した時刻から、WebSocket に書き終えた時刻まで（投稿のほか、入力中などの知らせも含む）。CloudWatch では、接続の数の合計（全体）と平均（1台あたり）、配信の95%の値をグラフで見られる
 
 ## 6. 障害の試し方（段階5）
 
-1秒ごとに投稿する道具と、届いたかを記録する道具を動かしたまま、1つずつ行う。**止まっていた時間、失われた投稿（0件）、二重の投稿（0件）**を記録し、README に載せる。
+1秒ごとに投稿し、届いたかを記録する道具（`frontend/load/probe.ts`）を動かしたまま、1つずつ行う。画面と同じように、失敗した投稿は同じ `clientPostId` で送り直し、切れたらつなぎ直して取りこぼしを補う。**止まっていた時間、失われた投稿（0件）、二重の投稿（0件）**を記録し、README に載せる。
+
+```bash
+infra/ansible/run.sh exec "DURATION=600 ./load.sh probe"   # 負荷テスト用の EC2 から（10章）。流している間に、別の端末で下の操作をする
+```
 
 | 試すこと | 方法 | 基準 |
 |---|---|---|
-| API が1台止まる | ECS のタスクを1つ止める | 30秒以内に復帰（N-30） |
+| API が1台止まる | ECS のタスクを1つ止める（`aws ecs stop-task --cluster slack-chat --task <番号>`） | 30秒以内に復帰（N-30） |
 | デプロイ | 見て分かる変更をマージする | 止まらない、つなぎ直しは10秒以内（N-31） |
-| デプロイの失敗 | 起動に失敗する版を配置する | 自動で前の版に戻る（N-32） |
-| DB の切替 | 「フェイルオーバーを伴う再起動」を行う | 5分以内（N-33） |
-| Redis の切替 | `test-failover` を行う | 5分以内（N-34） |
+| デプロイの失敗 | 起動に失敗する版を配置する（`infra/deploy/ecs.sh <ECR の URL>:no-such-version`） | 自動で前の版に戻る（N-32） |
+| DB の切替 | 「フェイルオーバーを伴う再起動」を行う（`aws rds reboot-db-instance --db-instance-identifier slack-chat --force-failover`） | 5分以内（N-33） |
+| Redis の切替 | `test-failover` を行う（`aws elasticache test-failover --replication-group-id slack-chat --node-group-id 0001`） | 5分以内（N-34） |
 | Redis の全停止 | セキュリティグループで API からの接続を切る。そのあと 7.1 の手順で作り直す | 投稿を失わない、案内が出る（N-35） |
-| Redis のメモリ不足 | 試し用のデータを入れて70%を超えさせる | 警告が届く（N-36） |
+| Redis のメモリ不足 | 警告の基準を一時的に、今の使用率より低い値にして `apply` し、届いたら戻す（Redis には API からしか届かず、試し用のデータを外から入れられないため） | 警告が届く（N-36） |
 | 台数の増減 | 負荷をかけて CPU を70% より上げ、そのあと負荷を止める | 増えて、負荷を止めると2台に戻る。減るときに切られた画面がつなぎ直し、投稿を失わない（N-37） |
+
+**手元で試した結果**（2026-12-28。2台構成で、道具を流しながら止めた）
+
+| 試したこと | 投稿が待たされた最も長い時間 | つなぎ直し | 失われた・二重の投稿 |
+|---|---|---|---|
+| サーバーを1台ずつ、続けて2台とも急に止めて戻す | 2.0秒 | 4.2秒 | 0件・0件 |
+| Redis を8秒止める | 8.6秒 | なし（つながったまま） | 0件・0件 |
+
+道具の側も、投稿の本文を途中で書き換えて、「失われた1件・二重1件」と数えて失敗で終わることを確かめた。
 
 ## 7. 復旧の手順
 
@@ -290,6 +342,21 @@ terraform -chdir=infra output app_url                         # 画面の URL
 
 届いた「AWS Notification - Subscription Confirmation」のメールでリンクを押すと、警告が届くようになる。2回目からの版は、自動デプロイ（3章）が入れ替える。消し方は 4.2。
 
+### 9.3 自動デプロイをつなぐ
+
+GitHub の側に、デプロイ用の環境を作る。**`main` からしか使えないようにしてから**、値を入れる。
+
+```bash
+repo=repos/okky0908-prog/slack-like-chat
+gh api -X PUT "$repo/environments/production" --input - <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+gh api -X POST "$repo/environments/production/deployment-branch-policies" -f name=main
+gh secret set AWS_DEPLOY_ROLE_ARN --env production --body "$(terraform -chdir=infra output -raw deploy_role_arn)"
+gh secret set WEB_BUCKET --env production --body "$(terraform -chdir=infra output -raw web_bucket)"
+gh variable set APP_URL --env production --body "$(terraform -chdir=infra output -raw app_url)"
+gh variable set AWS_DEPLOY_ENABLED --body true   # ここから、マージのたびにデプロイされる
+gh workflow run ci.yml --ref main                # 初めての1回
+```
+
 ## 10. 負荷テスト用のサーバー（Terraform と Ansible）
 
 PC から負荷をかけると、PC の混み具合や家の回線で結果が変わる（[テスト計画 9.1](test-plan.md#91-負荷テストk6)）。そこで、同じ東京リージョンに負荷をかける専用の EC2 を1台、測る間だけ作る。
@@ -327,6 +394,7 @@ terraform -chdir=infra apply -var load_test=true   # 外側：EC2 を作る（�
 infra/ansible/run.sh                               # 内側：中身を整える
 infra/ansible/run.sh exec "./load.sh seed"         # 500人・投稿10万件のデータを入れる
 infra/ansible/run.sh exec "./load.sh run first"    # 流して、結果を出す（約2分）
+infra/ansible/run.sh exec "./load.sh probe"        # 障害の試し（6章）。既定は5分
 terraform -chdir=infra apply                       # EC2 だけを消す（load_test の既定は false）
 ```
 

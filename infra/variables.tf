@@ -54,6 +54,13 @@ variable "alert_email" {
   }
 }
 
+variable "github_subject" {
+  description = "GitHub がこのリポジトリを名乗るときの名前。確かめ方：gh api repos/<持ち主>/<名前>/actions/oidc/customization/sub（sub_claim_prefix）"
+  type        = string
+  # 2026-07-15 より後に作ったリポジトリは、名前に番号が付く。名前だけだと、消えたリポジトリの名前を他人が取って、なりすませるため
+  default = "repo:okky0908-prog@252522759/slack-like-chat@1495538687"
+}
+
 variable "load_test" {
   description = "負荷テストを流す EC2 を作るか。測る間だけ true にする"
   type        = bool

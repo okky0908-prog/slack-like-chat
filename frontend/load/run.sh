@@ -3,6 +3,7 @@
 #   load/run.sh up            作る（開発用とは別のコンテナと DB）。データも入れる
 #   load/run.sh run [名前]     流す。結果は load/results/<名前>.txt。WARMUP・DURATION・VUS・POSTS_PER_SECOND で変えられる
 #   PROFILE_CACHE=false load/run.sh up   プロフィールのキャッシュを切って、サーバーだけ作り直す
+#   load/run.sh probe         障害を測る（1秒ごとに投稿する）。流している間に、別の端末でサーバーなどを止める。DURATION（秒）で変えられる
 #   load/run.sh down          すべて消す（負荷テスト用のものだけ）
 set -eu
 cd "$(dirname "$0")"
@@ -32,6 +33,7 @@ case "${1:-}" in
     sql <stats.sql >>"$out"
     echo "$out"
     ;;
+  probe) DURATION="${DURATION:-300}" compose --profile load run --rm k6 run --quiet --log-format raw probe.ts ;;
   down) compose --profile servers --profile load down -v ;;
   *)
     sed -n '2,7p' run.sh

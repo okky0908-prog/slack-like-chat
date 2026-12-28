@@ -10,11 +10,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  # AWS を作ったあとの、初めてのデプロイなど。main から流したときだけデプロイする
+  workflow_dispatch:
 
-# 同じブランチに続けて push したら、古い方の実行は止める
+# 同じ PR に続けて push したら、古い方の実行は止める。main は、デプロイの途中で止めないように、終わるのを待ってから次を流す
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -173,6 +175,9 @@ jobs:
       - name: CloudFront Functions のテスト
         run: node --test infra/cloudfront_functions/*.test.mjs
 
+      - name: デプロイの台本のテスト
+        run: infra/deploy/test.sh
+
       # 流す試しは手元で行う（infra/ansible/test/test.sh）
       - name: Ansible の構文
         run: |
@@ -198,3 +203,95 @@ jobs:
           cat ac-coverage.txt
           { echo '```'; cat ac-coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  # main へのマージのあと、上のジョブがすべて通ったら AWS へデプロイする（docs/infrastructure.md 3章）。
+  # AWS を動かしていない間（AWS_DEPLOY_ENABLED が true でない）と PR では、飛ばす
+  deploy:
+    name: AWS へデプロイ
+    needs: [backend, frontend, e2e, infra, acceptance]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      vars.AWS_DEPLOY_ENABLED == 'true'
+    # ECS と同じ ARM64 でイメージを作る
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    permissions:
+      contents: read
+      # AWS に見せる札（OIDC）を受け取る。この権限は、このジョブだけに渡す
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 版の番号（コミットの短い番号）
+        run: echo "VERSION=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: 画面のビルド
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: API のイメージ
+        run: |
+          (cd backend && ./gradlew bootJar)
+          docker build --pull --build-arg APP_VERSION="$VERSION" -t "api:$VERSION" backend
+
+      # 直し方のある重大な脆弱性があれば、AWS に触る前に止める。道具は、中身の印（digest）で固定する。
+      # 脆弱性の一覧を毎回ダウンロードするので、既定の5分では時間切れになることがある
+      - name: 脆弱性の検査
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --timeout 20m "api:$VERSION"
+
+      - name: AWS の一時的な権限を受け取る
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-northeast-1
+          # 60分のジョブの途中で切れないように
+          role-duration-seconds: 3600
+
+      # 同じ版をもう一度流したときは、送ってあるものを使う（同じ番号は上書きできない）
+      - name: イメージを ECR へ送る
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+          echo "IMAGE=$registry/slack-chat-api:$VERSION" >> "$GITHUB_ENV"
+          if ! aws ecr describe-images --repository-name slack-chat-api --image-ids imageTag="$VERSION" >/dev/null 2>&1; then
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+            docker tag "api:$VERSION" "$registry/slack-chat-api:$VERSION"
+            docker push "$registry/slack-chat-api:$VERSION"
+          fi
+
+      - name: API を入れ替える
+        run: infra/deploy/ecs.sh "$IMAGE"
+
+      # 前の版の JS・CSS は、開いたままの画面が使うので消さない。index.html は、新しい JS・CSS がそろってから送る
+      - name: 画面を S3 へ送る
+        run: |
+          aws s3 sync frontend/dist "s3://$WEB_BUCKET" --exclude index.html
+          aws s3 cp frontend/dist/index.html "s3://$WEB_BUCKET/index.html" --cache-control no-cache
+        env:
+          WEB_BUCKET: ${{ secrets.WEB_BUCKET }}
+
+      - name: 動作の確認
+        run: |
+          infra/deploy/smoke.sh "$APP_URL" "$VERSION"
+          echo "$VERSION を $APP_URL にデプロイした" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          APP_URL: ${{ vars.APP_URL }}

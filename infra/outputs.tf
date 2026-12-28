@@ -13,6 +13,11 @@ output "web_bucket" {
   value       = aws_s3_bucket.this["web"].bucket
 }
 
+output "deploy_role_arn" {
+  description = "自動デプロイ（GitHub Actions）が使う権限"
+  value       = aws_iam_role.deploy.arn
+}
+
 output "db_host" {
   description = "DB の接続先（負荷テスト用の EC2 が使う）"
   value       = aws_db_instance.this.address
