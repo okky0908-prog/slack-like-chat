@@ -2,6 +2,7 @@ package com.okimoto.chat.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.okimoto.chat.support.StompTestClient;
 import com.okimoto.chat.support.StompTestClient.Connect;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -30,6 +32,7 @@ class StompEndpointTest {
   private static final AtomicLong USER_IDS = new AtomicLong(1000);
 
   @LocalServerPort private int port;
+  @Autowired private StringRedisTemplate redis;
   @Autowired private TestLogins logins;
   @Autowired private SimpMessagingTemplate messaging;
 
@@ -142,7 +145,11 @@ class StompEndpointTest {
   void ログインの期限が切れると_4401で閉じる() throws Exception {
     Login login = logins.login(newUserId(), Duration.ofSeconds(1));
     try (var client = StompTestClient.connect(Connect.loggedIn(port, login.cookie()))) {
-      assertThat(client.awaitClose(Duration.ofSeconds(10)).getCode()).isEqualTo(4401);
+      // Valkey は期限の過ぎたキーを少しずつ見回って消すので、ほかのテストのログインが多く残っていると10秒を超える。触れると、その場で消えて知らせが出る
+      await()
+          .atMost(Duration.ofSeconds(10))
+          .until(() -> !redis.hasKey("chat:session:sessions:expires:" + login.sessionId()));
+      assertThat(client.awaitClose(Duration.ofSeconds(1)).getCode()).isEqualTo(4401);
     }
   }
 }
