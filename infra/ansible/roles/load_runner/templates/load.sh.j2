@@ -39,7 +39,7 @@ case "${1:-}" in
     cat "$out"
     ;;
   *)
-    sed -n '4,6p' load.sh
+    sed -n '4,5p' load.sh
     exit 2
     ;;
 esac

@@ -34,7 +34,7 @@ case "${1:-}" in
     ;;
   down) compose --profile servers --profile load down -v ;;
   *)
-    sed -n '2,7p' run.sh
+    sed -n '2,6p' run.sh
     exit 2
     ;;
 esac
