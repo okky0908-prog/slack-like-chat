@@ -13,11 +13,14 @@ case "${1:-}" in
   up)
     compose --profile servers up -d --wait --build
     if [ "$(sql -tAc "SELECT count(*) FROM users WHERE username LIKE 'load%'")" -lt 500 ]; then
-      jar=$(mktemp)
-      curl -sf -c "$jar" http://localhost:8080/api/health >/dev/null
-      curl -sf -b "$jar" -H "X-XSRF-TOKEN: $(awk '$6 == "XSRF-TOKEN" {print $7}' "$jar")" -H 'Content-Type: application/json' \
-        -d '{"username":"load0001","password":"correct horse"}' http://localhost:8080/api/auth/signup >/dev/null
-      rm "$jar"
+      # 前にデータの投入だけ失敗したときは、登録が残っているので飛ばす
+      if [ "$(sql -tAc "SELECT count(*) FROM users WHERE username = 'load0001'")" -eq 0 ]; then
+        jar=$(mktemp)
+        curl -sf -c "$jar" http://localhost:8080/api/health >/dev/null
+        curl -sf -b "$jar" -H "X-XSRF-TOKEN: $(awk '$6 == "XSRF-TOKEN" {print $7}' "$jar")" -H 'Content-Type: application/json' \
+          -d '{"username":"load0001","password":"correct horse"}' http://localhost:8080/api/auth/signup >/dev/null
+        rm "$jar"
+      fi
       sql <seed.sql
     fi
     ;;

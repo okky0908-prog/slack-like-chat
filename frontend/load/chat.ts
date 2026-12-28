@@ -69,6 +69,7 @@ export const options = {
     stale_names: ['count<1'],
     connected: [`count==${VUS}`],
     disconnected: ['count<1'],
+    checks: ['rate==1'],
   },
   summaryTrendStats: ['p(50)', 'p(95)', 'p(99)', 'max'],
 }
@@ -220,6 +221,9 @@ export default function person({ begin }: { begin: number }) {
         clientPostId: crypto.randomUUID(),
         body: '改名しました',
       })
+      if (!check(posted, { 改名のあとに投稿できた: (r) => r.status < 300 })) {
+        return
+      }
       const { post } = posted.json() as { post: { id: number; authorId: number } }
       const found = (await get('find', `/api/posts/${post.id}`)).json() as {
         users: Record<string, { displayName: string }>
