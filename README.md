@@ -50,7 +50,7 @@ Slack の主要機能を参考にした、チャンネル型のチャットア�
 
 ## 技術スタック
 
-React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互換の Valkey） ／ Amazon S3 ／ AWS + Terraform ／ GitHub Actions
+React + TypeScript + Vite ／ Java + Spring Boot ／ PostgreSQL ／ Redis（互換の Valkey） ／ Amazon S3 ／ AWS + Terraform + Ansible ／ GitHub Actions
 
 比べた候補と選んだ理由は[技術スタック](docs/tech-stack.md)を参照。
 
@@ -157,6 +157,8 @@ frontend/load/run.sh down                     # 負荷テスト用のものを�
 ## AWS に作る
 
 `infra/` の Terraform で作る。手順と消し方は [AWS の構成 9章](docs/infrastructure.md#9-構築の手順)。作っている間は1日約4.5ドルかかるので、確かめたら消す。
+
+負荷テストを流す EC2 は、Terraform で外側を作り、Ansible で中身を整える（[AWS の構成 10章](docs/infrastructure.md#10-負荷テスト用のサーバーterraform-と-ansible)）。
 
 ## 開発の状況
 

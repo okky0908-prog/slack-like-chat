@@ -154,6 +154,7 @@ sequenceDiagram
 | Redis | ElastiCache の主系と待機系（2つの AZ） | 同上 |
 | 入口 | CloudFront → 非公開の ALB | CloudFront の VPC オリジンが 2026年5月に WebSocket へ対応したので、前回の構成を使える |
 | 構築 | Terraform（手で実行） | 費用のかかる変更は、内容を見てから行う |
+| サーバーの中身 | Ansible（負荷テスト用の EC2 だけ） | 動いているサーバーに何度でも流せる。API は Fargate なので対象にしない（[AWS の構成 10章](infrastructure.md#10-負荷テスト用のサーバーterraform-と-ansible)） |
 | デプロイ | GitHub Actions（`main` へのマージ後、自動） | CI と同じ場所で管理できる。AWS の鍵は保存せず、OIDC で一時的な権限を受け取る |
 | 入れ替え方 | ECS の順次入れ替え + 失敗時の自動の巻き戻し | ブルーグリーンは切替が速いが、構成が複雑になる |
 

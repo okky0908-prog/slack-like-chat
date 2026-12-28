@@ -1,0 +1,6 @@
+galaxy_info:
+  author: okky0908-prog
+  description: 負荷テスト（k6）を流すサーバーの中身
+  license: MIT
+  min_ansible_version: "2.18"
+dependencies: []

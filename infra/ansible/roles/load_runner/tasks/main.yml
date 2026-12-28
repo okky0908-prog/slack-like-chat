@@ -1,0 +1,48 @@
+- name: Docker と、DB につなぐ道具（psql）を入れる
+  ansible.builtin.dnf:
+    name:
+      - docker
+      - postgresql17
+    state: present
+
+- name: Docker を起動し、再起動しても動くようにする
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: k6 のイメージがあるかを調べる
+  ansible.builtin.command: docker image inspect {{ load_k6_image }}
+  register: load_k6
+  changed_when: false
+  failed_when: false
+
+- name: k6 のイメージを取る
+  ansible.builtin.command: docker pull {{ load_k6_image }}
+  when: load_k6.rc != 0
+  changed_when: true
+
+- name: 台本を置く場所を作る
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ load_dir }}"
+    - "{{ load_dir }}/results"
+
+- name: 負荷テストの台本とデータを置く（手元と同じもの）
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../frontend/load/{{ item }}"
+    dest: "{{ load_dir }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - chat.ts
+    - seed.sql
+    - stats.sql
+
+- name: 流すためのコマンドを置く
+  ansible.builtin.template:
+    src: load.sh.j2
+    dest: "{{ load_dir }}/load.sh"
+    mode: "0755"
