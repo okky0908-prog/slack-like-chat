@@ -243,6 +243,7 @@ flowchart TD
 | `S3_ENDPOINT` | サーバーがつなぐ S3 の宛先。渡すと LocalStack とみなし、決まった鍵とパス形式の URL を使う。**AWS で渡すと、本物の S3 につながらない** | なし。手元の `bootRun` は `build.gradle.kts` が `http://localhost:4566` を、2台構成は `compose.yaml` が `http://localstack:4566` を渡す | 渡さない（SDK の既定の宛先と、ECS のタスクの権限を使う。渡し忘れても LocalStack を向かないよう、既定を空にした） |
 | `S3_PUBLIC_ENDPOINT` | ブラウザに渡す署名付き URL の宛先。空なら `S3_ENDPOINT` と同じ | なし（手元の2台構成は `http://localhost:4566`） | 空 |
 | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | ログの形。`ecs` で JSON にする（5章） | なし（1行の文字。`bootRun` とテスト）。手元の2台構成は `ecs` | `ecs` |
+| `PROFILE_CACHE` | プロフィールのキャッシュを使うか。`false` は、効果を測るときだけ（[テスト計画 9.2](test-plan.md#92-キャッシュの効果redis-の設計-6章)） | `true` | 渡さない（測るときだけ `false`） |
 
 設定を足す PR では、この表も直す。
 

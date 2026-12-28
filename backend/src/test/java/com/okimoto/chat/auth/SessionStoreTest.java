@@ -65,6 +65,8 @@ class SessionStoreTest {
     await()
         .atMost(Duration.ofSeconds(10))
         .untilAsserted(() -> {
+          // 期限の過ぎたキーは、触れるとその場で消えて通知が出る。待つだけだと、ほかのテストのキーが多いときに10秒を超える（StompEndpointTest と同じ）
+          redis.hasKey("chat:session:sessions:expires:" + session.getId());
           assertThat(expiredEvents.ids).contains(session.getId());
           assertThat(sessions.findByPrincipalName(alice)).isEmpty();
         });

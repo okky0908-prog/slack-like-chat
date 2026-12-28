@@ -10,6 +10,7 @@ import com.okimoto.chat.realtime.redis.EventPublisher;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 /** 相手の既読の知らせのまとめ方（docs/api.md 4.3） */
 class ReadCountNotifierTest {
@@ -45,5 +46,20 @@ class ReadCountNotifierTest {
     notifier.send();
 
     verifyNoMoreInteractions(counts, events);
+  }
+
+  @Test
+  void 一つの場所で失敗しても_ほかの場所の分は知らせる() {
+    when(counts.byAuthor(3, null, 0, 5, 100))
+        .thenThrow(new DataAccessResourceFailureException("つながらない"));
+    when(counts.byAuthor(4, null, 0, 5, 100))
+        .thenThrow(new DataAccessResourceFailureException("つながらない"));
+    notifier.advanced(3, null, 0, 5);
+    notifier.advanced(4, null, 0, 5);
+
+    notifier.send();
+
+    verify(counts).byAuthor(3, null, 0, 5, 100);
+    verify(counts).byAuthor(4, null, 0, 5, 100);
   }
 }
