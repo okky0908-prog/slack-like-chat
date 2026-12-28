@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class EventPublisherTest {
     doThrow(new RedisConnectionFailureException("Redis が止まっている"))
         .when(redis)
         .convertAndSend(anyString(), anyString());
-    var publisher = new EventPublisher(redis, JsonMapper.builder().build());
+    var publisher = new EventPublisher(redis, JsonMapper.builder().build(), Clock.systemUTC());
 
     assertThatCode(
             () -> {

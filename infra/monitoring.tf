@@ -87,6 +87,25 @@ resource "aws_cloudwatch_log_metric_filter" "dependency_down" {
   }
 }
 
+# 接続の数と、配信にかかった時間（N-52）。サーバーごとに1分に1回出るので、接続の数は合計が全体、平均が1台あたりになる。警告はしない
+resource "aws_cloudwatch_log_metric_filter" "realtime" {
+  for_each = {
+    websocket-connections = { pattern = "{ $.message = \"realtime_stats*\" }", value = "$.connections" }
+    # 1件も配らなかったサーバーの0は、数えない
+    delivery-p95-ms = { pattern = "{ $.message = \"realtime_stats*\" && $.deliveries > 0 }", value = "$.delivery_p95_ms" }
+  }
+
+  name           = "${var.project_name}-${each.key}"
+  log_group_name = aws_cloudwatch_log_group.api.name
+  pattern        = each.value.pattern
+
+  metric_transformation {
+    name      = each.key
+    namespace = var.project_name
+    value     = each.value.value
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "simple" {
   for_each = local.alarms
 

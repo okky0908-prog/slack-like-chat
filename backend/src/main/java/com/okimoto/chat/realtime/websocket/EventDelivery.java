@@ -9,9 +9,11 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.messaging.support.MessageBuilder;
 
 /**
  * Redis から受け取った知らせを、このサーバーにつながっている宛先の人の受け口（{@code /user/queue/events}）へ送る（docs/api.md 4.3）。
@@ -62,8 +64,18 @@ public class EventDelivery implements Consumer<Envelope> {
     var event = new Event(envelope.type(), envelope.data());
     var messaging = this.messaging.getObject();
     for (long userId : recipients) {
-      messaging.convertAndSendToUser(String.valueOf(userId), "/queue/events", event);
+      messaging.convertAndSendToUser(
+          String.valueOf(userId), "/queue/events", event, message -> marked(message, envelope));
     }
+  }
+
+  /** 書き終えたときに時間を測れるように、出した時刻を付ける（{@link RealtimeStats}） */
+  private static Message<?> marked(Message<?> message, Envelope envelope) {
+    return envelope.publishedAt() == null
+        ? message
+        : MessageBuilder.fromMessage(message)
+            .setHeader(RealtimeStats.PUBLISHED_AT, envelope.publishedAt())
+            .build();
   }
 
   private Collection<Long> recipients(Envelope envelope) {

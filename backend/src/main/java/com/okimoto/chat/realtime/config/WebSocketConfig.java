@@ -3,6 +3,7 @@ package com.okimoto.chat.realtime.config;
 import com.okimoto.chat.realtime.websocket.ConnectionRegistry;
 import com.okimoto.chat.realtime.websocket.ConnectionTrackingHandler;
 import com.okimoto.chat.realtime.websocket.ReadyNotifier;
+import com.okimoto.chat.realtime.websocket.RealtimeStats;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -39,16 +40,19 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
   private final ConnectionRegistry registry;
   private final ObjectProvider<SimpMessagingTemplate> messaging;
   private final TaskScheduler brokerScheduler;
+  private final RealtimeStats stats;
 
   public WebSocketConfig(
       WebSocketProperties properties,
       ConnectionRegistry registry,
       ObjectProvider<SimpMessagingTemplate> messaging,
-      @Lazy TaskScheduler messageBrokerTaskScheduler) {
+      @Lazy TaskScheduler messageBrokerTaskScheduler,
+      RealtimeStats stats) {
     this.properties = properties;
     this.registry = registry;
     this.messaging = messaging;
     this.brokerScheduler = messageBrokerTaskScheduler;
+    this.stats = stats;
   }
 
   @Override
@@ -76,6 +80,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
   @Override
   public void configureClientInboundChannel(ChannelRegistration registration) {
     registration.interceptors(new ReadyNotifier(messaging));
+  }
+
+  /** 画面への送信が終わるたびに、かかった時間を記録する */
+  @Override
+  public void configureClientOutboundChannel(ChannelRegistration registration) {
+    registration.interceptors(stats);
   }
 
   @Override

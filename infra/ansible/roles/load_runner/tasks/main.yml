@@ -38,6 +38,7 @@
     mode: "0644"
   loop:
     - chat.ts
+    - probe.ts
     - seed.sql
     - stats.sql
 

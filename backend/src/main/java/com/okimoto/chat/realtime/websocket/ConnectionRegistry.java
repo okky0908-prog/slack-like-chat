@@ -78,6 +78,11 @@ public class ConnectionRegistry {
     connections.remove(sessionId);
   }
 
+  /** 今つながっている数 */
+  public int size() {
+    return connections.size();
+  }
+
   /** 何かが届いた（心拍の改行だけのフレームも含む） */
   public void touch(String sessionId) {
     Connection connection = connections.get(sessionId);

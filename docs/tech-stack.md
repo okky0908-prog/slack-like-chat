@@ -185,7 +185,7 @@ sequenceDiagram
 
 | 分類 | 技術 | 版 |
 |---|---|---|
-| サーバー | Java ／ Spring Boot | 25 ／ 4.2.0 |
+| サーバー | Java ／ Spring Boot | 25 ／ 4.2.1（4.2.0 が使う Tomcat 11.0.27 に、重大な脆弱性 CVE-2026-118028 があったため上げた） |
 | 画面 | React ／ TypeScript ／ Vite | 19 ／ 7 ／ 8 |
 | 画面 | React Router ／ TanStack Query | 8.5.3 ／ 5.108.6（前回の lock と同じ） |
 | 画面 | React Hook Form ／ Zod | 7 ／ 4 |
