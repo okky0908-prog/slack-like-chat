@@ -10,11 +10,15 @@ import { WebSocket } from 'k6/websockets'
 
 const BASE = __ENV.BASE ?? 'http://localhost:8080'
 const ORIGIN = __ENV.ORIGIN ?? 'http://localhost:5173'
-/** 投稿し続ける時間（秒）。終わったあと、最大60秒、残りが届くのを待つ */
+/** 投稿し続ける時間（秒） */
 const DURATION = Number(__ENV.DURATION ?? 300)
+/** 投稿し続ける時間が過ぎてから、残りの保存・配信・読み出しを待つ時間（秒）。過ぎたら諦める */
+const GRACE = Number(__ENV.GRACE ?? 60)
 const PASSWORD = 'correct horse'
 const RUN = crypto.randomUUID().slice(0, 8)
 
+/** 諦めるまでに、一度も保存できなかった投稿 */
+const unsaved = new Counter('unsaved_posts')
 const lost = new Counter('lost_posts')
 const duplicated = new Counter('duplicated_posts')
 const undelivered = new Counter('undelivered_posts')
@@ -25,10 +29,11 @@ export const options = {
       executor: 'per-vu-iterations',
       vus: 1,
       iterations: 1,
-      maxDuration: `${DURATION + 180}s`,
+      maxDuration: `${DURATION + GRACE * 3 + 30}s`,
     },
   },
   thresholds: {
+    unsaved_posts: ['count<1'],
     lost_posts: ['count<1'],
     duplicated_posts: ['count<1'],
     undelivered_posts: ['count<1'],
@@ -210,11 +215,12 @@ export default async function probe() {
   await firstReady
   log(`始める（${RUN}）。ここから障害を起こしてよい`)
 
+  const end = Date.now() + DURATION * 1000
   /** 1件を、保存できるまで送り直す */
   async function publish(n: number) {
     const clientPostId = crypto.randomUUID()
     tried[n] = Date.now()
-    while (Date.now() - tried[n] < DURATION * 1000 + 60_000) {
+    while (Date.now() < end + GRACE * 1000) {
       const response = await sender.request('POST', `${room}/posts`, {
         clientPostId,
         body: `probe=${RUN}:${n}`,
@@ -233,7 +239,6 @@ export default async function probe() {
     }
   }
 
-  const end = Date.now() + DURATION * 1000
   let count = 0
   while (Date.now() < end) {
     const next = Date.now() + 1000
@@ -243,7 +248,7 @@ export default async function probe() {
 
   // 残りが届くのを待つ。画面と同じように、取りこぼしの確認もする
   const missing = () => saved.some((_, n) => received[n] === undefined)
-  for (let i = 0; i < 60 && missing(); i++) {
+  for (let i = 0; i < GRACE && missing(); i++) {
     await sleep(1000)
     if (i % 10 === 9) {
       await catchUp()
@@ -253,9 +258,12 @@ export default async function probe() {
   // DB に残った投稿を、新しいほうからたどって数える
   const stored = new Map<number, number>()
   let before = ''
-  for (let more = true; more;) {
+  for (let more = true, failures = 0; more;) {
     const response = await sender.request('GET', `${room}/posts${before}`)
     if (response.status !== 200) {
+      if (++failures > GRACE) {
+        throw new Error('保存された投稿を読めないので、数えられない')
+      }
       await sleep(1000)
       continue
     }
@@ -272,6 +280,7 @@ export default async function probe() {
   const lostCount = savedNumbers.filter((n) => !stored.has(n)).length
   const duplicatedCount = [...stored.values()].filter((times) => times > 1).length
   const undeliveredCount = savedNumbers.filter((n) => received[n] === undefined).length
+  unsaved.add(count - savedNumbers.length)
   lost.add(lostCount)
   duplicated.add(duplicatedCount)
   undelivered.add(undeliveredCount)
@@ -280,7 +289,7 @@ export default async function probe() {
   console.log(
     [
       '',
-      `投稿した数　　　　　　　　　　${count}（保存できた数 ${savedNumbers.length}）`,
+      `投稿した数　　　　　　　　　　${count}（うち、諦めるまでに保存できなかった数 ${count - savedNumbers.length}）`,
       `投稿できなかった最も長い時間　${seconds(longest(saved))}（失敗したリクエスト ${failedRequests}件）`,
       `届くまでの最も長い時間　　　　${seconds(longest(received))}`,
       `WebSocket のつなぎ直し　　　　${reconnects}回（最も長い時間 ${seconds(longestDisconnect)}）`,
