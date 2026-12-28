@@ -62,7 +62,7 @@ API は ECR・SSM・S3 につなぐため、公開サブネットに置いて公
 
 ### 1.2 画面に付けるヘッダー
 
-CloudFront で付ける。CSP は `'self'` を基本にし、添付のために S3 の添付のバケットだけを `img-src`・`media-src`・`connect-src`（送信）に足す。`Referrer-Policy` は `same-origin` にし、招待の URL がほかのサイトに伝わらないようにする。S3 の CORS は、このアプリの URL からの `PUT` だけを許す。
+CloudFront で付ける。CSP は `'self'` を基本にし、添付のために S3 の添付のバケットだけを `img-src`・`media-src`・`connect-src`（送信）に足す。`blob:` は、送る前のプレビュー（`img-src`・`media-src`）と、WebSocket の心拍を送る Web Worker（`worker-src`）に許す。2026-12-28 に、同じ CSP を付けた本番用のビルドで E2E（添付・アバター・マークダウン・会話・オンライン状態の15件）を流し、違反がないことを確かめた。`Referrer-Policy` は `same-origin` にし、招待の URL がほかのサイトに伝わらないようにする。S3 の CORS は、このアプリの URL からの `PUT` だけを許す。
 
 ## 2. 2台で動かすための決まり
 
@@ -165,9 +165,9 @@ flowchart TD
 
 | 見るもの | 警告 |
 |---|---|
-| API のエラー（5xx）の割合 | 1% を超えた |
+| API のエラー（5xx）の割合 | 5分間で1% を超えた（リクエストが100件以上のとき） |
 | 正常な API の数 | 2台を下回った |
-| API の台数 | オートスケーリングが決めた台数（サービスの希望の台数）が4台になった。入れ替え中に一時的に5〜6台になるのは数えない（上限を見直すため） |
+| API の台数 | オートスケーリングが決めた台数が4台になった（オートスケーリングが EventBridge に出す知らせ `scaledToMax` を使う）。入れ替え中に一時的に5〜6台になるのは数えない（上限を見直すため） |
 | API から Redis・DB につながらない | 1分続いた（API のログから数える。N-52） |
 | Redis のメモリ | 70% を超えた（N-36） |
 | DB の CPU・空き容量・接続数 | 80%・5GB 未満・80% を超えた |
@@ -239,6 +239,7 @@ flowchart TD
 | `APP_ORIGIN` | WebSocket につないでよい接続元（画面の URL）。**渡し忘れると、画面からの WebSocket がすべて 403 になる** | `http://localhost:5173` | CloudFront の URL（`https://….cloudfront.net`） |
 | `DB_HOST`・`POSTGRES_PORT`・`POSTGRES_DB`・`POSTGRES_USER`・`POSTGRES_PASSWORD` | DB の接続先 | `localhost`・`5432`・`chat`・`chat`・`chat` | RDS。パスワードは SSM |
 | `REDIS_HOST`・`REDIS_PORT`・`REDIS_PASSWORD`・`REDIS_SSL` | Valkey の接続先 | `localhost`・`6379`・なし・`false` | ElastiCache の主系の接続先。認証の値は SSM、`REDIS_SSL` は `true` |
+| `COOKIE_SECURE` | ログインと CSRF の Cookie に Secure を付けるか。**渡し忘れると、付かない** | `false` | `true` |
 | `S3_BUCKET`・`AWS_REGION` | ファイルの置き場（アバター・添付）のバケットとリージョン | `chat-local`・`ap-northeast-1` | Terraform で作るバケット・`ap-northeast-1` |
 | `S3_ENDPOINT` | サーバーがつなぐ S3 の宛先。渡すと LocalStack とみなし、決まった鍵とパス形式の URL を使う。**AWS で渡すと、本物の S3 につながらない** | なし。手元の `bootRun` は `build.gradle.kts` が `http://localhost:4566` を、2台構成は `compose.yaml` が `http://localstack:4566` を渡す | 渡さない（SDK の既定の宛先と、ECS のタスクの権限を使う。渡し忘れても LocalStack を向かないよう、既定を空にした） |
 | `S3_PUBLIC_ENDPOINT` | ブラウザに渡す署名付き URL の宛先。空なら `S3_ENDPOINT` と同じ | なし（手元の2台構成は `http://localhost:4566`） | 空 |
@@ -258,3 +259,31 @@ flowchart TD
 | 片方のサーバーを止める | 止めた直後の1回は、つなげずに、すぐもう片方へ送られて成功する。そのあとは、もう片方だけが答える。戻すと、また交互になる。既定のままでは、止めたサーバーへの接続を60秒待ってしまい、起動し直してアドレスが変わると古いアドレスに送り続けるおそれがあるので、名前を5秒ごとに引き直し（`resolve`）、つなぐのを待つ時間を2秒にした |
 | Redis・DB を25秒止める | 2台とも、約12秒ごとに `dependency_down` を出し（JSON の項目 `dependency` に `redis`・`db`）、戻すと `dependency_up` を1回出す |
 
+## 9. 構築の手順
+
+Terraform は「AWS に何を作るか」を書いたファイル（`infra/`）で、`plan` が作る・変えるものの一覧を出し、`apply` が実際に作る。**`apply` から料金がかかる**ので、行う前にユーザーに確認する。
+
+### 9.1 はじめに1回だけ
+
+1. IAM で、`infra/iam-policy-1.json`・`iam-policy-2.json` の2つのポリシーを作り、手元の AWS CLI の利用者に付ける（1つに入る大きさに上限があるので、2つに分けた）。このアプリの名前（`slack-chat`）が付いたものを中心に絞ってあり、使い終わったら外す
+2. `infra/terraform.tfvars.example` を写して `terraform.tfvars` を作り、パスワードとメールアドレスを入れる。このファイルと、作ったものの記録（`terraform.tfstate`）には秘密の値が入るので、Git に入れない
+
+### 9.2 作る
+
+API のイメージがないと ECS が起動に失敗するので、イメージの置き場を先に作る。
+
+```bash
+terraform -chdir=infra init
+terraform -chdir=infra apply -target=aws_ecr_repository.api   # イメージの置き場だけ
+(cd backend && ./gradlew bootJar)
+repo=$(terraform -chdir=infra output -raw ecr_repository_url)
+aws ecr get-login-password | docker login --username AWS --password-stdin "${repo%%/*}"
+docker build --platform linux/arm64 -t "$repo:initial" backend && docker push "$repo:initial"
+terraform -chdir=infra plan                                   # 作るものの一覧を見る
+terraform -chdir=infra apply                                  # RDS と ElastiCache に時間がかかる
+(cd frontend && npm ci && npm run build)
+aws s3 sync frontend/dist "s3://$(terraform -chdir=infra output -raw web_bucket)"
+terraform -chdir=infra output app_url                         # 画面の URL
+```
+
+届いた「AWS Notification - Subscription Confirmation」のメールでリンクを押すと、警告が届くようになる。2回目からの版は、自動デプロイ（3章）が入れ替える。消し方は 4.2。

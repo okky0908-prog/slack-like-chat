@@ -22,3 +22,10 @@ backend/.kotlin/
 
 # Python（scripts/ のテスト）
 __pycache__/
+
+# Terraform（state には秘密の値も入る）
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfplan
+infra/terraform.tfvars

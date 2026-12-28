@@ -1,0 +1,6 @@
+# 写して terraform.tfvars を作り、本当の値を入れる（terraform.tfvars は Git に入れない）
+#   cp infra/terraform.tfvars.example infra/terraform.tfvars
+
+db_password    = "change-me-to-a-random-password" # openssl rand -hex 16
+redis_password = "change-me-to-a-random-password" # openssl rand -hex 32
+alert_email    = "you@example.com"                # 初めて作ったあとに届くメールで、受け取りを承諾する

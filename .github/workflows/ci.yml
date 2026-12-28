@@ -152,6 +152,27 @@ jobs:
             frontend/test-results/
           if-no-files-found: ignore
 
+  infra:
+    name: インフラ（Terraform の整形・検証）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.16.3
+
+      # AWS にはつながない。plan と apply は手元で行う（docs/infrastructure.md 9章）
+      - name: 整形と検証
+        run: |
+          terraform -chdir=infra fmt -check -diff -recursive
+          terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra validate
+
+      - name: CloudFront Functions のテスト
+        run: node --test infra/cloudfront_functions/*.test.mjs
+
   acceptance:
     name: 受け入れ条件とテストの対応
     runs-on: ubuntu-latest
