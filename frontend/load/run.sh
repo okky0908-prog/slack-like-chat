@@ -36,7 +36,7 @@ case "${1:-}" in
   probe) DURATION="${DURATION:-300}" compose --profile load run --rm k6 run --quiet --log-format raw probe.ts ;;
   down) compose --profile servers --profile load down -v ;;
   *)
-    sed -n '2,6p' run.sh
+    sed -n '2,7p' run.sh
     exit 2
     ;;
 esac

@@ -41,7 +41,7 @@ case "${1:-}" in
     ;;
   probe) k6 -e DURATION="${DURATION:-300}" {{ load_k6_image }} run --quiet --log-format raw probe.ts ;;
   *)
-    sed -n '4,5p' load.sh
+    sed -n '4,6p' load.sh
     exit 2
     ;;
 esac
