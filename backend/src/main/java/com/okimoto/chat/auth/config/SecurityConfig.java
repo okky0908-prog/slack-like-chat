@@ -1,6 +1,7 @@
 package com.okimoto.chat.auth.config;
 
 import com.okimoto.chat.common.controller.Problems;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -33,13 +34,16 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 public class SecurityConfig {
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http, @Value("${server.servlet.session.cookie.secure}") boolean secureCookies)
+      throws Exception {
+    var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+    // ログインの Cookie と同じく、AWS では必ず Secure を付ける
+    csrfTokens.setCookieCustomizer(cookie -> cookie.secure(secureCookies));
     // 値をそのまま比べる（画面に渡す値を毎回変える方式にしない。STOMP の CONNECT と同じ形にするため）
     var csrfHandler = new CsrfTokenRequestAttributeHandler();
     csrfHandler.setCsrfRequestAttributeName(null);
-    http.csrf(csrf ->
-            csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                .csrfTokenRequestHandler(csrfHandler))
+    http.csrf(csrf -> csrf.csrfTokenRepository(csrfTokens).csrfTokenRequestHandler(csrfHandler))
         .securityContext(context ->
             context.securityContextRepository(new SessionUserSecurityContextRepository()))
         // ログインしていないときに、元の URL を覚えるためのログインの状態を作らない
