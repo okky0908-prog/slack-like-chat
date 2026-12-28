@@ -252,7 +252,7 @@ CI では毎回は動かさない。結果は README と、この章の表に書
 
 - 200人がそれぞれ WebSocket をつなぎ、決まった割合で投稿・既読・入力中を送るシナリオにする。届くまでの時間は、投稿に入れた送った時刻と、受け取った時刻の差で測る
 - シナリオの型の確かめだけは CI で動かす（`npm run build` の `tsc`）
-- シナリオは `frontend/load/chat.ts`、流し方は [README](../README.md#負荷テストdocstest-planmd-9章)
+- シナリオは `frontend/load/chat.ts`、流し方は [README](../README.md#負荷テストdocstest-planmd-9章)。AWS では、同じ台本を負荷テスト用の EC2 から流す（[AWS の構成 10章](infrastructure.md#10-負荷テスト用のサーバーterraform-と-ansible)）
 
 **手元の結果**（2026-12-28。サーバー2台・500人・投稿10万件のデータに200人がつなぎ、投稿は1秒に約5件、温めたあとの60秒を測った。1台の PC で、アプリも k6 も動かした）
 

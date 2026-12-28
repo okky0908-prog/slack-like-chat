@@ -173,6 +173,12 @@ jobs:
       - name: CloudFront Functions のテスト
         run: node --test infra/cloudfront_functions/*.test.mjs
 
+      # 流す試しは手元で行う（infra/ansible/test/test.sh）
+      - name: Ansible の構文
+        run: |
+          docker build -q -t slack-chat-ansible infra/ansible
+          docker run --rm -v "$PWD:/repo:ro" slack-chat-ansible ansible-playbook -i load, playbook.yml --syntax-check
+
   acceptance:
     name: 受け入れ条件とテストの対応
     runs-on: ubuntu-latest

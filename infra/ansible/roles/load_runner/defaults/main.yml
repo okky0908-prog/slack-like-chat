@@ -1,0 +1,6 @@
+# run.sh が Terraform の出力から渡す：load_app_url・load_db_host・load_db_password_parameter
+load_dir: /opt/load
+load_k6_image: grafana/k6:2.4.0
+load_region: ap-northeast-1
+# DB のパスワード。空なら、EC2 の権限で SSM から読む（手元のテストでだけ渡す）
+load_db_password: ""

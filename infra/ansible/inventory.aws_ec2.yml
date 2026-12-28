@@ -1,0 +1,19 @@
+# インベントリ（対象のサーバーの一覧）。Terraform が付けた目印（タグ）で AWS から探すので、作り直しても書き換えなくてよい
+plugin: amazon.aws.aws_ec2
+regions:
+  - ap-northeast-1
+filters:
+  tag:Project: slack-chat
+  tag:Role: load
+  instance-state-name: running
+hostnames:
+  - instance-id
+groups:
+  load: true
+compose:
+  # SSH の口は開けず、Session Manager を通してつなぐ
+  ansible_connection: "'amazon.aws.aws_ssm'"
+  ansible_aws_ssm_region: "'ap-northeast-1'"
+  ansible_aws_ssm_bucket_name: tags.AnsibleBucket
+  # 1つの処理を待つ長さ（秒）。既定の60秒では、データの投入や負荷テストの途中で切れる
+  ansible_aws_ssm_timeout: 1800

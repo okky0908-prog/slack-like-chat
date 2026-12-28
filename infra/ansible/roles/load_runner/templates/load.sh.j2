@@ -1,0 +1,45 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# 負荷テストを流す（docs/test-plan.md 9章）。手元の frontend/load/run.sh の、AWS 版。
+#   load.sh seed          データを入れる（500人・投稿10万件。入っていれば何もしない）
+#   load.sh run [名前]     流す。結果を出し、results/<名前>.txt にも残す。WARMUP・DURATION・VUS・POSTS_PER_SECOND で変えられる
+set -euo pipefail
+cd {{ load_dir }}
+app='{{ load_app_url }}'
+export PGHOST='{{ load_db_host }}' PGUSER=chat PGDATABASE=chat PGSSLMODE=prefer
+{% if load_db_password %}
+export PGPASSWORD='{{ load_db_password }}'
+{% else %}
+# パスワードはファイルに残さず、流すたびに、この EC2 の権限で読む
+PGPASSWORD=$(aws ssm get-parameter --region {{ load_region }} --name '{{ load_db_password_parameter }}' --with-decryption --query Parameter.Value --output text)
+export PGPASSWORD
+{% endif %}
+sql() { psql -v ON_ERROR_STOP=1 -q "$@"; }
+
+case "${1:-}" in
+  seed)
+    if [ "$(sql -tAc "SELECT count(*) FROM users WHERE username LIKE 'load%'")" -ge 500 ]; then
+      echo "もう入っている"
+      exit
+    fi
+    if [ "$(sql -tAc "SELECT count(*) FROM users WHERE username = 'load0001'")" -eq 0 ]; then
+      token=$(curl -sf -D - -o /dev/null "$app/api/health" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: XSRF-TOKEN=\([^;]*\).*/\1/p')
+      curl -sf -o /dev/null -H "Cookie: XSRF-TOKEN=$token" -H "X-XSRF-TOKEN: $token" -H 'Content-Type: application/json' \
+        -d '{"username":"load0001","password":"correct horse"}' "$app/api/auth/signup"
+    fi
+    sql <seed.sql
+    ;;
+  run)
+    out=results/${2:-latest}.txt
+    sql -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" -c "SELECT pg_stat_statements_reset()" >/dev/null
+    docker run --rm --network host --user root -v {{ load_dir }}:/load -w /load -e BASE="$app" -e ORIGIN="${ORIGIN:-$app}" \
+      -e WARMUP="${WARMUP:-40}" -e DURATION="${DURATION:-60}" -e VUS="${VUS:-200}" -e POSTS_PER_SECOND="${POSTS_PER_SECOND:-5}" \
+      {{ load_k6_image }} run --quiet chat.ts >"$out" 2>&1 || echo "基準に届かなかったか、途中で失敗した（${out}）"
+    sql <stats.sql >>"$out"
+    cat "$out"
+    ;;
+  *)
+    sed -n '4,6p' load.sh
+    exit 2
+    ;;
+esac

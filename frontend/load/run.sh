@@ -29,17 +29,7 @@ case "${1:-}" in
     out=results/${2:-latest}.txt
     sql -c "SELECT pg_stat_statements_reset()" >/dev/null
     compose --profile load run --rm k6 >"$out" 2>&1 || echo "基準に届かなかったか、途中で失敗した（${out}）"
-    {
-      echo
-      echo "DB の問い合わせ（合計時間の長い順）"
-      sql -c "SELECT calls, round(total_exec_time) AS total_ms, round(mean_exec_time::numeric, 2) AS mean_ms, rows,
-                left(regexp_replace(query, '\s+', ' ', 'g'), 150) AS query
-              FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15"
-      echo "DB の問い合わせの合計と、プロフィールを読む問い合わせ"
-      sql -c "SELECT count(*) AS kinds, sum(calls) AS calls, round(sum(total_exec_time)) AS total_ms FROM pg_stat_statements"
-      sql -c "SELECT calls, rows, round(total_exec_time) AS total_ms FROM pg_stat_statements
-              WHERE query ~ 'avatar_key' AND query ~ '^select' AND query ~ 'where .*users.*id.* in' ORDER BY calls DESC LIMIT 3"
-    } >>"$out"
+    sql <stats.sql >>"$out"
     echo "$out"
     ;;
   down) compose --profile servers --profile load down -v ;;

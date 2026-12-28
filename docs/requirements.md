@@ -194,7 +194,7 @@ Slack の主要機能を参考にした、チャンネル型のチャットア�
 | DB・検索 | PostgreSQL + pg_bigm、jOOQ |
 | Redis | 互換の Valkey（Amazon ElastiCache） |
 | ファイル | Amazon S3（署名付き URL） |
-| インフラ | AWS + Terraform |
+| インフラ | AWS + Terraform、Ansible（負荷テスト用の EC2 の中身） |
 | 自動デプロイ | GitHub Actions |
 | テスト | JUnit・Testcontainers・Vitest・Playwright・k6 |
 

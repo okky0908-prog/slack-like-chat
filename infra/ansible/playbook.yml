@@ -1,0 +1,6 @@
+# プレイブック（どのサーバーに、どのロールを当てるか）。流し方は run.sh
+- name: 負荷テストを流すサーバーを整える
+  hosts: load
+  become: true
+  roles:
+    - load_runner

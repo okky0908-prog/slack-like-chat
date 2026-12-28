@@ -53,3 +53,9 @@ variable "alert_email" {
     error_message = "alert_email は、メールアドレスの形にしてください。"
   }
 }
+
+variable "load_test" {
+  description = "負荷テストを流す EC2 を作るか。測る間だけ true にする"
+  type        = bool
+  default     = false
+}
