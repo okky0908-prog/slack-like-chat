@@ -261,7 +261,12 @@ export function WorkspaceLayout({
             <h2 className={styles.sectionTitle}>ダイレクトメッセージ</h2>
           </div>
           {sidebar.data?.dms.length === 0 && (
-            <p className={styles.hint}>メンバーの一覧から始められます</p>
+            <p className={styles.hint}>
+              <Link to={`/w/${workspace.id}/members`} onClick={closeOnLink}>
+                メンバーの一覧
+              </Link>
+              から始められます
+            </p>
           )}
           {sidebar.data && sidebar.data.dms.length > 0 && (
             <ul className={styles.items} aria-label="ダイレクトメッセージ">

@@ -250,11 +250,13 @@ describe('サイドバーの DM', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'キャロル' })).toBeInTheDocument()
   })
 
-  test('DM がなければ_始め方を出す', async () => {
+  test('DM がなければ_始め方を出し_メンバーの一覧へ移れる', async () => {
     server(() => [])
-    renderApp('/w/7/members')
+    const { user } = renderApp('/w/7/channels')
 
-    expect(await screen.findByText('メンバーの一覧から始められます')).toBeInTheDocument()
+    // 案内の「メンバーの一覧」から、相手を選ぶ画面へ移れる
+    await user.click(await screen.findByRole('link', { name: 'メンバーの一覧' }))
+    expect(await screen.findByRole('heading', { name: 'メンバー', level: 1 })).toBeInTheDocument()
   })
 
   test('AC-F31-1 初めて DM が届くと_読み込み直さずに一覧に出て_投稿が届くと先頭に移る', async () => {

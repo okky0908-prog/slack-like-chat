@@ -29,7 +29,8 @@ test('UC-05 AC-F14-3 AC-F31-1 AC-F31-4 メンバー一覧から DM を始める�
     await guestPage.goto(link)
     await guestPage.getByRole('button', { name: '参加する' }).click()
     await expect(input(guestPage)).toBeVisible()
-    await expect(guestPage.getByText('メンバーの一覧から始められます')).toBeVisible()
+    await expect(guestPage.getByRole('link', { name: 'メンバーの一覧' })).toBeVisible()
+    await expectAccessibleScreen(guestPage)
 
     // メンバー一覧 → 人の紹介 → DM
     await page.getByRole('link', { name: 'メンバー', exact: true }).click()
