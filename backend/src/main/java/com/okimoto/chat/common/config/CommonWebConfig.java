@@ -16,4 +16,12 @@ public class CommonWebConfig {
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
     return registration;
   }
+
+  /** ログインの状態を読む Spring Session より前（外側）に置く */
+  @Bean
+  FilterRegistrationBean<RedisDownFilter> redisDownFilter() {
+    var registration = new FilterRegistrationBean<>(new RedisDownFilter());
+    registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+    return registration;
+  }
 }

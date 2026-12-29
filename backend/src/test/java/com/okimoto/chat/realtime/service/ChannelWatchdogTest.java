@@ -93,10 +93,16 @@ class ChannelWatchdogTest {
   }
 
   @Test
-  void 確認を出せなくても_戻ってこない時間は数える() {
+  void 確認を出せない間は_時間がたってもつなぎ直さず_出せるようになった最初の1回だけつなぎ直す() {
     pingFails = true;
-    clock.advance(TIMEOUT.plusMillis(1));
+    for (int i = 0; i < 5; i++) {
+      clock.advance(TIMEOUT.plusMillis(1));
+      watchdog.tick();
+    }
+    assertThat(resubscribed).hasValue(0);
 
+    pingFails = false;
+    watchdog.tick();
     watchdog.tick();
 
     assertThat(resubscribed).hasValue(1);

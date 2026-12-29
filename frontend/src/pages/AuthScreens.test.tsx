@@ -38,6 +38,23 @@ describe('ログインが要る画面の守り', () => {
     expect(screen.getByRole('status')).toHaveTextContent('読み込み中')
   })
 
+  test('Redisの全停止（503）では_ログインに移らず全面の案内を出し_もう一度試すと戻る', async () => {
+    let down = true
+    api().on('GET /api/me', () => (down ? problem(503, 'UNAVAILABLE') : { status: 200, body: ME }))
+    const { user } = renderApp('/?tab=a')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'ただいま利用できません' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('書いた投稿は失われていません')
+    expect(screen.getByTestId('location')).toHaveTextContent('/?tab=a')
+
+    down = false
+    await user.click(screen.getByRole('button', { name: 'もう一度試す' }))
+
+    expect(await findNoWorkspace()).toBeInTheDocument()
+  })
+
   test('ログインしていなければS-01へ移り_ログインすると元の画面に戻る', async () => {
     let loggedIn = false
     api()
@@ -124,10 +141,12 @@ describe('ログインが要る画面の守り', () => {
 
   test('自分の情報を読めなければ_もう一度試せる', async () => {
     let fail = true
-    api().on('GET /api/me', () => (fail ? problem(503, 'UNAVAILABLE') : { status: 200, body: ME }))
+    api().on('GET /api/me', () => (fail ? problem(500, 'INTERNAL') : { status: 200, body: ME }))
     const { user } = renderApp('/')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('しばらくしてからやり直してください')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '通信に失敗しました。もう一度お試しください',
+    )
     fail = false
     await user.click(screen.getByRole('button', { name: 'もう一度試す' }))
     expect(await findNoWorkspace()).toBeInTheDocument()
