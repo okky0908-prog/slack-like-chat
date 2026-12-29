@@ -1,6 +1,7 @@
 package com.okimoto.chat.realtime.redis;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -31,5 +32,8 @@ class EventPublisherTest {
               publisher.publishToWorkspace(1, "test.lost", Map.of());
             })
         .doesNotThrowAnyException();
+    // 見張り（ChannelWatchdog）は、出せたかどうかを知る必要がある
+    assertThatThrownBy(() -> publisher.send(new Envelope(List.of(), "server.ping", Map.of())))
+        .isInstanceOf(RedisConnectionFailureException.class);
   }
 }

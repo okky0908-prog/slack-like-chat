@@ -52,10 +52,15 @@ public class EventPublisher {
     publish(Envelope.toWorkspace(workspaceId, type, data));
   }
 
-  /** 知らせを、出した時刻を入れて出す */
+  /** 知らせを、出した時刻を入れて出す。出せなければ例外を投げる（出せたかを知りたい見張り {@code ChannelWatchdog} が使う） */
+  public void send(Envelope envelope) {
+    redis.convertAndSend(CHANNEL, json.writeValueAsString(envelope.publishedAt(clock.millis())));
+  }
+
+  /** 知らせを出す。出せなくても、例外を投げずに記録だけを残す */
   public void publish(Envelope envelope) {
     try {
-      redis.convertAndSend(CHANNEL, json.writeValueAsString(envelope.publishedAt(clock.millis())));
+      send(envelope);
     } catch (RuntimeException e) {
       log.warn("知らせを出せなかった（type={}）。画面の取りこぼしの確認で補う", envelope.type(), e);
     }

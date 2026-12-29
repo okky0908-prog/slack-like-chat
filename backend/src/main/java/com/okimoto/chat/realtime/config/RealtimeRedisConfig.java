@@ -78,7 +78,7 @@ public class RealtimeRedisConfig implements DisposableBean {
           ObjectProvider<RedisMessageListenerContainer> container) {
     return new ChannelWatchdog(
         UUID.randomUUID().toString(),
-        serverId -> publisher.publish(ChannelWatchdog.pingEnvelope(serverId)),
+        serverId -> publisher.send(ChannelWatchdog.pingEnvelope(serverId)),
         () -> {
           var listener = container.getObject();
           listener.stop();
