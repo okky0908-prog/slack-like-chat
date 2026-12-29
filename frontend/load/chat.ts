@@ -209,7 +209,14 @@ export default function person({ begin }: { begin: number }) {
         ]),
       )
       if (number <= 5) {
-        every(3, 5, () => rename(general))
+        // 前の改名が終わるまで、次を始めない（応答が遅いときに重なると、自分の次の改名を「古い名前」と数え間違える）
+        let renaming = false
+        every(3, 5, async () => {
+          if (!renaming) {
+            renaming = true
+            await rename(general).finally(() => (renaming = false))
+          }
+        })
       }
     }
 

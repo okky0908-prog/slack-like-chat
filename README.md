@@ -157,7 +157,7 @@ frontend/load/run.sh down                     # 負荷テスト用のものを�
 
 ## AWS に作る
 
-`infra/` の Terraform で作る。手順と消し方は [AWS の構成 9章](docs/infrastructure.md#9-構築の手順)。作っている間は1日約4.5ドルかかるので、確かめたら消す。
+`infra/` の Terraform で作る。手順と消し方は [AWS の構成 9章](docs/infrastructure.md#9-構築の手順)。作っている間は1日約5.7ドルかかるので、確かめたら消す。
 
 `main` へマージすると、CI のあとに GitHub Actions が自動でデプロイする（AWS を動かしている間だけ）。流れ・シークレットの管理・確かめ方は [AWS の構成 3章](docs/infrastructure.md#3-自動デプロイ)。
 

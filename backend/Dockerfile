@@ -30,6 +30,6 @@ ENV APP_VERSION=${APP_VERSION}
 
 EXPOSE 8080
 # メモリはコンテナの上限の 75% までを Java が使う（残りは Java 自身・OS の分）。
-# GC は、0.5 vCPU・1GB で Java が自分で選ぶ Serial GC を明示する（キャッシュを作ったときとそろえるため）。
+# GC は、1 vCPU で Java が自分で選ぶ Serial GC を明示する（キャッシュを作ったときとそろえるため）。
 # キャッシュが使えないときは、ふつうに起動する
 ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=75", "-XX:AOTCache=/app/app.aot", "-jar", "/app/app.jar"]
