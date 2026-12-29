@@ -34,7 +34,7 @@ test('AC-F14-1 AC-F14-2 AC-F15-1 AC-F15-4 S-23で絞り込み_確かめてから
   await expect(guest.getByRole('heading', { level: 1, name: '# general' })).toBeVisible()
 
   // オーナーがサイドバーから S-23 を開くと、2人が出る（参加した人も出る。AC-F12-1）
-  await page.getByRole('link', { name: 'メンバー' }).click()
+  await page.getByRole('link', { name: 'メンバー', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'メンバー' })).toBeFocused()
   const list = page.getByRole('list', { name: 'メンバー一覧' })
   await expect(list.getByRole('listitem')).toHaveCount(2)

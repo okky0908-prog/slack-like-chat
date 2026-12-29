@@ -223,6 +223,11 @@
   font-size: 13px;
 }
 
+/* サイドバーは濃い色なので、本体のリンクの青では読めない。文字と同じ色にし、下線でリンクと分かるようにする */
+.hint a {
+  color: inherit;
+}
+
 .unread {
   font-weight: 700;
 }
