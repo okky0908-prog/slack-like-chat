@@ -103,7 +103,8 @@ test('AC-F35-5 送信に失敗した添付だけを送り直せ_ファイルを�
   try {
     const png = (await draw(page, 'image/png')).toString('base64')
     let broken = true
-    await page.route('http://localhost:4566/**', (route) =>
+    // 手元は LocalStack、AWS では S3
+    await page.route(/^https?:\/\/(localhost:4566|[^/]+\.amazonaws\.com)\//, (route) =>
       broken && route.request().method() === 'PUT' ? route.abort() : route.continue(),
     )
     const dropped = await page.evaluateHandle((data) => {

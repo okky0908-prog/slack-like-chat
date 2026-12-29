@@ -1,4 +1,5 @@
 -- 負荷テストのデータ（docs/non-functional.md 1章）：500人、投稿10万件（返信1万件）、チャンネル50、「メンションと返信」5万件。
+-- ほかの人のデータがあっても、負荷テスト用の会話（rooms）だけを触る。
 -- 先に load0001 を API で登録しておく。ほかの人も同じパスワードにする（ハッシュを写す）
 BEGIN;
 
@@ -50,23 +51,24 @@ INSERT INTO posts (conversation_id, parent_id, author_id, client_post_id, body, 
 SELECT roots.conversation_id, roots.id, people.id, gen_random_uuid(), '確認しました（' || i || '）', 50000 + i, 50000 + i
 FROM generate_series(1, 10000) i JOIN roots ON roots.n = 1 + i % 2000 JOIN people ON people.n = 1 + i % 500;
 UPDATE posts SET reply_count = 5, last_reply_at = now(), change_seq = found.last
-FROM (SELECT parent_id, max(seq) AS last FROM posts WHERE parent_id IS NOT NULL GROUP BY parent_id) found
+FROM (SELECT parent_id, max(seq) AS last FROM posts WHERE parent_id IS NOT NULL AND conversation_id IN (SELECT id FROM rooms) GROUP BY parent_id) found
 WHERE posts.id = found.parent_id;
 
 UPDATE conversations SET last_seq = found.last, last_post_at = now()
-FROM (SELECT conversation_id, max(change_seq) AS last FROM posts GROUP BY conversation_id) found
+FROM (SELECT conversation_id, max(change_seq) AS last FROM posts WHERE conversation_id IN (SELECT id FROM rooms) GROUP BY conversation_id) found
 WHERE conversations.id = found.conversation_id;
 -- 参加者は、新しい50件を読んでいない
 INSERT INTO conversation_members (conversation_id, user_id, joined_seq, read_seq, max_read_seq)
 SELECT s.room, s.person, 0, c.last_seq - 50, c.last_seq - 50 FROM seats s JOIN conversations c ON c.id = s.room;
 
 INSERT INTO thread_members (root_post_id, user_id, follow_from_seq, read_seq)
-SELECT DISTINCT parent_id, author_id, 0, 0 FROM posts WHERE parent_id IS NOT NULL;
+SELECT DISTINCT parent_id, author_id, 0, 0 FROM posts WHERE parent_id IS NOT NULL AND conversation_id IN (SELECT id FROM rooms);
 -- 1人100件の「メンションと返信」。10件が未読
 INSERT INTO activity_items (user_id, post_id, workspace_id, conversation_id, kind, read_at)
 SELECT people.id, p.id, ws.id, p.conversation_id, 'reply', CASE WHEN k > 10 THEN now() END
 FROM people, ws, generate_series(1, 100) k
-JOIN LATERAL (SELECT id, conversation_id, row_number() OVER (ORDER BY id) AS n FROM posts WHERE parent_id IS NOT NULL) p ON true
+JOIN LATERAL (SELECT id, conversation_id, row_number() OVER (ORDER BY id) AS n FROM posts
+              WHERE parent_id IS NOT NULL AND conversation_id IN (SELECT id FROM rooms)) p ON true
 WHERE p.n = 1 + (people.n * 97 + k * 31) % 10000
 ON CONFLICT DO NOTHING;
 

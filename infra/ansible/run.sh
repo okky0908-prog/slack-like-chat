@@ -14,7 +14,8 @@ ansible() {
 }
 
 if [ "${1:-}" = exec ]; then
-  ansible ansible load --become -m ansible.builtin.shell -a "cd /opt/load && ${2:?流すコマンドを書く}"
+  # 長い処理（負荷テストなど）は、つないだままだと途中で切れる。EC2 の裏で動かし（-B は上限の秒数）、5秒ごとに終わったかを見る（-P）
+  ansible ansible load --become -B 3600 -P 5 -m ansible.builtin.shell -a "cd /opt/load && ${2:?流すコマンドを書く}"
   exit
 fi
 url=$(output app_url)
