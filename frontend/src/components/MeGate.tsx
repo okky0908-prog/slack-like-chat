@@ -1,13 +1,25 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { ApiError } from '../lib/api/client'
 import { useMe, useSignOutReason } from '../lib/auth'
 import { errorMessage } from '../lib/messages'
 import { safeNext, withNext } from '../lib/nextPath'
+import { AuthLayout } from './AuthLayout'
 import styles from './AuthLayout.module.css'
 import { RealtimeConnection } from './RealtimeConnection'
 
-/** 自分の情報を読んでいる間と、読めなかったとき。読めなければ、もう一度試せる */
+/** 自分の情報を読んでいる間と、読めなかったとき。読めなければ、もう一度試せる。Redis の全停止（503）は全面で案内する（N-35） */
 function Pending() {
   const me = useMe()
+  if (me.error instanceof ApiError && me.error.code === 'UNAVAILABLE') {
+    return (
+      <AuthLayout title="ただいま利用できません">
+        <p role="alert">少し時間をおいて、もう一度試してください。書いた投稿は失われていません。</p>
+        <button type="button" className="button" onClick={() => void me.refetch()}>
+          もう一度試す
+        </button>
+      </AuthLayout>
+    )
+  }
   if (me.isError) {
     return (
       <main className={styles.page}>

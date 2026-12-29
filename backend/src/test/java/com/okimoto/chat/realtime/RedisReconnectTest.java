@@ -1,5 +1,6 @@
 package com.okimoto.chat.realtime;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.github.dockerjava.api.model.ExposedPort;
@@ -13,6 +14,10 @@ import com.okimoto.chat.support.TestcontainersConfiguration;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -91,18 +96,43 @@ class RedisReconnectTest {
       var docker = DockerClientFactory.instance().client();
 
       // 一時停止すると、つながりは切れずに応えなくなる（待機系への切替で、古い主系への接続が残ったときと同じ）。
-      // 見張りが「戻ってこない」と判断してつなぎ直すまで待ってから、戻す
+      // 見張りが Redis に書けないことに気づくまで待ってから、戻す
       docker.pauseContainerCmd(VALKEY.getContainerId()).exec();
       try {
         await()
             .atMost(Duration.ofSeconds(20))
-            .until(() -> output.getAll().contains(ChannelWatchdog.RESUBSCRIBING));
+            .until(() -> output.getAll().contains(ChannelWatchdog.PING_FAILED));
       } finally {
         docker.unpauseContainerCmd(VALKEY.getContainerId()).exec();
       }
 
       client.awaitMessage("\"type\":\"resync\"", Duration.ofSeconds(20));
     }
+  }
+
+  @Test
+  void Redisが応えないと_ログインが要るAPIは503のUNAVAILABLEを返し_ログインの切れた401にはしない() throws Exception {
+    var login = app.getBean(TestLogins.class).login(1L);
+    var docker = DockerClientFactory.instance().client();
+
+    docker.pauseContainerCmd(VALKEY.getContainerId()).exec();
+    HttpResponse<String> response;
+    try {
+      response =
+          HttpClient.newHttpClient()
+              .send(
+                  HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/me"))
+                      .header("Cookie", "SESSION=" + login.cookie())
+                      .timeout(Duration.ofSeconds(10))
+                      .build(),
+                  HttpResponse.BodyHandlers.ofString());
+    } finally {
+      docker.unpauseContainerCmd(VALKEY.getContainerId()).exec();
+    }
+
+    assertThat(response.statusCode()).isEqualTo(503);
+    assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+    assertThat(response.body()).contains("\"code\":\"UNAVAILABLE\"");
   }
 
   private static StompTestClient connect() throws Exception {

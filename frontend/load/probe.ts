@@ -102,7 +102,7 @@ export default async function probe() {
   let reconnects = 0
   let longestDisconnect = 0
   let finished = false
-  /** 受け取る人の、反映済みの変更番号 */
+  /** 受け取る人の、反映済みの変更番号。画面と同じく、番号が続いているときだけ進め、飛んだら差分を取る（抜けた分を取りに行けるように） */
   let seen = 0
 
   const take = (post: Post) => {
@@ -110,7 +110,10 @@ export default async function probe() {
     if (n !== null) {
       received[n] ??= Date.now()
     }
-    seen = Math.max(seen, post.changeSeq)
+  }
+  const takeAll = (posts: Post[]) => {
+    posts.forEach(take)
+    seen = Math.max(seen, ...posts.map((post) => post.changeSeq))
   }
 
   /** 切れている間の投稿を取る。失敗したら、できるまでやり直す */
@@ -128,9 +131,9 @@ export default async function probe() {
           if (latest.status !== 200) {
             continue
           }
-          ;(latest.json() as unknown as { posts: Post[] }).posts.forEach(take)
+          takeAll((latest.json() as unknown as { posts: Post[] }).posts)
         }
-        posts.forEach(take)
+        takeAll(posts)
         return
       }
       await sleep(1000)
@@ -207,6 +210,11 @@ export default async function probe() {
           `/api/conversations/${data.conversationId}` === room
         ) {
           take(data.post)
+          if (seen === 0 || data.changeSeq === seen + 1) {
+            seen = data.changeSeq
+          } else if (data.changeSeq > seen) {
+            void catchUp()
+          }
         }
       }
     }
