@@ -52,7 +52,7 @@ public class RealtimeRedisConfig implements DisposableBean {
       ObjectProvider<SimpUserRegistry> users,
       AudienceRepository audience,
       ChannelWatchdog watchdog) {
-    var delivery = new EventDelivery(messaging, users, audience);
+    var delivery = new EventDelivery(messaging, users, audience, json);
     var container = new RedisMessageListenerContainer();
     container.setConnectionFactory(connectionFactory);
     container.setTaskExecutor(dispatcher);

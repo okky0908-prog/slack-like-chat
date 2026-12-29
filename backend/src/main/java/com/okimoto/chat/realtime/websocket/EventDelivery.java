@@ -10,10 +10,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.util.MimeTypeUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Redis から受け取った知らせを、このサーバーにつながっている宛先の人の受け口（{@code /user/queue/events}）へ送る（docs/api.md 4.3）。
@@ -21,8 +24,11 @@ import org.springframework.messaging.support.MessageBuilder;
  * <ul>
  *   <li>宛先が会話・ワークスペースなら、このサーバーにつながっている人を候補にし、配る直前に DB で今見られる人を確かめる（docs/redis.md
  *       7章）。キックや非公開への切替が、次の知らせから必ず効く
+ *   <li>宛先が人の ID なら、このサーバーにつながっている人だけに送る。知らせは全部のサーバーに届くので、つながっていない人の分まで送る処理を進めると、台数を増やしても CPU
+ *       の負担が減らない
  *   <li>宛先を調べられない（DB の障害）ときは、その知らせは配らずに記録を残す
- *   <li>本人宛てに送るので、同じ人が複数のタブを開いていれば、すべてに届く。このサーバーにつながっていない人の分は、簡易ブローカーが捨てる（ほかのサーバーが配る）
+ *   <li>本人宛てに送るので、同じ人が複数のタブを開いていれば、すべてに届く
+ *   <li>JSON への変換は、知らせ1件につき1回だけ行い、同じ中身を全員に送る（人数分くり返すと、大勢の会話で CPU を使うため）
  * </ul>
  */
 public class EventDelivery implements Consumer<Envelope> {
@@ -32,15 +38,18 @@ public class EventDelivery implements Consumer<Envelope> {
   private final ObjectProvider<SimpMessagingTemplate> messaging;
   private final ObjectProvider<SimpUserRegistry> users;
   private final AudienceRepository audience;
+  private final JsonMapper json;
 
   /** 送る部品は、最初に配るときに受け取る。STOMP の部品を、STOMP の設定とは別の順番で作らせないため（{@link ReadyNotifier} と同じ） */
   public EventDelivery(
       ObjectProvider<SimpMessagingTemplate> messaging,
       ObjectProvider<SimpUserRegistry> users,
-      AudienceRepository audience) {
+      AudienceRepository audience,
+      JsonMapper json) {
     this.messaging = messaging;
     this.users = users;
     this.audience = audience;
+    this.json = json;
   }
 
   @Override
@@ -61,7 +70,7 @@ public class EventDelivery implements Consumer<Envelope> {
     if (recipients.isEmpty()) {
       return;
     }
-    var event = new Event(envelope.type(), envelope.data());
+    byte[] event = json.writeValueAsBytes(new Event(envelope.type(), envelope.data()));
     var messaging = this.messaging.getObject();
     for (long userId : recipients) {
       messaging.convertAndSendToUser(
@@ -69,20 +78,25 @@ public class EventDelivery implements Consumer<Envelope> {
     }
   }
 
-  /** 書き終えたときに時間を測れるように、出した時刻を付ける（{@link RealtimeStats}） */
+  /** 中身が JSON であることと、書き終えたときに時間を測れるように、出した時刻を付ける（{@link RealtimeStats}） */
   private static Message<?> marked(Message<?> message, Envelope envelope) {
-    return envelope.publishedAt() == null
-        ? message
-        : MessageBuilder.fromMessage(message)
-            .setHeader(RealtimeStats.PUBLISHED_AT, envelope.publishedAt())
-            .build();
+    var marked =
+        MessageBuilder.fromMessage(message)
+            .setHeader(MessageHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON);
+    if (envelope.publishedAt() != null) {
+      marked.setHeader(RealtimeStats.PUBLISHED_AT, envelope.publishedAt());
+    }
+    return marked.build();
   }
 
   private Collection<Long> recipients(Envelope envelope) {
     Long conversationId = envelope.conversationId();
     Long workspaceId = envelope.workspaceId();
     if (conversationId == null && workspaceId == null) {
-      return envelope.userIds();
+      var users = this.users.getObject();
+      return envelope.userIds().stream()
+          .filter(id -> users.getUser(String.valueOf(id)) != null)
+          .toList();
     }
     Set<Long> connected = connectedUserIds();
     if (connected.isEmpty()) {
