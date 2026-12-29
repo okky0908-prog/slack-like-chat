@@ -276,15 +276,15 @@ export default function person({ begin }: { begin: number }) {
       const first = Math.min(...arrived.keys())
       const closed = Date.now()
       let overtaken = closed
-      for (let number = last; number >= first; number--) {
-        const at = arrived.get(number)
+      for (let seq = last; seq >= first; seq--) {
+        const at = arrived.get(seq)
         if (at !== undefined) {
           overtaken = Math.min(overtaken, at)
           continue
         }
         const waited = closed - overtaken
         ;(waited >= SETTLE ? missed : unsettled).add(1, { phase: 'steady' })
-        console.warn(`届いていない番号 ${number}（最後は ${last}、閉じるまで ${waited}ms 待った）`)
+        console.warn(`届いていない番号 ${seq}（最後は ${last}、閉じるまで ${waited}ms 待った）`)
       }
     }
 
