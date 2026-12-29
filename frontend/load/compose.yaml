@@ -27,7 +27,7 @@ services:
     working_dir: /load
     environment:
       BASE: http://lb:8080
-      WARMUP: ${WARMUP:-40}
+      WARMUP: ${WARMUP:-90}
       DURATION: ${DURATION:-60}
       VUS: ${VUS:-200}
       POSTS_PER_SECOND: ${POSTS_PER_SECOND:-5}

@@ -15,8 +15,10 @@ const ORIGIN = __ENV.ORIGIN ?? 'http://localhost:5173'
 const VUS = Number(__ENV.VUS ?? 200)
 /** 全体で1秒に投稿する数 */
 const POSTS_PER_SECOND = Number(__ENV.POSTS_PER_SECOND ?? 5)
-/** ログインしてつなぎ終え、サーバーが温まるまで。この間は測らない（秒） */
-const WARMUP = Number(__ENV.WARMUP ?? 40)
+/** ログインしてつなぎ終えるまで。この間は測らない（秒）。前半に散らしてログインするので、短くすると一斉のログインになる（docs/test-plan.md 9.1） */
+const WARMUP = Number(__ENV.WARMUP ?? 90)
+/** 番号が前後して届くのを待つ時間（ミリ秒） */
+const SETTLE = 3000
 /** 測る時間（秒） */
 const DURATION = Number(__ENV.DURATION ?? 60)
 const PASSWORD = 'correct horse'
@@ -27,6 +29,8 @@ const delivery = new Trend('delivery', true)
 /** 届いた投稿の知らせの数と、番号の抜け（切れていないのに届かなかった知らせ） */
 const delivered = new Counter('delivered')
 const missed = new Counter('missed')
+/** 閉じる直前で、まだ待っていた番号。抜けかどうかは分からない */
+const unsettled = new Counter('unsettled')
 const connected = new Counter('connected')
 const disconnected = new Counter('disconnected')
 /** 変えたあとに、変える前の名前が返った回数（docs/redis.md 6.2） */
@@ -253,13 +257,36 @@ export default function person({ begin }: { begin: number }) {
         }
         if (data.conversationId === general) {
           delivered.add(1, { phase })
-          // 2台から届くので、少し前後することがある。最後の番号と届いた数の差で、抜けを数える
-          numbers.push(data.changeSeq)
+          if (!arrived.has(data.changeSeq)) {
+            arrived.set(data.changeSeq, Date.now())
+          }
           seen = Math.max(seen, data.changeSeq)
         }
       }
     }
-    const numbers: number[] = []
+    /** #general の、届いた番号と、届いた時刻 */
+    const arrived = new Map<number, number>()
+
+    /**
+     * 届いていない番号を数える。2台から届くので、番号は少し前後する。
+     * 後の番号が届いてから SETTLE たっても来ないものを抜けとし、閉じる直前でまだ待っていたものは分けて数える
+     */
+    function countMissing() {
+      const last = Math.max(...arrived.keys())
+      const first = Math.min(...arrived.keys())
+      const closed = Date.now()
+      let overtaken = closed
+      for (let number = last; number >= first; number--) {
+        const at = arrived.get(number)
+        if (at !== undefined) {
+          overtaken = Math.min(overtaken, at)
+          continue
+        }
+        const waited = closed - overtaken
+        ;(waited >= SETTLE ? missed : unsettled).add(1, { phase: 'steady' })
+        console.warn(`届いていない番号 ${number}（最後は ${last}、閉じるまで ${waited}ms 待った）`)
+      }
+    }
 
     socket.onopen = () =>
       frame('CONNECT', {
@@ -284,9 +311,8 @@ export default function person({ begin }: { begin: number }) {
       if (!closing) {
         disconnected.add(1)
       }
-      if (numbers.length > 0) {
-        const expected = Math.max(...numbers) - Math.min(...numbers) + 1
-        missed.add(expected - new Set(numbers).size, { phase: 'steady' })
+      if (arrived.size > 0) {
+        countMissing()
       }
     }
     setTimeout(() => {

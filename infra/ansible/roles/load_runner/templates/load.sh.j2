@@ -34,7 +34,7 @@ case "${1:-}" in
   run)
     out=results/${2:-latest}.txt
     sql -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" -c "SELECT pg_stat_statements_reset()" >/dev/null
-    k6 -e WARMUP="${WARMUP:-40}" -e DURATION="${DURATION:-60}" -e VUS="${VUS:-200}" -e POSTS_PER_SECOND="${POSTS_PER_SECOND:-5}" \
+    k6 -e WARMUP="${WARMUP:-90}" -e DURATION="${DURATION:-60}" -e VUS="${VUS:-200}" -e POSTS_PER_SECOND="${POSTS_PER_SECOND:-5}" \
       {{ load_k6_image }} run --quiet chat.ts >"$out" 2>&1 || echo "基準に届かなかったか、途中で失敗した（${out}）"
     sql <stats.sql >>"$out"
     cat "$out"
