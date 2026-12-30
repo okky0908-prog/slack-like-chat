@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessibleScreen } from './support/checks.ts'
+import { draw } from './support/media.ts'
 import { team } from './support/team.ts'
 
 // 画像・動画の添付（docs/features.md F-35）。S3 の代わりの LocalStack へ、本物のブラウザから送る
@@ -7,41 +8,6 @@ import { team } from './support/team.ts'
 const log = (page: Page) => page.getByRole('log', { name: '投稿' })
 const input = (page: Page) => page.getByRole('textbox', { name: 'メッセージを入力' })
 const send = (page: Page) => page.getByRole('button', { name: '送信' })
-
-/** ブラウザで絵を描いて、本物の画像と動画を作る */
-async function draw(page: Page, type: 'image/png' | 'video/webm') {
-  const base64 = await page.evaluate(async (mime) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 640
-    canvas.height = 480
-    const context = canvas.getContext('2d')!
-    const paint = (n: number) => {
-      context.fillStyle = `hsl(${n * 40} 80% 50%)`
-      context.fillRect(0, 0, 640, 480)
-    }
-    paint(1)
-    let blob: Blob
-    if (mime === 'image/png') {
-      blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b!), mime))
-    } else {
-      const recorder = new MediaRecorder(canvas.captureStream(20), { mimeType: mime })
-      const chunks: Blob[] = []
-      recorder.ondataavailable = (event) => chunks.push(event.data)
-      const stopped = new Promise((resolve) => (recorder.onstop = resolve))
-      recorder.start()
-      for (let n = 0; n < 10; n++) {
-        paint(n)
-        await new Promise((resolve) => requestAnimationFrame(resolve))
-      }
-      recorder.stop()
-      await stopped
-      blob = new Blob(chunks, { type: mime })
-    }
-    const bytes = new Uint8Array(await blob.arrayBuffer())
-    return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
-  }, type)
-  return Buffer.from(base64, 'base64')
-}
 
 test('AC-F35-1 AC-F35-3 画像と動画を付けて本文なしで送ると_相手が見られて再生でき_偽物は付けられない', async ({
   page,

@@ -2,55 +2,12 @@ import { execFileSync } from 'node:child_process'
 import { expect, test, type Page } from '@playwright/test'
 import { openWorkspaceSettings, PASSWORD, signUp } from './support/accounts.ts'
 import { expectAccessibleScreen } from './support/checks.ts'
+import { controlSocket, OFFLINE } from './support/socket.ts'
 
 // 取りこぼしの補完（F-40）と下書き（F-42）。本物のサーバー2台につなぐ
 
-const OFFLINE = 'つながっていません。つなぎ直しています'
 const bodies = (page: Page) => page.getByRole('log', { name: '投稿' }).getByTestId('post-body')
 const input = (page: Page) => page.getByRole('textbox', { name: 'メッセージを入力' })
-
-/** WebSocket を切ったり、知らせだけを捨てたりできるようにする。開く前に呼ぶ */
-async function controlSocket(page: Page) {
-  let blocked = false
-  let muted = false
-  let readies = 0
-  let drops: (() => Promise<void>)[] = []
-  await page.routeWebSocket('**/ws', (ws) => {
-    if (blocked) {
-      void ws.close({ code: 1012 })
-      return
-    }
-    const server = ws.connectToServer()
-    server.onMessage((message) => {
-      if (String(message).includes('"type":"ready"')) {
-        readies += 1
-      }
-      if (!(muted && String(message).includes('"type":"post.changed"'))) {
-        ws.send(message)
-      }
-    })
-    drops.push(async () => {
-      await server.close()
-      await ws.close({ code: 1012 })
-    })
-  })
-  return {
-    ready: () => expect.poll(() => readies, { timeout: 15_000 }).toBeGreaterThanOrEqual(1),
-    cut: async () => {
-      blocked = true
-      const now = drops
-      drops = []
-      await Promise.all(now.map((drop) => drop()))
-      await expect(page.getByText(OFFLINE)).toBeVisible()
-    },
-    restore: () => {
-      blocked = false
-    },
-    mute: () => {
-      muted = true
-    },
-  }
-}
 
 /** 開いている会話で、API を順に呼ぶ。`post` は本文、`edit` と `remove` は seq で選ぶ */
 async function act(

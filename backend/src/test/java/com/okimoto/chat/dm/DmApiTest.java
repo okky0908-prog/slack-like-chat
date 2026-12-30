@@ -274,6 +274,19 @@ class DmApiTest {
   }
 
   @Test
+  void AC_F31_4_相手が退出すると_読めるが送れない() {
+    Team team = team();
+    long id = opened(team.alice(), team.id(), team.bob());
+    posted(team.bob(), id, "またね");
+    assertThat(team.bob().delete("/api/workspaces/" + team.id() + "/members/me").status())
+        .isEqualTo(204);
+
+    assertThat(bodies(team.alice(), id)).containsExactly("またね");
+    assertThat(team.alice().get("/api/dms/" + id).json().get("partnerLeft").asBoolean()).isTrue();
+    assertCode(post(team.alice(), id, UUID.randomUUID(), "届かない"), 409, "DM_PARTNER_LEFT");
+  }
+
+  @Test
   void AC_F31_4_相手が退会すると_退会したユーザーと出て_読めるが送れない() {
     Team team = team();
     long id = opened(team.alice(), team.id(), team.bob());
