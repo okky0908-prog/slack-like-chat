@@ -183,6 +183,23 @@ class SearchApiTest {
   }
 
   @Test
+  void AC_F38_2_チャンネルから外された人には_そのチャンネルの投稿だけが出なくなる() {
+    Team team = team();
+    long inGeneral = posted(team.owner(), team.general(), "秘密ではない話");
+    long inDev = posted(team.alice(), team.dev(), "秘密の話");
+    assertThat(found(team.alice(), team.workspace(), "q", "秘密")).containsExactly(inDev, inGeneral);
+
+    assertThat(
+            team.owner()
+                .browser()
+                .delete("/api/channels/" + team.dev() + "/members/" + team.alice().id())
+                .status())
+        .isEqualTo(204);
+
+    assertThat(found(team.alice(), team.workspace(), "q", "秘密")).containsExactly(inGeneral);
+  }
+
+  @Test
   void AC_F38_2_ほかのワークスペースの投稿は出ず_メンバーでなければ404() {
     Team team = team();
     JsonNode other = team.alice().browser().post("/api/workspaces", Map.of("name", "別")).json();

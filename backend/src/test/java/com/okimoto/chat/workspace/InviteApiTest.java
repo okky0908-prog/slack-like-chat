@@ -260,7 +260,7 @@ class InviteApiTest {
   }
 
   @Test
-  void AC_F12_1_参加すると_メンバーとして一覧に出て_generalに入り_メンバーの数が増える() {
+  void AC_F12_1_AC_F26_1_参加すると_メンバーとして一覧に出て_generalに入り_メンバーの数が増える() {
     TestBrowser owner = signedUp();
     TestBrowser joiner = signedUp();
     long workspace = createWorkspace(owner, "開発");

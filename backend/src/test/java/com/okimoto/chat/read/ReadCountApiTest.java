@@ -122,7 +122,7 @@ class ReadCountApiTest {
   }
 
   @Test
-  void AC_F62_1_AC_F62_2_読んだ人の数と名前が合い_自分は数えず_ここから未読にしても消えない() {
+  void AC_F62_1_AC_F62_2_AC_F62_5_読んだ人の数と名前が合い_自分は数えず_ここから未読にしても消えない() {
     Team team = team();
     long first = posted(team.owner(), team.general(), "1");
     long second = posted(team.owner(), team.general(), "2");

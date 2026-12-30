@@ -447,7 +447,7 @@ class ActivityApiTest {
   }
 
   @Test
-  void AC_F55_1_AC_F55_2_AC_F55_3_ミュートは自分だけに効き_未読の印が付かず_メンションは知らせる() {
+  void AC_F55_1_AC_F55_2_AC_F55_3_ミュートは自分だけに効き_未読の印が付かず_メンションと返信は知らせる() {
     Team team = team();
     assertThat(mute(team.alice(), team.dev(), true).status()).isEqualTo(204);
     posted(team.owner(), team.dev(), "ふつうの投稿");
@@ -466,6 +466,13 @@ class ActivityApiTest {
     posted(team.owner(), team.dev(), at(team.alice()));
     assertThat(mentions(team.alice(), team, team.dev())).isEqualTo(1);
     assertThat(workspaceUnread(team.alice(), team.workspace())).isTrue();
+
+    // スレッドの返信も知らせる
+    long root = posted(team.alice(), team.dev(), "元の投稿");
+    int before = total(team.alice(), team);
+    long reply = posted(team.owner(), team.dev(), "返信", root);
+    assertThat(items(team.alice(), team)).contains("reply:" + reply + "*");
+    assertThat(total(team.alice(), team)).isEqualTo(before + 1);
 
     read(team.alice(), team.dev(), 1);
     unreadFrom(team.alice(), team.dev(), posted(team.owner(), team.dev(), "3"));
